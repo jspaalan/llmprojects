@@ -39,6 +39,59 @@ export function renderDiagram(model) {
   return svg;
 }
 
+const PORT_POINT = (rect, side) => ({
+  top: { x: rect.x + rect.width / 2, y: rect.y },
+  right: { x: rect.x + rect.width, y: rect.y + rect.height / 2 },
+  bottom: { x: rect.x + rect.width / 2, y: rect.y + rect.height },
+  left: { x: rect.x, y: rect.y + rect.height / 2 }
+})[side];
+
+// Renders a Kaavandinho v1 document resolved by areas.js. Overlay badge
+// offsets and connection waypoints are canvas px, hence the unit "layout".
+export function renderResolvedDiagram(resolved) {
+  const pxLayout = { cellWidth: 1, cellHeight: 1, gap: 0 };
+  const svg = svgNode("svg", { viewBox: `0 0 ${resolved.canvas.width} ${resolved.canvas.height}`, role: "img", "aria-label": resolved.title || "Architecture diagram" });
+  const defs = svgNode("defs");
+  defs.innerHTML = `<marker id="arrow-end" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto" markerUnits="strokeWidth"><path d="M0,0 L9,4.5 L0,9 z" fill="context-stroke"/></marker><marker id="arrow-start" markerWidth="9" markerHeight="9" refX="1" refY="4.5" orient="auto-start-reverse" markerUnits="strokeWidth"><path d="M9,0 L0,4.5 L9,9 z" fill="context-stroke"/></marker>`;
+  svg.append(defs);
+
+  const boxes = new Map(resolved.boxes);
+  const areas = svgNode("g", { "data-layer": "areas" });
+  resolved.frames.forEach(frame => {
+    boxes.set(frame.id, frame.box);
+    areas.append(drawElement(frame, boxes, pxLayout));
+  });
+  svg.append(areas);
+
+  const content = svgNode("g", { "data-layer": "content" });
+  resolved.elements.forEach(element => content.append(drawElement(element, boxes, pxLayout)));
+  svg.append(content);
+
+  const connections = svgNode("g", { "data-layer": "connections" });
+  resolved.connections.forEach((connection, index) => {
+    const start = PORT_POINT(boxes.get(connection.from.element), connection.from.port);
+    const end = PORT_POINT(boxes.get(connection.to.element), connection.to.port);
+    const s = connection.style || {};
+    const path = svgNode("path", {
+      d: orthogonalPath(start, end, connection.waypoints || []), class: "connection",
+      stroke: style(s.stroke, "#7dd3fc"), "stroke-width": style(s.strokeWidth, 2.5),
+      "stroke-dasharray": s.dash, opacity: s.opacity,
+      "marker-end": s.arrow === "none" ? null : "url(#arrow-end)",
+      "data-connection": connection.id || index
+    });
+    if (s.arrow === "both") path.setAttribute("marker-start", "url(#arrow-start)");
+    connections.append(path);
+  });
+  svg.append(connections);
+
+  resolved.overlays.forEach(overlay => {
+    const group = svgNode("g", { "data-layer": overlay.id || "overlay", opacity: overlay.opacity });
+    (overlay.elements || []).forEach(badge => group.append(drawBadge(badge, boxes, pxLayout)));
+    svg.append(group);
+  });
+  return svg;
+}
+
 function drawGrid(model, layout) {
   const group = svgNode("g", { class: "grid-lines", stroke: "#5f7898", "stroke-width": 1 });
   for (let c = 0; c <= model.grid.columns; c++) {

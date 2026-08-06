@@ -1,5 +1,5 @@
-const KINDS = new Set(["container", "outline", "shape", "node", "badge"]);
-const PORTS = new Set(["top", "right", "bottom", "left"]);
+export const KINDS = new Set(["container", "outline", "shape", "node", "badge"]);
+export const PORTS = new Set(["top", "right", "bottom", "left"]);
 
 function object(value, name) {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error(`${name} must be an object`);

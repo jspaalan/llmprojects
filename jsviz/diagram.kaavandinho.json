@@ -1,0 +1,94 @@
+{
+  "language": "kaavandinho",
+  "version": 1,
+  "title": "DM architecture (Kaavandinho nested-areas demo)",
+  "canvas": { "width": 1400, "height": 800 },
+  "area": {
+    "columns": ["220", "7fr", "3fr"],
+    "rows": ["1fr"],
+    "gap": 14,
+    "padding": 16,
+    "map": [["actors", "dm", "external"]],
+    "areas": {
+      "actors": {
+        "content": {
+          "layout": "grid",
+          "grid": { "columns": 1, "rows": 4, "gap": 14 },
+          "elements": [
+            { "id": "radalla", "kind": "node", "label": "Radalla BFF", "icon": "USER", "position": { "c": 0, "r": 0, "w": 1, "h": 1 } },
+            { "id": "vrfi", "kind": "node", "label": "vr.fi", "icon": "USER", "position": { "c": 0, "r": 1, "w": 1, "h": 1 } },
+            { "id": "akseli", "kind": "node", "label": "Akseli", "icon": "USER", "position": { "c": 0, "r": 2, "w": 1, "h": 1 } },
+            { "id": "apim", "kind": "node", "label": "Azure APIM", "icon": "APIM", "position": { "c": 0, "r": 3, "w": 1, "h": 1 }, "style": { "accent": "#38bdf8" } }
+          ]
+        }
+      },
+      "dm": {
+        "frame": { "kind": "outline", "label": "DM", "style": { "labelAlign": "left" } },
+        "padding": 14,
+        "gap": 14,
+        "columns": ["3fr", "2fr"],
+        "rows": ["1fr"],
+        "map": [["modulith", "integrations"]],
+        "areas": {
+          "modulith": {
+            "frame": { "kind": "container", "label": "Disruptions modulith" },
+            "padding": 12,
+            "content": {
+              "layout": "grid",
+              "grid": { "columns": 4, "rows": 5, "gap": 10 },
+              "elements": [
+                { "id": "apis", "kind": "node", "label": "APIs", "position": { "c": 0, "r": 0, "w": 1, "h": 5 } },
+                { "id": "metadata", "kind": "node", "label": "Metadata\nmodule", "position": { "c": 1, "r": 0, "w": 3, "h": 1 } },
+                { "id": "templates", "kind": "node", "label": "Announcement\ntemplates module", "position": { "c": 1, "r": 1, "w": 3, "h": 1 } },
+                { "id": "announcements", "kind": "node", "label": "Announcements\nmodule", "position": { "c": 1, "r": 2, "w": 3, "h": 1 } },
+                { "id": "disruptions", "kind": "node", "label": "Disruptions\nmodule", "position": { "c": 1, "r": 3, "w": 3, "h": 1 } },
+                { "id": "incidents", "kind": "node", "label": "Incidents\nmodule", "position": { "c": 1, "r": 4, "w": 3, "h": 1 } }
+              ]
+            }
+          },
+          "integrations": {
+            "content": {
+              "layout": "grid",
+              "grid": { "columns": 2, "rows": 5, "gap": 10 },
+              "elements": [
+                { "id": "bus", "kind": "node", "label": "Internal\nmessage bus", "icon": "BUS", "position": { "c": 1, "r": 1, "w": 1, "h": 3 }, "style": { "accent": "#f472b6" } },
+                { "id": "lambda1", "kind": "node", "label": "Handler", "icon": "FN", "position": { "c": 0, "r": 1, "w": 1, "h": 1 }, "style": { "accent": "#fb923c" } },
+                { "id": "lambda2", "kind": "node", "label": "Handler", "icon": "FN", "position": { "c": 0, "r": 3, "w": 1, "h": 1 }, "style": { "accent": "#fb923c" } }
+              ]
+            }
+          }
+        }
+      },
+      "external": {
+        "content": {
+          "layout": "grid",
+          "grid": { "columns": 1, "rows": 4, "gap": 14 },
+          "elements": [
+            { "id": "contentful", "kind": "outline", "label": "Contentful (Radalla)", "position": { "c": 0, "r": 0, "w": 1, "h": 1 } },
+            { "id": "dataplatform", "kind": "outline", "label": "DataPlatform", "position": { "c": 0, "r": 1, "w": 1, "h": 1 } },
+            { "id": "messagehub", "kind": "outline", "label": "MessageHub", "position": { "c": 0, "r": 2, "w": 1, "h": 1 } },
+            { "id": "inventory", "kind": "outline", "label": "Inventory", "position": { "c": 0, "r": 3, "w": 1, "h": 1 } }
+          ]
+        }
+      }
+    }
+  },
+  "connections": [
+    { "id": "radalla-apim", "from": { "element": "radalla", "port": "bottom" }, "to": { "element": "apim", "port": "top" }, "style": { "arrow": "none", "opacity": 0.5 } },
+    { "id": "vrfi-apim", "from": { "element": "vrfi", "port": "bottom" }, "to": { "element": "apim", "port": "top" }, "style": { "arrow": "none", "opacity": 0.5 } },
+    { "id": "akseli-apim", "from": { "element": "akseli", "port": "bottom" }, "to": { "element": "apim", "port": "top" }, "style": { "arrow": "none", "opacity": 0.5 } },
+    { "id": "apim-apis", "from": { "element": "apim", "port": "right" }, "to": { "element": "apis", "port": "left" } },
+    { "id": "announcements-bus", "from": { "element": "announcements", "port": "right" }, "to": { "element": "lambda1", "port": "left" } },
+    { "id": "disruptions-bus", "from": { "element": "disruptions", "port": "right" }, "to": { "element": "lambda2", "port": "left" } },
+    { "id": "lambda1-bus", "from": { "element": "lambda1", "port": "right" }, "to": { "element": "bus", "port": "left" } },
+    { "id": "lambda2-bus", "from": { "element": "lambda2", "port": "right" }, "to": { "element": "bus", "port": "left" } },
+    { "id": "bus-messagehub", "from": { "element": "bus", "port": "right" }, "to": { "element": "messagehub", "port": "left" }, "style": { "stroke": "#f472b6" } },
+    { "id": "bus-dataplatform", "from": { "element": "bus", "port": "top" }, "to": { "element": "dataplatform", "port": "left" }, "style": { "stroke": "#f472b6" } }
+  ],
+  "overlays": [
+    { "id": "refs", "elements": [
+      { "id": "ref1", "kind": "badge", "label": "1", "target": { "id": "apis", "corner": "top-right" } },
+      { "id": "ref2", "kind": "badge", "label": "2", "target": { "id": "bus", "corner": "top-right" } }
+    ]}
+  ]
+}

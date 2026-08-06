@@ -39,7 +39,7 @@ export function createLayout(model) {
   };
 }
 
-function createGridSpace(frame, grid) {
+export function createGridSpace(frame, grid) {
   const padding = Number(grid.padding || 0);
   const gap = Number(grid.gap || 0);
   const innerX = frame.x + padding;
