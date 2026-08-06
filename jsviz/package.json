@@ -1,0 +1,10 @@
+{
+  "name": "kaavando",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Kaavando — diagrams-as-code with nested areas (Kaavandinho language)",
+  "scripts": {
+    "test": "node --test"
+  }
+}
