@@ -171,10 +171,12 @@ overridable per area):
 
 - **Overlay layers** stay top-level: badges anchor to element ids/corners as
   in v0 and render above all areas.
-- **Connections** stay top-level and reference global element ids. Current v0
-  port/waypoint mechanics are kept temporarily; they will be replaced in the
-  ports & relative-routing phase (per-side numbered ports, evenly distributed,
-  waypoints relative to elements — never absolute canvas/grid coordinates).
+- **Connections** stay top-level and reference global element ids. v1 interim
+  mechanics (implemented): ports are still the four side midpoints, and
+  optional waypoints are `{x, y}` in canvas px (there is no root grid to
+  reference anymore). Badge offsets are likewise px. Both are stopgaps until
+  the ports & relative-routing phase (per-side numbered ports, evenly
+  distributed, waypoints relative to elements — never absolute coordinates).
 
 ## 7. Top-level document shape (v1)
 
