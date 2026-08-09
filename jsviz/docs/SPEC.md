@@ -171,12 +171,49 @@ overridable per area):
 
 - **Overlay layers** stay top-level: badges anchor to element ids/corners as
   in v0 and render above all areas.
-- **Connections** stay top-level and reference global element ids. v1 interim
-  mechanics (implemented): ports are still the four side midpoints, and
-  optional waypoints are `{x, y}` in canvas px (there is no root grid to
-  reference anymore). Badge offsets are likewise px. Both are stopgaps until
-  the ports & relative-routing phase (per-side numbered ports, evenly
-  distributed, waypoints relative to elements — never absolute coordinates).
+- **Connections** stay top-level and reference global element ids or frame
+  ids (§6b). Mid-path `waypoints` remain `{x, y}` in canvas px for now (there
+  is no root grid to reference anymore) — a stopgap until a future
+  relative-waypoint mechanism. Badge offsets are likewise px.
+
+### 6a. Ports (implemented)
+
+Any element, or any area's `frame`, may declare how many ports each of its
+four sides has:
+
+```jsonc
+{ "id": "s3", "kind": "node", "label": "S3", "ports": { "left": 4 } }
+```
+
+- Declared counts are **explicit in the source, never inferred from how many
+  connections currently use that side** — exactly like area geometry. Adding
+  a 16th connection to a side never re-spaces the existing 15; the author (or
+  agent) must first declare enough ports.
+- Default is 1 port per side (the side's midpoint) — every v1 document
+  written before ports existed keeps its original geometry unchanged.
+- A connection endpoint addresses a side port by 1-based `index`:
+  `{ "element": "s3", "port": "left", "index": 3 }`. `index` is **required**
+  once a side declares more than 1 port, and forbidden/must-be-1 otherwise —
+  the validator rejects ambiguity rather than guessing.
+- Ports are spaced evenly by splitting the side into N equal slots and
+  anchoring each port at its slot's center (so N=15 places index 8 at
+  7.5⁄15 of the side length); ports never sit exactly on a corner.
+- Four **corner anchors** (`top-left`, `top-right`, `bottom-left`,
+  `bottom-right`) are always available as single fixed points, independent
+  of declared side counts, and never take an `index`.
+
+### 6b. Connecting to whole areas
+
+An area's `frame` may declare its own `id` (defaults to `area:<path>`, e.g.
+`area:dm/modulith`, if omitted) and its own `ports`. This lets a connection
+attach to an area's outer boundary — e.g. an arrow crossing into a VPC or
+subnet border — rather than to one specific element inside it:
+
+```jsonc
+{ "frame": { "id": "vpc", "kind": "outline", "label": "VPC", "ports": { "top": 2 } } }
+```
+
+Frame ids share the same global uniqueness space as element ids.
 
 ## 7. Top-level document shape (v1)
 

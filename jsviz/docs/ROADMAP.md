@@ -114,8 +114,14 @@ Candidate engines to evaluate (in priority order):
   `kaavando export …` (file convention `.kaavandinho.json`, see SPEC).
 
 ### Phase 3 — Ports & relative routing
-- Per-side port declarations, even distribution, corner anchors.
-- Orthogonal routing between ports; waypoints relative to elements/areas.
+- **Done**: per-side, explicitly-declared port counts (never inferred from
+  usage — stability applies to ports as it does to areas), 1-based indexed
+  addressing, even distribution, 4 fixed corner anchors, area frames
+  addressable as connection endpoints (`frame.id`, `frame.ports`). See SPEC
+  §6a/§6b, `src/ports.js`.
+- **Deferred**: mid-path waypoints are still absolute canvas px (SPEC §6);
+  making them relative to elements/areas remains open, lower priority now
+  that ports solve the concrete "many arrows on one side" case.
 
 ### Phase 4 — MCP server for LLM agents
 - Tools: `get_schema`, `validate_diagram`, `render_diagram` (+ iterate loop).

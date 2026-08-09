@@ -1,6 +1,7 @@
-import { KINDS, PORTS } from "./model.js";
+import { KINDS } from "./model.js";
 import { createGridSpace } from "./layout.js";
 import { resolveTracks } from "./tracks.js";
+import { validatePortsDeclaration, validatePortRef } from "./ports.js";
 
 const DEFAULT_TITLE_BAR = 28;
 
@@ -19,8 +20,9 @@ export function resolveDocument(doc) {
   const elements = [];
   const boxes = new Map();
   const areaBoxes = new Map();
+  const ports = new Map();
 
-  walkArea(doc.area, { x: 0, y: 0, width: doc.canvas.width, height: doc.canvas.height }, "", { frames, elements, boxes, areaBoxes, report });
+  walkArea(doc.area, { x: 0, y: 0, width: doc.canvas.width, height: doc.canvas.height }, "", { frames, elements, boxes, areaBoxes, ports, report });
 
   const overlays = doc.overlays || [];
   for (const overlay of overlays) {
@@ -36,7 +38,7 @@ export function resolveDocument(doc) {
     for (const end of ["from", "to"]) {
       const ref = connection[end];
       if (!ref || !boxes.has(ref.element)) throw new Error(`Connection ${index + 1} references missing element "${ref?.element}"`);
-      if (!PORTS.has(ref.port)) throw new Error(`Connection ${index + 1} has invalid ${end} port "${ref.port}"`);
+      validatePortRef(ref, ports.get(ref.element), `Connection ${index + 1} (${end})`);
       for (const waypoint of connection.waypoints || []) {
         if (typeof waypoint.x !== "number" || typeof waypoint.y !== "number") {
           throw new Error(`Connection ${index + 1} waypoints must be {x, y} in canvas px`);
@@ -45,7 +47,7 @@ export function resolveDocument(doc) {
     }
   });
 
-  return { canvas: doc.canvas, title: doc.title, frames, elements, boxes, areaBoxes, overlays, connections, warnings };
+  return { canvas: doc.canvas, title: doc.title, frames, elements, boxes, areaBoxes, ports, overlays, connections, warnings };
 }
 
 function walkArea(area, box, path, ctx) {
@@ -55,7 +57,12 @@ function walkArea(area, box, path, ctx) {
   let content = inset(box, Number(area.padding || 0));
   if (area.frame) {
     if (!["container", "outline", "shape"].includes(area.frame.kind)) throw new Error(`${label} frame kind must be container, outline or shape`);
-    ctx.frames.push({ id: `area:${path || "/"}`, ...area.frame, box });
+    const frameId = area.frame.id || `area:${path || "/"}`;
+    if (ctx.boxes.has(frameId)) throw new Error(`Frame id "${frameId}" is not unique`);
+    validatePortsDeclaration(area.frame.ports, `Frame "${frameId}"`);
+    ctx.boxes.set(frameId, box);
+    ctx.ports.set(frameId, area.frame.ports || {});
+    ctx.frames.push({ ...area.frame, id: frameId, box });
     if (area.frame.label) {
       const titleBar = Number(area.frame.style?.titleBarHeight ?? DEFAULT_TITLE_BAR);
       content = { ...content, y: content.y + titleBar, height: content.height - titleBar };
@@ -138,6 +145,7 @@ function walkLeaf(content, box, path, ctx, label) {
       if (!parentSpace) continue;
       const rect = parentSpace.box(element.position);
       ctx.boxes.set(element.id, rect);
+      ctx.ports.set(element.id, element.ports || {});
       ctx.elements.push({ ...element, area: path });
       if (element.grid) spaces.set(element.id, createGridSpace(rect, { gap: 0, padding: 0, ...element.grid }));
       unresolved.splice(i, 1);
@@ -154,6 +162,7 @@ function validateLeafElement(element, ctx, label) {
   for (const key of ["c", "r", "w", "h"]) {
     if (typeof element.position?.[key] !== "number") throw new Error(`position.${key} for "${element.id}" must be a number`);
   }
+  validatePortsDeclaration(element.ports, `Element "${element.id}"`);
 }
 
 function inset(box, padding) {

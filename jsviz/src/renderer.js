@@ -1,5 +1,6 @@
 import { createLayout } from "./layout.js";
 import { orthogonalPath } from "./router.js";
+import { portPoint } from "./ports.js";
 import { h, text } from "./vdom.js";
 
 const style = (value, fallback) => value == null ? fallback : value;
@@ -48,8 +49,8 @@ export function renderResolvedDiagram(resolved) {
   const content = h("g", { "data-layer": "content" }, resolved.elements.map(element => drawElement(element, boxes, null)));
 
   const connections = h("g", { "data-layer": "connections" }, resolved.connections.map((connection, index) => {
-    const start = PORT_POINT(boxes.get(connection.from.element), connection.from.port);
-    const end = PORT_POINT(boxes.get(connection.to.element), connection.to.port);
+    const start = portPoint(boxes.get(connection.from.element), connection.from, resolved.ports.get(connection.from.element));
+    const end = portPoint(boxes.get(connection.to.element), connection.to, resolved.ports.get(connection.to.element));
     return drawConnection(connection, index, start, end, connection.waypoints || []);
   }));
 
@@ -61,13 +62,6 @@ export function renderResolvedDiagram(resolved) {
     MARKERS, areas, content, connections, ...overlays
   ]);
 }
-
-const PORT_POINT = (rect, side) => ({
-  top: { x: rect.x + rect.width / 2, y: rect.y },
-  right: { x: rect.x + rect.width, y: rect.y + rect.height / 2 },
-  bottom: { x: rect.x + rect.width / 2, y: rect.y + rect.height },
-  left: { x: rect.x, y: rect.y + rect.height / 2 }
-})[side];
 
 function drawConnection(connection, index, start, end, waypoints) {
   const s = connection.style || {};
