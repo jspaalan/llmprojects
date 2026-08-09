@@ -1,0 +1,165 @@
+{
+  "language": "kaavandinho",
+  "version": 1,
+  "title": "AWS reference architecture (Kaavandinho complex-data test)",
+  "canvas": { "width": 1600, "height": 1000 },
+  "area": {
+    "columns": ["1fr"],
+    "rows": ["170", "1fr"],
+    "gap": 20,
+    "padding": 20,
+    "map": [["edge"], ["cloud"]],
+    "areas": {
+      "edge": {
+        "content": {
+          "layout": "grid",
+          "grid": { "columns": 6, "rows": 1, "gap": 16 },
+          "elements": [
+            { "id": "client", "kind": "node", "label": "Client", "icon": "PC", "position": { "c": 0, "r": 0, "w": 1, "h": 1 } },
+            { "id": "route53", "kind": "node", "label": "Route 53", "icon": "DNS", "position": { "c": 1, "r": 0, "w": 1, "h": 1 }, "ports": { "bottom": 2 } },
+            { "id": "waf1", "kind": "node", "label": "AWS WAF\n(media)", "icon": "WAF", "position": { "c": 2, "r": 0, "w": 1, "h": 1 } },
+            { "id": "cloudfront", "kind": "node", "label": "CloudFront", "icon": "CDN", "position": { "c": 3, "r": 0, "w": 1, "h": 1 } },
+            { "id": "waf2", "kind": "node", "label": "AWS WAF\n(www)", "icon": "WAF", "position": { "c": 4, "r": 0, "w": 1, "h": 1 } },
+            { "id": "shield", "kind": "node", "label": "AWS Shield\nDDoS protection", "icon": "SHLD", "position": { "c": 5, "r": 0, "w": 1, "h": 1 } }
+          ]
+        }
+      },
+      "cloud": {
+        "frame": { "kind": "outline", "label": "AWS Cloud" },
+        "padding": 16,
+        "gap": 16,
+        "columns": ["150", "1fr"],
+        "rows": ["1fr"],
+        "map": [["s3col", "vpc"]],
+        "areas": {
+          "s3col": {
+            "content": {
+              "layout": "grid",
+              "grid": { "columns": 1, "rows": 1, "gap": 0 },
+              "elements": [
+                { "id": "s3", "kind": "node", "label": "Amazon S3\nStatic storage", "icon": "S3", "position": { "c": 0, "r": 0, "w": 1, "h": 1 }, "ports": { "right": 2 } }
+              ]
+            }
+          },
+          "vpc": {
+            "frame": { "id": "vpc", "kind": "outline", "label": "VPC" },
+            "padding": 14,
+            "gap": 16,
+            "columns": ["130", "1fr", "110", "1fr"],
+            "rows": ["1fr"],
+            "map": [["sidebar", "az1", "elb", "az2"]],
+            "areas": {
+              "sidebar": {
+                "content": {
+                  "layout": "grid",
+                  "grid": { "columns": 1, "rows": 4, "gap": 12, "padding": 12 },
+                  "elements": [
+                    { "id": "efs", "kind": "node", "label": "Amazon EFS\nShared storage", "icon": "EFS", "position": { "c": 0, "r": 1, "w": 1, "h": 1 }, "ports": { "right": 2 } },
+                    { "id": "elasticache", "kind": "node", "label": "ElastiCache\nCaching service", "icon": "CACHE", "position": { "c": 0, "r": 3, "w": 1, "h": 1 }, "ports": { "right": 2 } }
+                  ]
+                }
+              },
+              "elb": {
+                "content": {
+                  "layout": "grid",
+                  "grid": { "columns": 1, "rows": 4, "gap": 12, "padding": 12 },
+                  "elements": [
+                    { "id": "elbWeb", "kind": "node", "label": "Elastic Load\nBalancing (web)", "icon": "ELB", "position": { "c": 0, "r": 1, "w": 1, "h": 1 }, "ports": { "top": 2 } },
+                    { "id": "elbApp", "kind": "node", "label": "Elastic Load\nBalancing (app)", "icon": "ELB", "position": { "c": 0, "r": 2, "w": 1, "h": 1 }, "ports": { "top": 2 } }
+                  ]
+                }
+              },
+              "az1": {
+                "frame": { "kind": "outline", "label": "Availability Zone 1", "style": { "dash": "6 5" } },
+                "padding": 12,
+                "gap": 12,
+                "columns": ["1fr"],
+                "rows": ["1fr", "1fr", "1fr", "1fr"],
+                "map": [["public1"], ["web1"], ["app1"], ["db1"]],
+                "areas": {
+                  "public1": { "frame": { "kind": "container", "label": "Public subnet" }, "padding": 8,
+                    "content": { "layout": "grid", "grid": { "columns": 1, "rows": 1 }, "elements": [
+                      { "id": "nat1", "kind": "node", "label": "NAT gateway", "icon": "NAT", "position": { "c": 0, "r": 0, "w": 1, "h": 1 } }
+                    ]}},
+                  "web1": { "frame": { "kind": "container", "label": "Web Subnet" }, "padding": 8,
+                    "content": { "layout": "grid", "grid": { "columns": 2, "rows": 1, "gap": 8 }, "elements": [
+                      { "id": "web1a", "kind": "node", "label": "Web server", "icon": "EC2", "position": { "c": 0, "r": 0, "w": 1, "h": 1 } },
+                      { "id": "web1b", "kind": "node", "label": "Web server", "icon": "EC2", "position": { "c": 1, "r": 0, "w": 1, "h": 1 } }
+                    ]}},
+                  "app1": { "frame": { "kind": "container", "label": "App Subnet" }, "padding": 8,
+                    "content": { "layout": "grid", "grid": { "columns": 2, "rows": 1, "gap": 8 }, "elements": [
+                      { "id": "app1a", "kind": "node", "label": "App server", "icon": "EC2", "position": { "c": 0, "r": 0, "w": 1, "h": 1 } },
+                      { "id": "app1b", "kind": "node", "label": "App server", "icon": "EC2", "position": { "c": 1, "r": 0, "w": 1, "h": 1 } }
+                    ]}},
+                  "db1": { "frame": { "kind": "container", "label": "DB Subnet" }, "padding": 8,
+                    "content": { "layout": "grid", "grid": { "columns": 1, "rows": 1 }, "elements": [
+                      { "id": "rds1", "kind": "node", "label": "RDS\n(primary)", "icon": "RDS", "position": { "c": 0, "r": 0, "w": 1, "h": 1 } }
+                    ]}}
+                }
+              },
+              "az2": {
+                "frame": { "kind": "outline", "label": "Availability Zone 2", "style": { "dash": "6 5" } },
+                "padding": 12,
+                "gap": 12,
+                "columns": ["1fr"],
+                "rows": ["1fr", "1fr", "1fr", "1fr"],
+                "map": [["public2"], ["web2"], ["app2"], ["db2"]],
+                "areas": {
+                  "public2": { "frame": { "kind": "container", "label": "Public subnet" }, "padding": 8,
+                    "content": { "layout": "grid", "grid": { "columns": 1, "rows": 1 }, "elements": [
+                      { "id": "nat2", "kind": "node", "label": "NAT gateway", "icon": "NAT", "position": { "c": 0, "r": 0, "w": 1, "h": 1 } }
+                    ]}},
+                  "web2": { "frame": { "kind": "container", "label": "Web Subnet" }, "padding": 8,
+                    "content": { "layout": "grid", "grid": { "columns": 2, "rows": 1, "gap": 8 }, "elements": [
+                      { "id": "web2a", "kind": "node", "label": "Web server", "icon": "EC2", "position": { "c": 0, "r": 0, "w": 1, "h": 1 } },
+                      { "id": "web2b", "kind": "node", "label": "Web server", "icon": "EC2", "position": { "c": 1, "r": 0, "w": 1, "h": 1 } }
+                    ]}},
+                  "app2": { "frame": { "kind": "container", "label": "App Subnet" }, "padding": 8,
+                    "content": { "layout": "grid", "grid": { "columns": 2, "rows": 1, "gap": 8 }, "elements": [
+                      { "id": "app2a", "kind": "node", "label": "App server", "icon": "EC2", "position": { "c": 0, "r": 0, "w": 1, "h": 1 } },
+                      { "id": "app2b", "kind": "node", "label": "App server", "icon": "EC2", "position": { "c": 1, "r": 0, "w": 1, "h": 1 } }
+                    ]}},
+                  "db2": { "frame": { "kind": "container", "label": "DB Subnet" }, "padding": 8,
+                    "content": { "layout": "grid", "grid": { "columns": 1, "rows": 1 }, "elements": [
+                      { "id": "rds2", "kind": "node", "label": "RDS\n(secondary)", "icon": "RDS", "position": { "c": 0, "r": 0, "w": 1, "h": 1 } }
+                    ]}}
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "connections": [
+    { "id": "client-route53", "from": { "element": "client", "port": "right" }, "to": { "element": "route53", "port": "left" } },
+    { "id": "route53-waf1", "from": { "element": "route53", "port": "bottom", "index": 1 }, "to": { "element": "waf1", "port": "top" } },
+    { "id": "route53-cloudfront", "from": { "element": "route53", "port": "bottom", "index": 2 }, "to": { "element": "cloudfront", "port": "top" } },
+    { "id": "cloudfront-waf2", "from": { "element": "cloudfront", "port": "right" }, "to": { "element": "waf2", "port": "left" } },
+    { "id": "cloudfront-s3", "from": { "element": "cloudfront", "port": "bottom" }, "to": { "element": "s3", "port": "top" } },
+    { "id": "waf1-elbweb", "from": { "element": "waf1", "port": "bottom" }, "to": { "element": "elbWeb", "port": "top", "index": 1 } },
+    { "id": "waf2-elbweb", "from": { "element": "waf2", "port": "bottom" }, "to": { "element": "elbWeb", "port": "top", "index": 2 } },
+    { "id": "elbweb-web1b", "from": { "element": "elbWeb", "port": "left" }, "to": { "element": "web1b", "port": "right" } },
+    { "id": "elbweb-web2a", "from": { "element": "elbWeb", "port": "right" }, "to": { "element": "web2a", "port": "left" } },
+    { "id": "web1a-elbapp", "from": { "element": "web1a", "port": "bottom" }, "to": { "element": "elbApp", "port": "top", "index": 1 } },
+    { "id": "web2a-elbapp", "from": { "element": "web2a", "port": "bottom" }, "to": { "element": "elbApp", "port": "top", "index": 2 } },
+    { "id": "elbapp-app1b", "from": { "element": "elbApp", "port": "left" }, "to": { "element": "app1b", "port": "right" } },
+    { "id": "elbapp-app2a", "from": { "element": "elbApp", "port": "right" }, "to": { "element": "app2a", "port": "left" } },
+    { "id": "app1a-rds1", "from": { "element": "app1a", "port": "bottom" }, "to": { "element": "rds1", "port": "top" } },
+    { "id": "app2a-rds2", "from": { "element": "app2a", "port": "bottom" }, "to": { "element": "rds2", "port": "top" } },
+    { "id": "rds1-rds2", "from": { "element": "rds1", "port": "right" }, "to": { "element": "rds2", "port": "left" }, "style": { "arrow": "both", "stroke": "#34d399" } },
+    { "id": "web1a-s3", "from": { "element": "web1a", "port": "left" }, "to": { "element": "s3", "port": "right", "index": 1 } },
+    { "id": "web2a-s3", "from": { "element": "web2a", "port": "left" }, "to": { "element": "s3", "port": "right", "index": 2 } },
+    { "id": "app1a-efs", "from": { "element": "app1a", "port": "left" }, "to": { "element": "efs", "port": "right", "index": 1 } },
+    { "id": "app2a-efs", "from": { "element": "app2a", "port": "left" }, "to": { "element": "efs", "port": "right", "index": 2 } },
+    { "id": "app1b-cache", "from": { "element": "app1b", "port": "left" }, "to": { "element": "elasticache", "port": "right", "index": 1 } },
+    { "id": "app2b-cache", "from": { "element": "app2b", "port": "left" }, "to": { "element": "elasticache", "port": "right", "index": 2 } }
+  ],
+  "overlays": [
+    { "id": "refs", "elements": [
+      { "id": "b1", "kind": "badge", "label": "1", "target": { "id": "s3", "corner": "top-right" } },
+      { "id": "b2", "kind": "badge", "label": "2", "target": { "id": "elbWeb", "corner": "top-right" } },
+      { "id": "b3", "kind": "badge", "label": "3", "target": { "id": "vpc", "corner": "top-left" } }
+    ]}
+  ]
+}
