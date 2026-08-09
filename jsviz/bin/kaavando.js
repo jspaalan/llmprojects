@@ -1,0 +1,71 @@
+#!/usr/bin/env node
+import { readFile, writeFile } from "node:fs/promises";
+import { validateModel } from "../src/model.js";
+import { resolveDocument } from "../src/areas.js";
+import { renderDiagram, renderResolvedDiagram } from "../src/renderer.js";
+import { serialize } from "../src/vdom.js";
+
+const [command, file, ...rest] = process.argv.slice(2);
+
+function usage() {
+  console.error("Usage: kaavando <render|validate> <file.kaavandinho.json> [-o out.svg]");
+}
+
+async function loadDocument(path) {
+  const raw = await readFile(path, "utf8");
+  try {
+    return JSON.parse(raw);
+  } catch (cause) {
+    throw new Error(`${path} is not valid JSON: ${cause.message}`);
+  }
+}
+
+function isKaavandinho(data) {
+  return data.language === "kaavandinho" || data.area != null;
+}
+
+async function runValidate(data, path) {
+  if (isKaavandinho(data)) {
+    const resolved = resolveDocument(data);
+    resolved.warnings.forEach(warning => console.warn(`warning: ${warning}`));
+    console.log(`OK: ${path} is a valid Kaavandinho document (${resolved.elements.length} elements, ${resolved.areaBoxes.size} areas)`);
+  } else {
+    const model = validateModel(data);
+    console.log(`OK: ${path} is a valid v0 diagram (${model.elements.length} elements)`);
+  }
+}
+
+function renderToVNode(data) {
+  if (isKaavandinho(data)) {
+    const resolved = resolveDocument(data);
+    resolved.warnings.forEach(warning => console.warn(`warning: ${warning}`));
+    return renderResolvedDiagram(resolved);
+  }
+  return renderDiagram(validateModel(data));
+}
+
+async function runRender(data, path, args) {
+  const vnode = renderToVNode(data);
+  const svg = `<?xml version="1.0" encoding="UTF-8"?>\n${serialize(vnode)}\n`;
+  const outFlag = args.indexOf("-o");
+  if (outFlag !== -1 && args[outFlag + 1]) {
+    await writeFile(args[outFlag + 1], svg);
+    console.log(`Wrote ${args[outFlag + 1]}`);
+  } else {
+    process.stdout.write(svg);
+  }
+}
+
+async function main() {
+  if (!command || !file) { usage(); process.exitCode = 1; return; }
+  const data = await loadDocument(file);
+  if (command === "render") return runRender(data, file, rest);
+  if (command === "validate") return runValidate(data, file);
+  usage();
+  process.exitCode = 1;
+}
+
+main().catch(cause => {
+  console.error(`Error: ${cause.message}`);
+  process.exitCode = 1;
+});

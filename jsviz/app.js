@@ -1,6 +1,7 @@
 import { validateModel } from "./src/model.js";
 import { resolveDocument } from "./src/areas.js";
 import { renderDiagram, renderResolvedDiagram } from "./src/renderer.js";
+import { toDom } from "./src/vdom.js";
 
 const host = document.querySelector("#diagram");
 const error = document.querySelector("#error");
@@ -22,14 +23,15 @@ async function start() {
   try {
     const data = await load();
     const isKaavandinho = data.language === "kaavandinho" || data.area != null;
-    let svg;
+    let vnode;
     if (isKaavandinho) {
       const resolved = resolveDocument(data);
       resolved.warnings.forEach(warning => console.warn(`Kaavandinho: ${warning}`));
-      svg = renderResolvedDiagram(resolved);
+      vnode = renderResolvedDiagram(resolved);
     } else {
-      svg = renderDiagram(validateModel(data));
+      vnode = renderDiagram(validateModel(data));
     }
+    const svg = toDom(vnode);
     host.replaceChildren(svg);
     toggle.addEventListener("change", () => svg.classList.toggle("show-grid", toggle.checked));
   } catch (cause) {

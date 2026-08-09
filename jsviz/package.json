@@ -4,6 +4,9 @@
   "private": true,
   "type": "module",
   "description": "Kaavando — diagrams-as-code with nested areas (Kaavandinho language)",
+  "bin": {
+    "kaavando": "./bin/kaavando.js"
+  },
   "scripts": {
     "test": "node --test"
   }
