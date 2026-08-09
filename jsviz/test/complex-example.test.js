@@ -61,3 +61,15 @@ test("renders to well-formed, non-trivial SVG", () => {
   assert.equal((svg.match(/<g /g) || []).length > 30, true, "expects dozens of element/frame/badge groups");
   assert.equal((svg.match(/<path /g) || []).length, 22 + 2, "22 connections plus 2 arrowhead marker paths");
 });
+
+// Regression: multi-bend orthogonal connection paths were rendering as huge
+// filled black polygons (SVG's default fill is black) because the <path>
+// had no fill attribute. Only surfaced visually on this complex example's
+// long, multi-segment routes — trivial 2-point demo paths hid it.
+test("regression: every connection path is explicitly unfilled", () => {
+  const resolved = resolveDocument(load());
+  const svg = serialize(renderResolvedDiagram(resolved));
+  const paths = svg.match(/<path[^>]*class="connection"[^>]*>/g) || [];
+  assert.ok(paths.length >= 22);
+  paths.forEach(p => assert.match(p, /fill="none"/));
+});

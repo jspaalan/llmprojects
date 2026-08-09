@@ -67,6 +67,7 @@ function drawConnection(connection, index, start, end, waypoints) {
   const s = connection.style || {};
   return h("path", {
     d: orthogonalPath(start, end, waypoints), class: "connection",
+    fill: "none", "stroke-linecap": "round", "stroke-linejoin": "round",
     stroke: style(s.stroke, "#7dd3fc"), "stroke-width": style(s.strokeWidth, 2.5),
     "stroke-dasharray": s.dash, opacity: s.opacity,
     "marker-end": s.arrow === "none" ? null : "url(#arrow-end)",
@@ -86,7 +87,7 @@ function drawGrid(model, layout) {
     const y = r === model.grid.rows ? model.canvas.height - layout.padding : layout.point({ c: 0, r }).y;
     rows.push(h("line", { x1: layout.padding, y1: y, x2: model.canvas.width - layout.padding, y2: y }));
   }
-  return h("g", { class: "grid-lines", stroke: "#5f7898", "stroke-width": 1 }, [...columns, ...rows]);
+  return h("g", { class: "grid-lines", stroke: "#5f7898", "stroke-width": 1, opacity: 0 }, [...columns, ...rows]);
 }
 
 function drawElement(element, boxes, layout) {
@@ -116,8 +117,15 @@ function drawElement(element, boxes, layout) {
 
   if (isNode && element.icon) {
     const size = Math.min(style(s.iconSize, 42), b.height * .34), cx = b.x + b.width / 2, cy = b.y + b.height * .34;
-    children.push(h("rect", { x: cx - size / 2, y: cy - size / 2, width: size, height: size, rx: style(s.iconRadius, 9), class: "icon-placeholder", color: style(s.accent, "#67e8f9") }));
-    children.push(h("text", { x: cx, y: cy + 1, class: "icon-text", "font-size": Math.max(8, size * .26) }, [text(String(element.icon).slice(0, 6).toUpperCase())]));
+    const accent = style(s.accent, "#67e8f9");
+    children.push(h("rect", {
+      x: cx - size / 2, y: cy - size / 2, width: size, height: size, rx: style(s.iconRadius, 9), class: "icon-placeholder",
+      fill: "#0c1828", stroke: accent, "stroke-width": 1.5, color: accent
+    }));
+    children.push(h("text", {
+      x: cx, y: cy + 1, class: "icon-text", "font-size": Math.max(8, size * .26),
+      fill: accent, "font-weight": 800, "text-anchor": "middle", "dominant-baseline": "middle"
+    }, [text(String(element.icon).slice(0, 6).toUpperCase())]));
   }
 
   if (element.label) {
@@ -143,12 +151,17 @@ function drawElement(element, boxes, layout) {
 function buildLabel(label, x, y, kind, s) {
   const lines = Array.isArray(label) ? label : String(label).split("\n");
   const anchor = s.labelAlign === "left" ? "start" : "middle";
+  const isNode = kind === "node";
   const tspans = lines.map((line, i) => h("tspan", { x, dy: i ? "1.2em" : 0 }, [text(line)]));
   return h("text", {
     x, y: y - ((lines.length - 1) * 8),
-    class: kind === "node" ? "element-label" : `${kind}-label`,
-    "font-size": style(s.fontSize, kind === "node" ? 14 : 13),
-    fill: s.labelColor, "text-anchor": anchor
+    class: isNode ? "element-label" : `${kind}-label`,
+    "font-size": style(s.fontSize, isNode ? 14 : 13),
+    fill: style(s.labelColor, isNode ? "#edf5ff" : "#a9bdd5"),
+    "font-weight": isNode ? 650 : 700,
+    "letter-spacing": isNode ? null : ".06em",
+    "dominant-baseline": isNode ? "middle" : null,
+    "text-anchor": anchor
   }, tspans);
 }
 
@@ -163,6 +176,6 @@ function drawBadge(element, boxes, layout) {
   const width = element.width || Math.max(28, String(element.label || "").length * 7 + 16), height = element.height || 24;
   return h("g", { "data-element-id": element.id, "data-kind": "badge" }, [
     h("rect", { x: x - width / 2, y: y - height / 2, width, height, rx: height / 2, fill: style(element.style?.fill, "#e11d48"), stroke: style(element.style?.stroke, "#fecdd3"), "stroke-width": style(element.style?.strokeWidth, 1.5) }),
-    h("text", { x, y, class: "badge-text" }, [text(element.label || "")])
+    h("text", { x, y, class: "badge-text", fill: "white", "font-size": 11, "font-weight": 800, "text-anchor": "middle", "dominant-baseline": "middle" }, [text(element.label || "")])
   ]);
 }
