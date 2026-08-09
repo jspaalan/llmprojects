@@ -5,11 +5,19 @@ import { h, text } from "./vdom.js";
 
 const style = (value, fallback) => value == null ? fallback : value;
 
+// refX/refY MUST equal the triangle's own tip coordinates (not "close to
+// the tip"). orient="auto" rotates the marker around (refX, refY), so
+// pinning that point to the tip guarantees the visible tip lands exactly on
+// the path's anchor coordinate regardless of stroke-width or rotation —
+// arrow-end's tip is (9, 4.5); arrow-start's tip is (0, 4.5). An earlier
+// version used refX=8/refX=1 (1 unit off), which — combined with
+// markerUnits="strokeWidth" — visibly sank the tip by 1×stroke-width past
+// the anchor, growing with any per-connection strokeWidth override.
 const MARKERS = h("defs", {}, [
-  h("marker", { id: "arrow-end", markerWidth: 9, markerHeight: 9, refX: 8, refY: 4.5, orient: "auto", markerUnits: "strokeWidth" }, [
+  h("marker", { id: "arrow-end", markerWidth: 9, markerHeight: 9, refX: 9, refY: 4.5, orient: "auto", markerUnits: "strokeWidth" }, [
     h("path", { d: "M0,0 L9,4.5 L0,9 z", fill: "context-stroke" })
   ]),
-  h("marker", { id: "arrow-start", markerWidth: 9, markerHeight: 9, refX: 1, refY: 4.5, orient: "auto-start-reverse", markerUnits: "strokeWidth" }, [
+  h("marker", { id: "arrow-start", markerWidth: 9, markerHeight: 9, refX: 0, refY: 4.5, orient: "auto-start-reverse", markerUnits: "strokeWidth" }, [
     h("path", { d: "M9,0 L0,4.5 L9,9 z", fill: "context-stroke" })
   ])
 ]);
