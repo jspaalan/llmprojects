@@ -1,0 +1,1 @@
+- [jsviz diagram language vision](jsviz-diagram-language-vision.md) — region-based diagrams-as-code, dual LLM/human users, plan in jsviz/docs/ROADMAP.md
