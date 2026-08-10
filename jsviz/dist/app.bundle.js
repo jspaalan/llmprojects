@@ -1397,6 +1397,28 @@ function drawBadge(element, boxes, layout) {
 // which sets a `window.ELK` global - classic scripts aren't subject to the
 // file:// module-loading CORS restriction, so this works in the standalone
 // build too, unlike libavoid.
+// ELK's own defaults (node-node spacing ~20, disconnected-component spacing
+// larger still) produce a canvas far bigger than Kaavandinho's own for the
+// same content - found by measuring, not guessing: a real 133-node import
+// came out ~4004x2059 from libavoid/Kaavandinho vs ~7036x4707 from ELK's
+// hierarchical mode (roughly 4x the area). Combined with the demo page's
+// `.diagram svg { width: 100% }` (so a diagram fills the viewport rather
+// than showing at 1 unit = 1px), a 4x-larger canvas renders at roughly half
+// the linear scale - text and small boxes become illegible without zooming
+// in, even though the underlying grouping is correct. Tightening spacing
+// doesn't reach parity (ELK still auto-arranges more generously than
+// Kaavandinho's manually-authored geometry does), but narrows the gap
+// enough to make the comparison usable at a glance.
+const COMPACT_SPACING = {
+  "elk.spacing.nodeNode": "12",
+  "elk.spacing.componentComponent": "16",
+  "elk.spacing.edgeNode": "8",
+  "elk.spacing.edgeEdge": "6",
+  "elk.layered.spacing.nodeNodeBetweenLayers": "24",
+  "elk.layered.spacing.edgeNodeBetweenLayers": "12",
+  "elk.layered.spacing.edgeEdgeBetweenLayers": "8"
+};
+
 async function loadElk() {
   if (typeof window !== "undefined" && window.ELK) return new window.ELK();
   const mod = await import("elkjs");
@@ -1416,7 +1438,7 @@ async function layoutWithElk({ elements, connections }) {
 
   const graph = {
     id: "root",
-    layoutOptions: { "elk.algorithm": "layered", "elk.edgeRouting": "ORTHOGONAL", "elk.direction": "DOWN" },
+    layoutOptions: { ...COMPACT_SPACING, "elk.algorithm": "layered", "elk.edgeRouting": "ORTHOGONAL", "elk.direction": "DOWN" },
     children: elements.map(el => ({ id: el.id, width: el.box.width, height: el.box.height })),
     edges: connections
       .filter(c => idSet.has(c.from) && idSet.has(c.to))
@@ -1480,7 +1502,7 @@ async function layoutWithElkHierarchy({ areaTree, elementsByArea, connections })
     return {
       id, children,
       labels: frame?.label ? [{ text: frame.label }] : [],
-      layoutOptions: { "elk.padding": "[top=32,left=14,bottom=14,right=14]" }
+      layoutOptions: { ...COMPACT_SPACING, "elk.padding": "[top=24,left=10,bottom=10,right=10]" }
     };
   }
 
@@ -1490,6 +1512,7 @@ async function layoutWithElkHierarchy({ areaTree, elementsByArea, connections })
   const graph = {
     ...rootNode,
     layoutOptions: {
+      ...COMPACT_SPACING,
       "elk.algorithm": "layered",
       "elk.hierarchyHandling": "INCLUDE_CHILDREN",
       "elk.edgeRouting": "ORTHOGONAL",
