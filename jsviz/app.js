@@ -1,6 +1,6 @@
 import { validateModel } from "./src/model.js";
 import { resolveDocument } from "./src/areas.js";
-import { renderDiagram, renderResolvedDiagram, renderElkComparisonDiagram } from "./src/renderer.js";
+import { renderDiagram, renderResolvedDiagram, renderElkComparisonDiagram, renderElkHierarchyComparisonDiagram } from "./src/renderer.js";
 import { toDom } from "./src/vdom.js";
 import { parseDrawio } from "./src/importers/drawio.js";
 import { convertToKaavandinho } from "./src/importers/toKaavandinho.js";
@@ -12,12 +12,14 @@ const importFile = document.querySelector("#import-file");
 const importStatus = document.querySelector("#import-status");
 const importDownload = document.querySelector("#import-download");
 const tabLibavoid = document.querySelector("#tab-libavoid");
-const tabElk = document.querySelector("#tab-elk");
+const tabElkFlat = document.querySelector("#tab-elk-flat");
+const tabElkHierarchy = document.querySelector("#tab-elk-hierarchy");
+const elkTabs = [tabElkFlat, tabElkHierarchy].filter(Boolean);
 
 const SOURCES = ["./diagram.kaavandinho.json", "./diagram.json"];
 
 let currentData = null;
-let engine = "libavoid"; // or "elk" - see docs/ROUTING.md for what the comparison tab shows and why
+let engine = "libavoid"; // or "elk-flat" | "elk-hierarchy" - see docs/ROUTING.md
 
 async function load() {
   for (const source of SOURCES) {
@@ -38,8 +40,11 @@ async function renderData(data, engineChoice) {
     return { vnode: await renderDiagram(validateModel(data)), warnings: [], supportsElk: false };
   }
   const resolved = resolveDocument(data);
-  if (engineChoice === "elk") {
+  if (engineChoice === "elk-flat") {
     return { vnode: await renderElkComparisonDiagram(resolved), warnings: resolved.warnings, supportsElk: true };
+  }
+  if (engineChoice === "elk-hierarchy") {
+    return { vnode: await renderElkHierarchyComparisonDiagram(resolved), warnings: resolved.warnings, supportsElk: true };
   }
   return { vnode: await renderResolvedDiagram(resolved), warnings: resolved.warnings, supportsElk: true };
 }
@@ -59,12 +64,15 @@ function fail(message) {
 }
 
 function updateTabs(supportsElk) {
-  if (!tabLibavoid || !tabElk) return;
+  if (!tabLibavoid) return;
   tabLibavoid.classList.toggle("active", engine === "libavoid");
   tabLibavoid.setAttribute("aria-selected", String(engine === "libavoid"));
-  tabElk.classList.toggle("active", engine === "elk");
-  tabElk.setAttribute("aria-selected", String(engine === "elk"));
-  tabElk.disabled = !supportsElk;
+  for (const tab of elkTabs) {
+    const isThis = tab === tabElkFlat ? engine === "elk-flat" : engine === "elk-hierarchy";
+    tab.classList.toggle("active", isThis);
+    tab.setAttribute("aria-selected", String(isThis));
+    tab.disabled = !supportsElk;
+  }
 }
 
 async function renderCurrent() {
@@ -79,7 +87,8 @@ async function renderCurrent() {
 }
 
 tabLibavoid?.addEventListener("click", () => { engine = "libavoid"; renderCurrent(); });
-tabElk?.addEventListener("click", () => { if (!tabElk.disabled) { engine = "elk"; renderCurrent(); } });
+tabElkFlat?.addEventListener("click", () => { if (!tabElkFlat.disabled) { engine = "elk-flat"; renderCurrent(); } });
+tabElkHierarchy?.addEventListener("click", () => { if (!tabElkHierarchy.disabled) { engine = "elk-hierarchy"; renderCurrent(); } });
 
 async function start() {
   // Opened via file:// (the standalone bundle's usual mode): fetch() of a

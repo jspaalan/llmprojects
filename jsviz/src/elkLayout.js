@@ -66,3 +66,97 @@ export async function layoutWithElk({ elements, connections }) {
   const maxY = [...boxes.values()].reduce((m, b) => Math.max(m, b.y + b.height), result.height || 0);
   return { boxes, routes, canvas: { width: maxX + margin, height: maxY + margin } };
 }
+
+// A second comparison mode: gives ELK the *real* area containment structure
+// as nested compound nodes (see docs/ROADMAP.md's "ELK fork evaluation" -
+// this is the native, no-fork mechanism that investigation identified:
+// HierarchyHandling, here requested as elk.hierarchyHandling=INCLUDE_CHILDREN
+// so cross-area edges get routed in the same pass rather than silently
+// losing their sections - confirmed necessary by direct experiment, not
+// assumed). Unlike layoutWithElk, area *sizes* are still ELK's to decide
+// (grown to fit their content), not fixed to Kaavandinho's own geometry -
+// this answers "if ELK modeled our areas as compound nodes, would its own
+// hierarchy support arrange them sensibly", not "can ELK fit our exact
+// boxes".
+//
+// areaTree: { path -> { parent: path|null, frame: {label,dashed}|null } }
+// elementsByArea: Map(path -> [{id, box:{width,height}}])
+// connections: [{ key, from, to }]
+// Returns { boxes: Map(id -> {x,y,width,height}), areaIds: Set(id) - the
+// subset of `boxes` that are synthetic area containers, not real elements -
+// routes, canvas }.
+export async function layoutWithElkHierarchy({ areaTree, elementsByArea, connections }) {
+  const elk = await loadElk();
+  const areaElkId = path => `__area__${path}`;
+  const areaIds = new Set();
+
+  function buildNode(path) {
+    const childAreas = [...areaTree.keys()].filter(p => areaTree.get(p).parent === path);
+    const ownElements = elementsByArea.get(path) || [];
+    const children = [
+      ...childAreas.map(buildNode),
+      ...ownElements.map(el => ({ id: el.id, width: el.box.width, height: el.box.height }))
+    ];
+    if (path === null) return { id: "root", children };
+    const id = areaElkId(path);
+    areaIds.add(id);
+    const frame = areaTree.get(path).frame;
+    return {
+      id, children,
+      labels: frame?.label ? [{ text: frame.label }] : [],
+      layoutOptions: { "elk.padding": "[top=32,left=14,bottom=14,right=14]" }
+    };
+  }
+
+  const rootNode = buildNode(null);
+  const idSet = new Set([...areaIds, ...[...elementsByArea.values()].flat().map(el => el.id)]);
+
+  const graph = {
+    ...rootNode,
+    layoutOptions: {
+      "elk.algorithm": "layered",
+      "elk.hierarchyHandling": "INCLUDE_CHILDREN",
+      "elk.edgeRouting": "ORTHOGONAL",
+      "elk.direction": "DOWN"
+    },
+    edges: connections
+      .filter(c => idSet.has(c.from) && idSet.has(c.to))
+      .map(c => ({ id: String(c.key), sources: [c.from], targets: [c.to] }))
+  };
+
+  const result = await elk.layout(graph);
+
+  // Every node's own x/y is relative to its immediate parent; accumulate
+  // absolute (root-relative) positions top-down. Edge points, per direct
+  // experiment against elkjs, are relative to whichever node the edge's
+  // `container` field names (its lowest common ancestor) - not always the
+  // root - so the same accumulated offsets are reused to place them.
+  const boxes = new Map();
+  const absoluteOrigin = new Map([["root", { x: 0, y: 0 }]]);
+  (function walk(node, parentOrigin) {
+    for (const child of node.children || []) {
+      const origin = { x: parentOrigin.x + child.x, y: parentOrigin.y + child.y };
+      absoluteOrigin.set(child.id, origin);
+      boxes.set(child.id, { x: origin.x, y: origin.y, width: child.width, height: child.height });
+      walk(child, origin);
+    }
+  })(result, { x: 0, y: 0 });
+
+  const routes = new Map();
+  (function collectEdges(node) {
+    for (const edge of node.edges || []) {
+      const containerOrigin = absoluteOrigin.get(edge.container) || { x: 0, y: 0 };
+      const points = [];
+      for (const section of edge.sections || []) {
+        points.push(section.startPoint, ...(section.bendPoints || []), section.endPoint);
+      }
+      routes.set(edge.id, points.map(p => ({ x: p.x + containerOrigin.x, y: p.y + containerOrigin.y })));
+    }
+    for (const child of node.children || []) collectEdges(child);
+  })(result);
+
+  const margin = 40;
+  const maxX = [...boxes.values()].reduce((m, b) => Math.max(m, b.x + b.width), 0);
+  const maxY = [...boxes.values()].reduce((m, b) => Math.max(m, b.y + b.height), 0);
+  return { boxes, areaIds, routes, canvas: { width: maxX + margin, height: maxY + margin } };
+}

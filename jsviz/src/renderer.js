@@ -4,7 +4,7 @@ import { portPoint } from "./ports.js";
 import { h, text } from "./vdom.js";
 import { wrapLines } from "./textMetrics.js";
 import { routeConnections } from "./avoidRouting.js";
-import { layoutWithElk } from "./elkLayout.js";
+import { layoutWithElk, layoutWithElkHierarchy } from "./elkLayout.js";
 
 const style = (value, fallback) => value == null ? fallback : value;
 
@@ -142,6 +142,76 @@ export async function renderElkComparisonDiagram(resolved) {
   );
 
   return h("svg", { viewBox: `0 0 ${canvas.width} ${canvas.height}`, role: "img", "aria-label": (resolved.title || "Diagram") + " — ELK comparison" }, [
+    MARKERS, content, connectionsGroup
+  ]);
+}
+
+// Reconstructs Kaavandinho's own area containment tree from a resolved
+// document's flat maps, for feeding to ELK as nested compound nodes
+// (layoutWithElkHierarchy). areaBoxes keys are "/"-joined paths ("/" itself
+// for the root, "dm", "dm/modulith", ...) - exactly a parent/child tree
+// already, no geometric guessing needed (contrast with the drawio importer,
+// which has to infer containment from bounding boxes because it has no
+// structural source of truth). Frames are matched to their area by box
+// object identity: areas.js always registers a frame's box as the same
+// object reference it stores in areaBoxes for that path.
+function buildAreaHierarchy(resolved) {
+  const areaTree = new Map(); // non-root path -> { parent: path|null, frame }
+  for (const raw of resolved.areaBoxes.keys()) {
+    if (raw === "/") continue;
+    const idx = raw.lastIndexOf("/");
+    areaTree.set(raw, { parent: idx === -1 ? null : raw.slice(0, idx), frame: null });
+  }
+  for (const frame of resolved.frames) {
+    for (const [path, box] of resolved.areaBoxes) {
+      if (path !== "/" && box === frame.box) areaTree.get(path).frame = { label: frame.label, dashed: frame.kind === "outline" };
+    }
+  }
+  const elementsByArea = new Map();
+  for (const element of resolved.elements) {
+    const key = element.area || null;
+    if (!elementsByArea.has(key)) elementsByArea.set(key, []);
+    elementsByArea.get(key).push({ id: element.id, box: resolved.boxes.get(element.id) });
+  }
+  return { areaTree, elementsByArea };
+}
+
+// Like renderElkComparisonDiagram, but gives ELK the real area containment
+// tree as nested compound nodes (elk.hierarchyHandling=INCLUDE_CHILDREN),
+// instead of flattening everything - see docs/ROADMAP.md's "ELK fork
+// evaluation" for why this native mechanism, not a fork, was the answer to
+// "can ELK be made area-aware". Area *sizes* are still ELK's own to decide
+// here (grown to fit content); this answers "does ELK's hierarchy support
+// arrange our areas sensibly", not "can it fit our exact geometry".
+export async function renderElkHierarchyComparisonDiagram(resolved) {
+  const { areaTree, elementsByArea } = buildAreaHierarchy(resolved);
+  const realElements = [
+    ...resolved.elements,
+    ...resolved.overlays.flatMap(o => o.elements || []).filter(el => el.kind !== "badge")
+  ];
+  const elementDefs = new Map(realElements.map(el => [el.id, el]));
+  const connectionDefs = resolved.connections.map((connection, index) => ({ key: connection.id ?? index, connection }));
+  const connections = connectionDefs.map(d => ({ key: d.key, from: d.connection.from.element, to: d.connection.to.element }));
+
+  const { boxes, areaIds, routes, canvas } = await layoutWithElkHierarchy({ areaTree, elementsByArea, connections });
+
+  const areaFrameOf = new Map([...areaTree].map(([path, info]) => [`__area__${path}`, info.frame]));
+  const content = h("g", { "data-layer": "content" }, [...boxes.keys()].map(id => {
+    if (areaIds.has(id)) {
+      const frame = areaFrameOf.get(id);
+      return drawElement({ id, kind: frame?.dashed ? "outline" : "container", label: frame?.label, style: { titleBarHeight: 0 } }, boxes, null);
+    }
+    return drawElement(elementDefs.get(id), boxes, null);
+  }));
+
+  const connectionsGroup = h("g", { "data-layer": "connections" },
+    connectionDefs
+      .map(d => ({ d, points: routes.get(String(d.key)) || [] }))
+      .filter(({ points }) => points.length >= 2)
+      .map(({ d, points }) => drawConnection(d.connection, d.key, points[0], points.at(-1), [], points))
+  );
+
+  return h("svg", { viewBox: `0 0 ${canvas.width} ${canvas.height}`, role: "img", "aria-label": (resolved.title || "Diagram") + " — ELK hierarchy comparison" }, [
     MARKERS, content, connectionsGroup
   ]);
 }

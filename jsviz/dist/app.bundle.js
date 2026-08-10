@@ -11,7 +11,7 @@
   __define("app.js", function (module) {
 const { validateModel } = __require("src/model.js");
 const { resolveDocument } = __require("src/areas.js");
-const { renderDiagram, renderResolvedDiagram, renderElkComparisonDiagram } = __require("src/renderer.js");
+const { renderDiagram, renderResolvedDiagram, renderElkComparisonDiagram, renderElkHierarchyComparisonDiagram } = __require("src/renderer.js");
 const { toDom } = __require("src/vdom.js");
 const { parseDrawio } = __require("src/importers/drawio.js");
 const { convertToKaavandinho } = __require("src/importers/toKaavandinho.js");
@@ -22,12 +22,14 @@ const importFile = document.querySelector("#import-file");
 const importStatus = document.querySelector("#import-status");
 const importDownload = document.querySelector("#import-download");
 const tabLibavoid = document.querySelector("#tab-libavoid");
-const tabElk = document.querySelector("#tab-elk");
+const tabElkFlat = document.querySelector("#tab-elk-flat");
+const tabElkHierarchy = document.querySelector("#tab-elk-hierarchy");
+const elkTabs = [tabElkFlat, tabElkHierarchy].filter(Boolean);
 
 const SOURCES = ["./diagram.kaavandinho.json", "./diagram.json"];
 
 let currentData = null;
-let engine = "libavoid"; // or "elk" - see docs/ROUTING.md for what the comparison tab shows and why
+let engine = "libavoid"; // or "elk-flat" | "elk-hierarchy" - see docs/ROUTING.md
 
 async function load() {
   for (const source of SOURCES) {
@@ -48,8 +50,11 @@ async function renderData(data, engineChoice) {
     return { vnode: await renderDiagram(validateModel(data)), warnings: [], supportsElk: false };
   }
   const resolved = resolveDocument(data);
-  if (engineChoice === "elk") {
+  if (engineChoice === "elk-flat") {
     return { vnode: await renderElkComparisonDiagram(resolved), warnings: resolved.warnings, supportsElk: true };
+  }
+  if (engineChoice === "elk-hierarchy") {
+    return { vnode: await renderElkHierarchyComparisonDiagram(resolved), warnings: resolved.warnings, supportsElk: true };
   }
   return { vnode: await renderResolvedDiagram(resolved), warnings: resolved.warnings, supportsElk: true };
 }
@@ -69,12 +74,15 @@ function fail(message) {
 }
 
 function updateTabs(supportsElk) {
-  if (!tabLibavoid || !tabElk) return;
+  if (!tabLibavoid) return;
   tabLibavoid.classList.toggle("active", engine === "libavoid");
   tabLibavoid.setAttribute("aria-selected", String(engine === "libavoid"));
-  tabElk.classList.toggle("active", engine === "elk");
-  tabElk.setAttribute("aria-selected", String(engine === "elk"));
-  tabElk.disabled = !supportsElk;
+  for (const tab of elkTabs) {
+    const isThis = tab === tabElkFlat ? engine === "elk-flat" : engine === "elk-hierarchy";
+    tab.classList.toggle("active", isThis);
+    tab.setAttribute("aria-selected", String(isThis));
+    tab.disabled = !supportsElk;
+  }
 }
 
 async function renderCurrent() {
@@ -89,7 +97,8 @@ async function renderCurrent() {
 }
 
 tabLibavoid?.addEventListener("click", () => { engine = "libavoid"; renderCurrent(); });
-tabElk?.addEventListener("click", () => { if (!tabElk.disabled) { engine = "elk"; renderCurrent(); } });
+tabElkFlat?.addEventListener("click", () => { if (!tabElkFlat.disabled) { engine = "elk-flat"; renderCurrent(); } });
+tabElkHierarchy?.addEventListener("click", () => { if (!tabElkHierarchy.disabled) { engine = "elk-hierarchy"; renderCurrent(); } });
 
 async function start() {
   // Opened via file:// (the standalone bundle's usual mode): fetch() of a
@@ -959,7 +968,7 @@ const { portPoint } = __require("src/ports.js");
 const { h, text } = __require("src/vdom.js");
 const { wrapLines } = __require("src/textMetrics.js");
 const { routeConnections } = __require("src/avoidRouting.js");
-const { layoutWithElk } = __require("src/elkLayout.js");
+const { layoutWithElk, layoutWithElkHierarchy } = __require("src/elkLayout.js");
 const style = (value, fallback) => value == null ? fallback : value;
 
 // Picks a readable label color against an arbitrary box fill (e.g. a custom
@@ -1096,6 +1105,76 @@ async function renderElkComparisonDiagram(resolved) {
   );
 
   return h("svg", { viewBox: `0 0 ${canvas.width} ${canvas.height}`, role: "img", "aria-label": (resolved.title || "Diagram") + " — ELK comparison" }, [
+    MARKERS, content, connectionsGroup
+  ]);
+}
+
+// Reconstructs Kaavandinho's own area containment tree from a resolved
+// document's flat maps, for feeding to ELK as nested compound nodes
+// (layoutWithElkHierarchy). areaBoxes keys are "/"-joined paths ("/" itself
+// for the root, "dm", "dm/modulith", ...) - exactly a parent/child tree
+// already, no geometric guessing needed (contrast with the drawio importer,
+// which has to infer containment from bounding boxes because it has no
+// structural source of truth). Frames are matched to their area by box
+// object identity: areas.js always registers a frame's box as the same
+// object reference it stores in areaBoxes for that path.
+function buildAreaHierarchy(resolved) {
+  const areaTree = new Map(); // non-root path -> { parent: path|null, frame }
+  for (const raw of resolved.areaBoxes.keys()) {
+    if (raw === "/") continue;
+    const idx = raw.lastIndexOf("/");
+    areaTree.set(raw, { parent: idx === -1 ? null : raw.slice(0, idx), frame: null });
+  }
+  for (const frame of resolved.frames) {
+    for (const [path, box] of resolved.areaBoxes) {
+      if (path !== "/" && box === frame.box) areaTree.get(path).frame = { label: frame.label, dashed: frame.kind === "outline" };
+    }
+  }
+  const elementsByArea = new Map();
+  for (const element of resolved.elements) {
+    const key = element.area || null;
+    if (!elementsByArea.has(key)) elementsByArea.set(key, []);
+    elementsByArea.get(key).push({ id: element.id, box: resolved.boxes.get(element.id) });
+  }
+  return { areaTree, elementsByArea };
+}
+
+// Like renderElkComparisonDiagram, but gives ELK the real area containment
+// tree as nested compound nodes (elk.hierarchyHandling=INCLUDE_CHILDREN),
+// instead of flattening everything - see docs/ROADMAP.md's "ELK fork
+// evaluation" for why this native mechanism, not a fork, was the answer to
+// "can ELK be made area-aware". Area *sizes* are still ELK's own to decide
+// here (grown to fit content); this answers "does ELK's hierarchy support
+// arrange our areas sensibly", not "can it fit our exact geometry".
+async function renderElkHierarchyComparisonDiagram(resolved) {
+  const { areaTree, elementsByArea } = buildAreaHierarchy(resolved);
+  const realElements = [
+    ...resolved.elements,
+    ...resolved.overlays.flatMap(o => o.elements || []).filter(el => el.kind !== "badge")
+  ];
+  const elementDefs = new Map(realElements.map(el => [el.id, el]));
+  const connectionDefs = resolved.connections.map((connection, index) => ({ key: connection.id ?? index, connection }));
+  const connections = connectionDefs.map(d => ({ key: d.key, from: d.connection.from.element, to: d.connection.to.element }));
+
+  const { boxes, areaIds, routes, canvas } = await layoutWithElkHierarchy({ areaTree, elementsByArea, connections });
+
+  const areaFrameOf = new Map([...areaTree].map(([path, info]) => [`__area__${path}`, info.frame]));
+  const content = h("g", { "data-layer": "content" }, [...boxes.keys()].map(id => {
+    if (areaIds.has(id)) {
+      const frame = areaFrameOf.get(id);
+      return drawElement({ id, kind: frame?.dashed ? "outline" : "container", label: frame?.label, style: { titleBarHeight: 0 } }, boxes, null);
+    }
+    return drawElement(elementDefs.get(id), boxes, null);
+  }));
+
+  const connectionsGroup = h("g", { "data-layer": "connections" },
+    connectionDefs
+      .map(d => ({ d, points: routes.get(String(d.key)) || [] }))
+      .filter(({ points }) => points.length >= 2)
+      .map(({ d, points }) => drawConnection(d.connection, d.key, points[0], points.at(-1), [], points))
+  );
+
+  return h("svg", { viewBox: `0 0 ${canvas.width} ${canvas.height}`, role: "img", "aria-label": (resolved.title || "Diagram") + " — ELK hierarchy comparison" }, [
     MARKERS, content, connectionsGroup
   ]);
 }
@@ -1270,7 +1349,7 @@ function drawBadge(element, boxes, layout) {
   ]);
 }
 
-    Object.assign(module.exports, { renderDiagram, renderResolvedDiagram, renderElkComparisonDiagram });
+    Object.assign(module.exports, { renderDiagram, renderResolvedDiagram, renderElkComparisonDiagram, renderElkHierarchyComparisonDiagram });
   });
   __define("src/elkLayout.js", function (module) {
 // Flat, no-hierarchy alternative layout+routing via elkjs, purely for
@@ -1342,7 +1421,101 @@ async function layoutWithElk({ elements, connections }) {
   return { boxes, routes, canvas: { width: maxX + margin, height: maxY + margin } };
 }
 
-    Object.assign(module.exports, { layoutWithElk });
+// A second comparison mode: gives ELK the *real* area containment structure
+// as nested compound nodes (see docs/ROADMAP.md's "ELK fork evaluation" -
+// this is the native, no-fork mechanism that investigation identified:
+// HierarchyHandling, here requested as elk.hierarchyHandling=INCLUDE_CHILDREN
+// so cross-area edges get routed in the same pass rather than silently
+// losing their sections - confirmed necessary by direct experiment, not
+// assumed). Unlike layoutWithElk, area *sizes* are still ELK's to decide
+// (grown to fit their content), not fixed to Kaavandinho's own geometry -
+// this answers "if ELK modeled our areas as compound nodes, would its own
+// hierarchy support arrange them sensibly", not "can ELK fit our exact
+// boxes".
+//
+// areaTree: { path -> { parent: path|null, frame: {label,dashed}|null } }
+// elementsByArea: Map(path -> [{id, box:{width,height}}])
+// connections: [{ key, from, to }]
+// Returns { boxes: Map(id -> {x,y,width,height}), areaIds: Set(id) - the
+// subset of `boxes` that are synthetic area containers, not real elements -
+// routes, canvas }.
+async function layoutWithElkHierarchy({ areaTree, elementsByArea, connections }) {
+  const elk = await loadElk();
+  const areaElkId = path => `__area__${path}`;
+  const areaIds = new Set();
+
+  function buildNode(path) {
+    const childAreas = [...areaTree.keys()].filter(p => areaTree.get(p).parent === path);
+    const ownElements = elementsByArea.get(path) || [];
+    const children = [
+      ...childAreas.map(buildNode),
+      ...ownElements.map(el => ({ id: el.id, width: el.box.width, height: el.box.height }))
+    ];
+    if (path === null) return { id: "root", children };
+    const id = areaElkId(path);
+    areaIds.add(id);
+    const frame = areaTree.get(path).frame;
+    return {
+      id, children,
+      labels: frame?.label ? [{ text: frame.label }] : [],
+      layoutOptions: { "elk.padding": "[top=32,left=14,bottom=14,right=14]" }
+    };
+  }
+
+  const rootNode = buildNode(null);
+  const idSet = new Set([...areaIds, ...[...elementsByArea.values()].flat().map(el => el.id)]);
+
+  const graph = {
+    ...rootNode,
+    layoutOptions: {
+      "elk.algorithm": "layered",
+      "elk.hierarchyHandling": "INCLUDE_CHILDREN",
+      "elk.edgeRouting": "ORTHOGONAL",
+      "elk.direction": "DOWN"
+    },
+    edges: connections
+      .filter(c => idSet.has(c.from) && idSet.has(c.to))
+      .map(c => ({ id: String(c.key), sources: [c.from], targets: [c.to] }))
+  };
+
+  const result = await elk.layout(graph);
+
+  // Every node's own x/y is relative to its immediate parent; accumulate
+  // absolute (root-relative) positions top-down. Edge points, per direct
+  // experiment against elkjs, are relative to whichever node the edge's
+  // `container` field names (its lowest common ancestor) - not always the
+  // root - so the same accumulated offsets are reused to place them.
+  const boxes = new Map();
+  const absoluteOrigin = new Map([["root", { x: 0, y: 0 }]]);
+  (function walk(node, parentOrigin) {
+    for (const child of node.children || []) {
+      const origin = { x: parentOrigin.x + child.x, y: parentOrigin.y + child.y };
+      absoluteOrigin.set(child.id, origin);
+      boxes.set(child.id, { x: origin.x, y: origin.y, width: child.width, height: child.height });
+      walk(child, origin);
+    }
+  })(result, { x: 0, y: 0 });
+
+  const routes = new Map();
+  (function collectEdges(node) {
+    for (const edge of node.edges || []) {
+      const containerOrigin = absoluteOrigin.get(edge.container) || { x: 0, y: 0 };
+      const points = [];
+      for (const section of edge.sections || []) {
+        points.push(section.startPoint, ...(section.bendPoints || []), section.endPoint);
+      }
+      routes.set(edge.id, points.map(p => ({ x: p.x + containerOrigin.x, y: p.y + containerOrigin.y })));
+    }
+    for (const child of node.children || []) collectEdges(child);
+  })(result);
+
+  const margin = 40;
+  const maxX = [...boxes.values()].reduce((m, b) => Math.max(m, b.x + b.width), 0);
+  const maxY = [...boxes.values()].reduce((m, b) => Math.max(m, b.y + b.height), 0);
+  return { boxes, areaIds, routes, canvas: { width: maxX + margin, height: maxY + margin } };
+}
+
+    Object.assign(module.exports, { layoutWithElk, layoutWithElkHierarchy });
   });
   __define("src/avoidRouting.js", function (module) {
 // Obstacle-avoiding connection routing via libavoid-js (WASM port of
