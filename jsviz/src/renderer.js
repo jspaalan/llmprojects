@@ -1,9 +1,33 @@
 import { createLayout } from "./layout.js";
-import { orthogonalPath } from "./router.js";
+import { orthogonalPath, round } from "./router.js";
 import { portPoint } from "./ports.js";
 import { h, text } from "./vdom.js";
+import { wrapLines } from "./textMetrics.js";
+import { routeConnections } from "./avoidRouting.js";
 
 const style = (value, fallback) => value == null ? fallback : value;
+
+// Picks a readable label color against an arbitrary box fill (e.g. a custom
+// color carried over from an imported diagram) when the author hasn't set
+// style.labelColor explicitly. The built-in default colors are light,
+// tuned for this app's dark card fills; a light custom fill needs a dark
+// label instead, or the two blend together. Unparseable/keyword fills
+// (`"none"`, a CSS name) fall back to the light default, matching prior
+// behavior for every fill this renderer set itself before this existed.
+function parseHexColor(value) {
+  const m = typeof value === "string" && /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.exec(value.trim());
+  if (!m) return null;
+  const hex = m[1].length === 3 ? m[1].split("").map(c => c + c).join("") : m[1];
+  const n = parseInt(hex, 16);
+  return { r: (n >> 16) & 255, g: (n >> 8) & 255, b: n & 255 };
+}
+
+function contrastingLabelColor(fill, lightDefault, darkOnLight) {
+  const rgb = parseHexColor(fill);
+  if (!rgb) return lightDefault;
+  const luminance = (0.299 * rgb.r + 0.587 * rgb.g + 0.114 * rgb.b) / 255;
+  return luminance > 0.6 ? darkOnLight : lightDefault;
+}
 
 // refX/refY MUST equal the triangle's own tip coordinates (not "close to
 // the tip"). orient="auto" rotates the marker around (refX, refY), so
@@ -22,7 +46,7 @@ const MARKERS = h("defs", {}, [
   ])
 ]);
 
-export function renderDiagram(model) {
+export async function renderDiagram(model) {
   const layout = createLayout(model);
   const { boxes } = layout.resolveBoxes(model.elements, model.elementMap);
 
@@ -30,12 +54,17 @@ export function renderDiagram(model) {
     h("g", { "data-layer": layer.id || "", opacity: layer.opacity }, layer.elements.map(element => drawElement(element, boxes, layout)))
   );
 
-  const connections = h("g", { "data-layer": "connections" }, model.connections.map((connection, index) => {
-    const start = layout.port(boxes.get(connection.from.element), connection.from.port);
-    const end = layout.port(boxes.get(connection.to.element), connection.to.port);
-    const waypoints = (connection.waypoints || []).map(layout.point);
-    return drawConnection(connection, index, start, end, waypoints);
+  const descriptors = model.connections.map((connection, index) => ({
+    key: connection.id ?? index, connection,
+    from: { element: connection.from.element, port: connection.from.port, point: layout.port(boxes.get(connection.from.element), connection.from.port) },
+    to: { element: connection.to.element, port: connection.to.port, point: layout.port(boxes.get(connection.to.element), connection.to.port) },
+    waypoints: (connection.waypoints || []).map(layout.point)
   }));
+  const routes = await tryRouteConnections(descriptors, boxes, new Set(boxes.keys()), new Map());
+
+  const connections = h("g", { "data-layer": "connections" }, descriptors.map(d =>
+    drawConnection(d.connection, d.key, d.from.point, d.to.point, d.waypoints, routes?.get(d.key))
+  ));
 
   return h("svg", { viewBox: `0 0 ${model.canvas.width} ${model.canvas.height}`, role: "img", "aria-label": model.title || "Architecture diagram" }, [
     MARKERS,
@@ -47,8 +76,9 @@ export function renderDiagram(model) {
 
 // Renders a Kaavandinho v1 document resolved by areas.js. Overlay badge
 // offsets and connection waypoints are canvas px in v1 (see SPEC §6).
-export function renderResolvedDiagram(resolved) {
+export async function renderResolvedDiagram(resolved) {
   const boxes = new Map(resolved.boxes);
+  const frameIds = new Set(resolved.frames.map(f => f.id));
   const areas = h("g", { "data-layer": "areas" }, resolved.frames.map(frame => {
     boxes.set(frame.id, frame.box);
     return drawElement(frame, boxes, null);
@@ -56,14 +86,26 @@ export function renderResolvedDiagram(resolved) {
 
   const content = h("g", { "data-layer": "content" }, resolved.elements.map(element => drawElement(element, boxes, null)));
 
-  const connections = h("g", { "data-layer": "connections" }, resolved.connections.map((connection, index) => {
-    const start = portPoint(boxes.get(connection.from.element), connection.from, resolved.ports.get(connection.from.element));
-    const end = portPoint(boxes.get(connection.to.element), connection.to, resolved.ports.get(connection.to.element));
-    return drawConnection(connection, index, start, end, connection.waypoints || []);
+  const badgeIds = new Set(resolved.overlays.flatMap(o => o.elements || []).filter(el => el.kind === "badge").map(el => el.id));
+  // Frames are visual boundaries, never routing obstacles (see
+  // src/avoidRouting.js); badges are small reference tags that often sit
+  // deliberately on top of their target, so they're excluded too.
+  const obstacleIds = new Set([...boxes.keys()].filter(id => !frameIds.has(id) && !badgeIds.has(id)));
+
+  const descriptors = resolved.connections.map((connection, index) => ({
+    key: connection.id ?? index, connection,
+    from: { element: connection.from.element, port: connection.from.port, index: connection.from.index, point: portPoint(boxes.get(connection.from.element), connection.from, resolved.ports.get(connection.from.element)) },
+    to: { element: connection.to.element, port: connection.to.port, index: connection.to.index, point: portPoint(boxes.get(connection.to.element), connection.to, resolved.ports.get(connection.to.element)) },
+    waypoints: connection.waypoints || []
   }));
+  const routes = await tryRouteConnections(descriptors, boxes, obstacleIds, resolved.ports);
+
+  const connections = h("g", { "data-layer": "connections" }, descriptors.map(d =>
+    drawConnection(d.connection, d.key, d.from.point, d.to.point, d.waypoints, routes?.get(d.key))
+  ));
 
   const overlays = resolved.overlays.map(overlay =>
-    h("g", { "data-layer": overlay.id || "overlay", opacity: overlay.opacity }, (overlay.elements || []).map(badge => drawBadge(badge, boxes, null)))
+    h("g", { "data-layer": overlay.id || "overlay", opacity: overlay.opacity }, (overlay.elements || []).map(el => drawElement(el, boxes, null)))
   );
 
   return h("svg", { viewBox: `0 0 ${resolved.canvas.width} ${resolved.canvas.height}`, role: "img", "aria-label": resolved.title || "Architecture diagram" }, [
@@ -71,17 +113,53 @@ export function renderResolvedDiagram(resolved) {
   ]);
 }
 
-function drawConnection(connection, index, start, end, waypoints) {
+// Tries the obstacle-avoiding libavoid router (see avoidRouting.js) for
+// every connection at once (one Router transaction, not one per
+// connection). Returns null - never a partial Map - on any failure (e.g.
+// WASM unavailable in this environment, or bundled without it - see
+// docs/STANDALONE.md), so callers fall back to the plain per-connection
+// stub-based router uniformly rather than mixing routing styles in one
+// diagram.
+async function tryRouteConnections(descriptors, boxes, obstacleIds, ports) {
+  if (!descriptors.length) return new Map();
+  try {
+    return await routeConnections({
+      connections: descriptors.map(d => ({ key: d.key, from: d.from, to: d.to })),
+      boxes, obstacleIds, ports
+    });
+  } catch (cause) {
+    console.warn(`avoidRouting unavailable, falling back to the stub-based router for all connections: ${cause.message}`);
+    return null;
+  }
+}
+
+function pathFromPoints(points) {
+  return points.map((p, i) => `${i ? "L" : "M"} ${round(p.x)} ${round(p.y)}`).join(" ");
+}
+
+function drawConnection(connection, key, start, end, waypoints, routedPoints) {
   const s = connection.style || {};
-  return h("path", {
-    d: orthogonalPath(start, end, waypoints), class: "connection",
+  const d = routedPoints && routedPoints.length
+    ? pathFromPoints(routedPoints)
+    : orthogonalPath(start, end, waypoints, { fromSide: connection.from?.port, toSide: connection.to?.port });
+  const path = h("path", {
+    d, class: "connection",
     fill: "none", "stroke-linecap": "round", "stroke-linejoin": "round",
     stroke: style(s.stroke, "#7dd3fc"), "stroke-width": style(s.strokeWidth, 2.5),
     "stroke-dasharray": s.dash, opacity: s.opacity,
     "marker-end": s.arrow === "none" ? null : "url(#arrow-end)",
     "marker-start": s.arrow === "both" ? "url(#arrow-start)" : null,
-    "data-connection": connection.id || index
+    "data-connection": key
   });
+  if (!connection.label) return path;
+  const midSource = routedPoints && routedPoints.length ? routedPoints : (waypoints.length ? waypoints : null);
+  const mid = midSource ? midSource[Math.floor(midSource.length / 2)] : { x: (start.x + end.x) / 2, y: (start.y + end.y) / 2 };
+  const width = Math.max(24, String(connection.label).length * 6.2 + 12), height = 18;
+  return h("g", { "data-connection-label": key }, [
+    path,
+    h("rect", { x: mid.x - width / 2, y: mid.y - height / 2, width, height, rx: height / 2, fill: "#0b1626", stroke: "#385879", "stroke-width": 1 }),
+    h("text", { x: mid.x, y: mid.y, fill: "#dce8f7", "font-size": 11, "font-weight": 600, "text-anchor": "middle", "dominant-baseline": "middle" }, [text(connection.label)])
+  ]);
 }
 
 function drawGrid(model, layout) {
@@ -104,23 +182,30 @@ function drawElement(element, boxes, layout) {
   const isNode = element.kind === "node";
   const isOutline = element.kind === "outline";
   const isShape = element.kind === "shape";
+  const isText = element.kind === "text";
   const children = [];
+  const fillColor = style(s.fill, isNode ? "#172b46" : isShape ? "#10243a" : "#0f2034");
 
-  children.push(h("rect", {
-    x: b.x, y: b.y, width: b.width, height: b.height,
-    rx: style(s.radius, isNode ? 12 : 10),
-    fill: style(s.fill, isNode ? "#172b46" : isShape ? "#10243a" : "#0f2034"),
-    stroke: style(s.stroke, isNode ? "#4f89bd" : "#385879"),
-    "stroke-width": style(s.strokeWidth, 2),
-    "stroke-dasharray": style(s.dash, isOutline ? "8 6" : null)
-  }));
-
-  if (s.titleBar) {
-    const titleHeight = style(s.titleBarHeight, 28);
+  // `text` is a plain caption: no box, no fill, no stroke, ever - unlike the
+  // other kinds, there is no style override that draws one, because the
+  // point of this kind is not needing to know fill:none/stroke:none exists.
+  if (!isText) {
     children.push(h("rect", {
-      x: b.x, y: b.y, width: b.width, height: titleHeight,
-      rx: style(s.radius, 10), fill: style(s.titleBarFill, s.stroke || "#385879"), opacity: style(s.titleBarOpacity, .22)
+      x: b.x, y: b.y, width: b.width, height: b.height,
+      rx: style(s.radius, isNode ? 12 : 10),
+      fill: fillColor,
+      stroke: style(s.stroke, isNode ? "#4f89bd" : "#385879"),
+      "stroke-width": style(s.strokeWidth, 2),
+      "stroke-dasharray": style(s.dash, isOutline ? "8 6" : null)
     }));
+
+    if (s.titleBar) {
+      const titleHeight = style(s.titleBarHeight, 28);
+      children.push(h("rect", {
+        x: b.x, y: b.y, width: b.width, height: titleHeight,
+        rx: style(s.radius, 10), fill: style(s.titleBarFill, s.stroke || "#385879"), opacity: style(s.titleBarOpacity, .22)
+      }));
+    }
   }
 
   if (isNode && element.icon) {
@@ -137,13 +222,18 @@ function drawElement(element, boxes, layout) {
   }
 
   if (element.label) {
-    const titleAtTop = element.kind === "container" || isOutline || isShape;
-    const labelY = isNode && element.icon ? b.y + b.height * .72 : titleAtTop ? b.y + style(s.labelOffsetY, 20) : b.y + b.height / 2;
-    const labelX = titleAtTop && s.labelAlign === "left" ? b.x + style(s.labelOffsetX, 14) : b.x + b.width / 2;
-    children.push(buildLabel(element.label, labelX, labelY, element.kind, s));
+    const titleAtTop = element.kind === "container" || isOutline || isShape || isText;
+    // `text` defaults to left-aligned, flush against the box's top-left
+    // corner (a caption, not a card title) - the other title-at-top kinds
+    // keep their existing centered default unless labelAlign opts in.
+    const leftAlign = isText ? s.labelAlign !== "center" : s.labelAlign === "left";
+    const labelY = isNode && element.icon ? b.y + b.height * .72 : titleAtTop ? b.y + style(s.labelOffsetY, isText ? 2 : 20) : b.y + b.height / 2;
+    const labelX = titleAtTop && leftAlign ? b.x + style(s.labelOffsetX, isText ? 0 : 14) : b.x + b.width / 2;
+    const maxWidth = Math.max(20, b.width - (isText ? 4 : 16));
+    children.push(buildLabel(element.label, labelX, labelY, element.kind, s, maxWidth, isText ? null : fillColor));
   }
 
-  if (s.watermark) {
+  if (s.watermark && !isText) {
     children.push(h("text", {
       x: b.x + b.width / 2, y: b.y + b.height / 2,
       fill: style(s.watermarkColor, s.stroke || "#7aa2c8"),
@@ -156,18 +246,23 @@ function drawElement(element, boxes, layout) {
   return h("g", { "data-element-id": element.id, "data-kind": element.kind, opacity: s.opacity }, children);
 }
 
-function buildLabel(label, x, y, kind, s) {
-  const lines = Array.isArray(label) ? label : String(label).split("\n");
-  const anchor = s.labelAlign === "left" ? "start" : "middle";
+function buildLabel(label, x, y, kind, s, maxWidth, fillColor) {
   const isNode = kind === "node";
+  const isText = kind === "text";
+  const fontSize = style(s.fontSize, isNode ? 14 : 13);
+  const lines = wrapLines(label, fontSize, maxWidth);
+  const anchor = isText ? (s.labelAlign === "center" ? "middle" : "start") : (s.labelAlign === "left" ? "start" : "middle");
   const tspans = lines.map((line, i) => h("tspan", { x, dy: i ? "1.2em" : 0 }, [text(line)]));
+  const defaultColor = isNode
+    ? contrastingLabelColor(fillColor, "#edf5ff", "#0f2034")
+    : isText ? "#c7d5e6" : contrastingLabelColor(fillColor, "#a9bdd5", "#243040");
   return h("text", {
-    x, y: y - ((lines.length - 1) * 8),
+    x, y: y - (isText ? 0 : (lines.length - 1) * 8),
     class: isNode ? "element-label" : `${kind}-label`,
-    "font-size": style(s.fontSize, isNode ? 14 : 13),
-    fill: style(s.labelColor, isNode ? "#edf5ff" : "#a9bdd5"),
-    "font-weight": isNode ? 650 : 700,
-    "letter-spacing": isNode ? null : ".06em",
+    "font-size": fontSize,
+    fill: style(s.labelColor, defaultColor),
+    "font-weight": isNode ? 650 : isText ? 500 : 700,
+    "letter-spacing": isNode || isText ? null : ".06em",
     "dominant-baseline": isNode ? "middle" : null,
     "text-anchor": anchor
   }, tspans);

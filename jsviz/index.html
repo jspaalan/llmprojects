@@ -5,6 +5,18 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Security toolkit architecture</title>
   <link rel="stylesheet" href="styles.css">
+  <!--
+    Resolves the bare "libavoid-js" specifier used by src/avoidRouting.js.
+    Browsers can't do Node-style node_modules resolution on their own; an
+    import map is the plain-ES-module equivalent (works when served over
+    http(s), e.g. `python3 -m http.server`, since node_modules/ is then just
+    another static path). The bundled standalone.html has no equivalent (a
+    classic <script> can't use import maps) and falls back to the plain
+    stub-based router instead - see docs/STANDALONE.md and docs/ROUTING.md.
+  -->
+  <script type="importmap">
+    { "imports": { "libavoid-js": "./node_modules/libavoid-js/dist/index.js" } }
+  </script>
 </head>
 <body>
   <header>
@@ -12,6 +24,14 @@
     <label class="grid-control"><input id="grid-toggle" type="checkbox"> Show grid</label>
   </header>
   <main>
+    <section class="import-panel">
+      <label class="import-control">
+        Import a draw.io / LeanIX export (.xml)
+        <input id="import-file" type="file" accept=".xml,.drawio,text/xml">
+      </label>
+      <div id="import-status" class="import-status" hidden></div>
+      <a id="import-download" class="import-download" hidden download="imported.kaavandinho.json">Download Kaavandinho JSON</a>
+    </section>
     <div id="error" class="error" role="alert" hidden></div>
     <div id="diagram" class="diagram" aria-live="polite"><p class="loading">Loading diagram…</p></div>
   </main>

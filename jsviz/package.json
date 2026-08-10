@@ -8,6 +8,10 @@
     "kaavando": "./bin/kaavando.js"
   },
   "scripts": {
-    "test": "node --test"
+    "test": "node --test",
+    "build:bundle": "node tools/build-bundle.js"
+  },
+  "dependencies": {
+    "libavoid-js": "0.5.0-beta.5"
   }
 }

@@ -44,3 +44,11 @@ matters for legibility (fill colors, text-anchor, dominant-baseline,
 stroke fill/linecap) must be set as inline presentation attributes in
 `src/renderer.js`, never left to rely on `styles.css` classes — that file
 only ever loads in the browser demo page, not for CLI/MCP consumers.
+
+The same idea applies one level up: `jsviz/dist/app.bundle.js` (see
+`jsviz/docs/STANDALONE.md`) is a **generated, committed** build artifact
+that lets the whole browser demo run from a plain `file://` double-click.
+Regenerate it (`npm run build:bundle`) after touching `app.js` or anything
+under `src/` — `test/bundle.test.js` fails the suite if it's stale, but
+don't rely on remembering to run tests either; rebuild it as part of the
+same change.

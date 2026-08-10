@@ -4,11 +4,14 @@ import { validateModel } from "../src/model.js";
 import { resolveDocument } from "../src/areas.js";
 import { renderDiagram, renderResolvedDiagram } from "../src/renderer.js";
 import { serialize } from "../src/vdom.js";
+import { parseDrawio } from "../src/importers/drawio.js";
+import { convertToKaavandinho } from "../src/importers/toKaavandinho.js";
 
 const [command, file, ...rest] = process.argv.slice(2);
 
 function usage() {
   console.error("Usage: kaavando <render|validate> <file.kaavandinho.json> [-o out.svg]");
+  console.error("       kaavando import <file.xml> [-o out.kaavandinho.json] [--title \"...\"]");
 }
 
 async function loadDocument(path) {
@@ -35,7 +38,7 @@ async function runValidate(data, path) {
   }
 }
 
-function renderToVNode(data) {
+async function renderToVNode(data) {
   if (isKaavandinho(data)) {
     const resolved = resolveDocument(data);
     resolved.warnings.forEach(warning => console.warn(`warning: ${warning}`));
@@ -45,7 +48,7 @@ function renderToVNode(data) {
 }
 
 async function runRender(data, path, args) {
-  const vnode = renderToVNode(data);
+  const vnode = await renderToVNode(data);
   const svg = `<?xml version="1.0" encoding="UTF-8"?>\n${serialize(vnode)}\n`;
   const outFlag = args.indexOf("-o");
   if (outFlag !== -1 && args[outFlag + 1]) {
@@ -56,8 +59,26 @@ async function runRender(data, path, args) {
   }
 }
 
+async function runImport(path, args) {
+  const xml = await readFile(path, "utf8");
+  const parsed = parseDrawio(xml, path);
+  const titleFlag = args.indexOf("--title");
+  const title = titleFlag !== -1 && args[titleFlag + 1] ? args[titleFlag + 1] : undefined;
+  const { document, warnings } = convertToKaavandinho(parsed, { title });
+  warnings.forEach(warning => console.warn(`warning: ${warning}`));
+  const json = JSON.stringify(document, null, 2) + "\n";
+  const outFlag = args.indexOf("-o");
+  if (outFlag !== -1 && args[outFlag + 1]) {
+    await writeFile(args[outFlag + 1], json);
+    console.log(`Wrote ${args[outFlag + 1]} (${parsed.counts.nodes} nodes, ${parsed.counts.edges} edges, ${warnings.length} warning(s))`);
+  } else {
+    process.stdout.write(json);
+  }
+}
+
 async function main() {
   if (!command || !file) { usage(); process.exitCode = 1; return; }
+  if (command === "import") return runImport(file, rest);
   const data = await loadDocument(file);
   if (command === "render") return runRender(data, file, rest);
   if (command === "validate") return runValidate(data, file);

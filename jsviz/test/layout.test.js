@@ -67,3 +67,23 @@ test("orthogonal path inserts bends only when needed", () => {
     "M 0 0 L 50 0 L 50 25 L 100 25 L 100 50"
   );
 });
+
+test("a declared port side forces the path to leave/arrive perpendicular before bending", () => {
+  // Without a stub, a naive router immediately jogs sideways along the
+  // source box's own bottom edge instead of dropping straight down first -
+  // exactly the "hugs the edge" look this fixes.
+  const d = orthogonalPath({ x: 0, y: 0 }, { x: 100, y: 50 }, [], { fromSide: "bottom", toSide: "top" });
+  assert.equal(d, "M 0 0 L 0 18 L 100 18 L 100 32 L 100 50");
+});
+
+test("both endpoints already aligned with their stub direction stay a straight line", () => {
+  // The common "box directly above another box" case must not gain a
+  // spurious bend just because stubs were added.
+  const d = orthogonalPath({ x: 50, y: 0 }, { x: 50, y: 100 }, [], { fromSide: "bottom", toSide: "top" });
+  assert.equal(d, "M 50 0 L 50 18 L 50 82 L 50 100");
+});
+
+test("an unrecognized or corner port side (no single exit direction) falls back to the plain path", () => {
+  const d = orthogonalPath({ x: 0, y: 0 }, { x: 100, y: 50 }, [], { fromSide: "top-left", toSide: undefined });
+  assert.equal(d, "M 0 0 L 100 0 L 100 50");
+});

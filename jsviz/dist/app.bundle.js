@@ -1,0 +1,1780 @@
+// GENERATED FILE - do not edit by hand.
+// Regenerate with `npm run build:bundle` (tools/build-bundle.js) after changing app.js or src/**.
+(function () {
+  const __modules = {};
+  const __cache = {};
+  function __define(id, factory) { __modules[id] = factory; }
+  function __require(id) {
+    if (!__cache[id]) { const module = { exports: {} }; __cache[id] = module; __modules[id](module); }
+    return __cache[id].exports;
+  }
+  __define("app.js", function (module) {
+const { validateModel } = __require("src/model.js");
+const { resolveDocument } = __require("src/areas.js");
+const { renderDiagram, renderResolvedDiagram } = __require("src/renderer.js");
+const { toDom } = __require("src/vdom.js");
+const { parseDrawio } = __require("src/importers/drawio.js");
+const { convertToKaavandinho } = __require("src/importers/toKaavandinho.js");
+const host = document.querySelector("#diagram");
+const error = document.querySelector("#error");
+const toggle = document.querySelector("#grid-toggle");
+const importFile = document.querySelector("#import-file");
+const importStatus = document.querySelector("#import-status");
+const importDownload = document.querySelector("#import-download");
+
+const SOURCES = ["./diagram.kaavandinho.json", "./diagram.json"];
+
+async function load() {
+  for (const source of SOURCES) {
+    const response = await fetch(source, { cache: "no-cache" });
+    if (response.ok) {
+      try { return await response.json(); } catch (cause) { throw new Error(`${source} is not valid JSON: ${cause.message}`); }
+    }
+  }
+  throw new Error(`Could not load any of: ${SOURCES.join(", ")}`);
+}
+
+async function renderData(data) {
+  const isKaavandinho = data.language === "kaavandinho" || data.area != null;
+  if (isKaavandinho) {
+    const resolved = resolveDocument(data);
+    return { vnode: await renderResolvedDiagram(resolved), warnings: resolved.warnings };
+  }
+  return { vnode: await renderDiagram(validateModel(data)), warnings: [] };
+}
+
+function show(vnode, warnings) {
+  warnings.forEach(warning => console.warn(`Kaavandinho: ${warning}`));
+  const svg = toDom(vnode);
+  host.replaceChildren(svg);
+  error.hidden = true;
+  toggle.onchange = () => svg.classList.toggle("show-grid", toggle.checked);
+  svg.classList.toggle("show-grid", toggle.checked);
+}
+
+function fail(message) {
+  host.replaceChildren(); error.hidden = false;
+  error.textContent = message;
+}
+
+async function start() {
+  // Opened via file:// (the standalone bundle's usual mode): fetch() of a
+  // local file is blocked by the browser's CORS policy before it even
+  // reaches our code, so skip straight to "use Import" instead of showing a
+  // confusing network error for a load nothing actually asked for.
+  if (location.protocol === "file:") {
+    host.replaceChildren();
+    host.innerHTML = '<p class="loading">Use "Import a draw.io / LeanIX export" above to load a diagram.</p>';
+    return;
+  }
+  try {
+    const data = await load();
+    const { vnode, warnings } = await renderData(data);
+    show(vnode, warnings);
+  } catch (cause) {
+    fail(`Unable to render the architecture diagram.\n${cause.message}\n\nCheck diagram.json and reload the page.`);
+  }
+}
+
+importFile?.addEventListener("change", async () => {
+  const file = importFile.files?.[0];
+  if (!file) return;
+  importStatus.hidden = false;
+  importStatus.className = "import-status";
+  importStatus.textContent = `Parsing ${file.name}…`;
+  importDownload.hidden = true;
+  try {
+    const xml = await file.text();
+    const parsed = parseDrawio(xml, file.name);
+    const { document: doc, warnings: importWarnings } = convertToKaavandinho(parsed, { title: file.name });
+    const { vnode, warnings: renderWarnings } = await renderData(doc);
+    show(vnode, renderWarnings);
+
+    const allWarnings = [...importWarnings, ...renderWarnings];
+    importStatus.textContent = `${parsed.counts.nodes} nodes, ${parsed.counts.edges} edges imported from ${file.name}.` +
+      (allWarnings.length ? `\n${allWarnings.length} warning(s):\n- ${allWarnings.join("\n- ")}` : " No warnings.");
+    if (allWarnings.length) importStatus.classList.add("warn");
+
+    const blob = new Blob([JSON.stringify(doc, null, 2)], { type: "application/json" });
+    importDownload.href = URL.createObjectURL(blob);
+    importDownload.download = file.name.replace(/\.[^.]+$/, "") + ".kaavandinho.json";
+    importDownload.hidden = false;
+  } catch (cause) {
+    importStatus.classList.add("error");
+    importStatus.textContent = `Could not import ${file.name}: ${cause.message}`;
+    fail(`Unable to render the imported diagram.\n${cause.message}`);
+  }
+});
+
+start();
+
+  });
+  __define("src/importers/toKaavandinho.js", function (module) {
+// Converts the plain-data schema produced by parseDrawio() (src/importers/
+// drawio.js) into a Kaavandinho v1 document (see docs/SPEC.md, docs/IMPORT.md
+// for the mapping rationale).
+//
+// The core problem: draw.io boxes have free pixel coordinates, but
+// Kaavandinho areas require an explicit, non-overlapping grid (map + tracks)
+// per SPEC's stability contract. This is solved level-by-level with
+// coordinate compression: at each containment level, the direct children's
+// edges are collected into column/row boundaries, and each child is snapped
+// to the resulting grid cell span. A child whose bounds don't align to a
+// clean rectangular span (overlap, or off-grid placement) is NOT forced into
+// a lossy/broken area - it is demoted, together with all its own descendants,
+// into a free-floating overlay layer positioned by absolute canvas
+// coordinates (an extension of the badge-overlay mechanism to full elements).
+// This guarantees every drawio node ends up somewhere in the output: either
+// in the stable nested-area tree, or in the overlay layer, never dropped.
+//
+// This is explicitly NOT meant to reproduce the source diagram pixel-for-
+// pixel - Kaavandinho's grid-based expressiveness trades a little visual
+// fidelity for structural stability. See docs/IMPORT.md for known
+// limitations (ports are single-slot per side, no width growth yet, etc).
+//
+// Row heights (not column widths - see docs/IMPORT.md) are grown to fit
+// wrapped label text where the original pixel geometry would be too short:
+// draw.io/LeanIX boxes are sized around *their own* word-wrapped rendering,
+// which the source XML never records as explicit line breaks, so a label
+// that took 3 lines in the original can otherwise need far more height than
+// the original box had. `convertNode` therefore measures bottom-up (using
+// the same wrap estimate the renderer itself will use, from
+// ../textMetrics.js, so the two never disagree) and returns each area's
+// actual {width, height} alongside its definition; a parent grows the whole
+// row a tall child sits in (never just that one cell, which would overlap
+// the row below) and that growth cascades up through every ancestor, to the
+// canvas itself if needed. Nothing here is a fixed, author-declared size to
+// begin with (unlike a hand-authored diagram), so there is no stability
+// contract being violated by growing it.
+const { wrapLines } = __require("src/textMetrics.js");
+const MARGIN = 32;
+const SNAP = 2; // px tolerance when merging near-equal edges / matching spans
+const FONT_SIZE = 14; // matches renderer.js's default node label size
+const LINE_HEIGHT = FONT_SIZE * 1.3;
+const LABEL_H_PADDING = 16; // matches renderer.js's `b.width - 16` wrap width
+const LABEL_V_PADDING = 16;
+
+function round2(v) { return Math.round(v * 100) / 100; }
+
+function bboxOf(nodes) {
+  const withBounds = nodes.filter(n => n.bounds);
+  if (!withBounds.length) return null;
+  return {
+    x0: Math.min(...withBounds.map(n => n.bounds.x)),
+    y0: Math.min(...withBounds.map(n => n.bounds.y)),
+    x1: Math.max(...withBounds.map(n => n.bounds.x + n.bounds.width)),
+    y1: Math.max(...withBounds.map(n => n.bounds.y + n.bounds.height))
+  };
+}
+
+function visualStyle(node) {
+  const v = node.visual || {};
+  const style = {};
+  if (v.fillColor && v.fillColor !== "none") style.fill = v.fillColor;
+  if (v.strokeColor && v.strokeColor !== "none") style.stroke = v.strokeColor;
+  if (v.fontColor && v.fontColor !== "none") style.labelColor = v.fontColor;
+  if (v.dashed === "1" || v.dashed === true) style.dash = "6 4";
+  return style;
+}
+
+function isDashed(node) {
+  const d = node.style?.dashed;
+  return d === "1" || d === true;
+}
+
+// draw.io's "text" cells (style contains `text` with no shape) are free
+// annotation labels, drawn with no border or fill - classifyNode() in
+// drawio.js already tells them apart from ordinary boxes/fact sheets.
+// Kaavandinho's native `text` kind (see SPEC.md §4) models exactly this: a
+// caption with no box at all, left-aligned by default.
+function isAnnotationText(node) {
+  return node.kind === "text";
+}
+
+function elementStyleFor(node) {
+  return visualStyle(node);
+}
+
+function elementKindFor(node) {
+  return isAnnotationText(node) ? "text" : "node";
+}
+
+// How tall a leaf box needs to be for its (possibly multi-line) label to
+// fit at the width the renderer will actually wrap it to - see the
+// module-level comment. Never shrinks below the original geometry.
+function measureLeafHeight(node) {
+  if (!node.label) return node.bounds.height;
+  // Must match renderer.js's own maxWidth calc per kind, or the importer
+  // could under- or over-estimate how many lines the render will wrap to.
+  const hPadding = isAnnotationText(node) ? 4 : LABEL_H_PADDING;
+  const availableWidth = Math.max(20, node.bounds.width - hPadding);
+  const lines = wrapLines(node.label, FONT_SIZE, availableWidth);
+  const needed = Math.ceil(lines.length * LINE_HEIGHT + LABEL_V_PADDING);
+  return Math.max(node.bounds.height, needed);
+}
+
+// Snaps a container's direct children onto a coordinate-compressed grid.
+// Returns null when fewer than 2x2 distinct boundaries exist (nothing to
+// grid at all). Children that don't align to a clean, non-overlapping
+// rectangular span are returned in `demoted`, not placed in the map.
+function buildGrid(origin, children) {
+  const withBounds = children.filter(c => c.bounds);
+  const demoted = children.filter(c => !c.bounds);
+  if (withBounds.length < 1) return null;
+
+  const local = c => ({
+    x0: round2(c.bounds.x - origin.x), x1: round2(c.bounds.x + c.bounds.width - origin.x),
+    y0: round2(c.bounds.y - origin.y), y1: round2(c.bounds.y + c.bounds.height - origin.y)
+  });
+
+  const dedupeMerge = values => {
+    const sorted = [...new Set(values)].sort((a, b) => a - b);
+    const out = [];
+    for (const v of sorted) if (!out.length || v - out[out.length - 1] > SNAP) out.push(v);
+    return out;
+  };
+  // Always include the container's own top-left corner (local 0) as a
+  // boundary. Without this, a natural leading gap between a container's
+  // edge and its first child - typically exactly the space a real diagram
+  // reserves for the container's own title - collapses to zero, because
+  // track layout always starts its cursor at the content origin.
+  const xb = dedupeMerge([0, ...withBounds.flatMap(c => [local(c).x0, local(c).x1])]);
+  const yb = dedupeMerge([0, ...withBounds.flatMap(c => [local(c).y0, local(c).y1])]);
+  if (xb.length < 2 || yb.length < 2) return null;
+
+  const findIdx = (arr, v) => {
+    let best = -1, bestDist = Infinity;
+    arr.forEach((a, i) => { const d = Math.abs(a - v); if (d < bestDist) { bestDist = d; best = i; } });
+    return bestDist <= SNAP ? best : -1;
+  };
+
+  const cols = xb.length - 1, rows = yb.length - 1;
+  const occupied = Array.from({ length: rows }, () => new Array(cols).fill(false));
+  const map = Array.from({ length: rows }, () => new Array(cols).fill("."));
+  const placed = [];
+
+  for (const c of withBounds) {
+    const l = local(c);
+    const c0 = findIdx(xb, l.x0), c1i = findIdx(xb, l.x1);
+    const r0 = findIdx(yb, l.y0), r1i = findIdx(yb, l.y1);
+    if (c0 === -1 || c1i === -1 || r0 === -1 || r1i === -1 || c1i <= c0 || r1i <= r0) { demoted.push(c); continue; }
+    const c1 = c1i - 1, r1 = r1i - 1;
+    let conflict = false;
+    for (let r = r0; r <= r1 && !conflict; r++) for (let cc = c0; cc <= c1; cc++) if (occupied[r][cc]) { conflict = true; break; }
+    if (conflict) { demoted.push(c); continue; }
+    for (let r = r0; r <= r1; r++) for (let cc = c0; cc <= c1; cc++) occupied[r][cc] = true;
+    placed.push({ node: c, span: { r0, r1, c0, c1 } });
+  }
+
+  const columns = []; for (let i = 0; i < cols; i++) columns.push(Math.max(1, Math.round(xb[i + 1] - xb[i])));
+  const rowsPx = []; for (let i = 0; i < rows; i++) rowsPx.push(Math.max(1, Math.round(yb[i + 1] - yb[i])));
+
+  return {
+    columns, rows: rowsPx, map, placed, demoted,
+    setMapName(span, name) { for (let r = span.r0; r <= span.r1; r++) for (let cc = span.c0; cc <= span.c1; cc++) map[r][cc] = name; }
+  };
+}
+
+function convertToKaavandinho(parsed, options = {}) {
+  const title = options.title || "Imported diagram";
+  const nodesById = new Map(parsed.nodes.map(n => [n.id, n]));
+  const childrenOf = id => parsed.nodes.filter(n => n.container === id);
+
+  const warnings = [];
+  const usedIds = new Set();
+  const idFor = new Map();
+  const freeElements = [];
+
+  function kIdFor(rawId) {
+    if (idFor.has(rawId)) return idFor.get(rawId);
+    let candidate = String(rawId), i = 2;
+    while (usedIds.has(candidate)) candidate = `${rawId}_${i++}`;
+    usedIds.add(candidate);
+    idFor.set(rawId, candidate);
+    return candidate;
+  }
+
+  const roots = childrenOf(null);
+  const rootBox = bboxOf(roots) || { x0: 0, y0: 0, x1: 800, y1: 600 };
+  const toCanvas = pt => ({ x: pt.x - rootBox.x0 + MARGIN, y: pt.y - rootBox.y0 + MARGIN });
+
+  function overlayElementFor(node) {
+    const abs = toCanvas({ x: node.bounds.x, y: node.bounds.y });
+    return {
+      id: kIdFor(node.id), kind: elementKindFor(node), label: node.label || undefined,
+      box: { x: abs.x, y: abs.y, width: node.bounds.width, height: measureLeafHeight(node) },
+      style: elementStyleFor(node)
+    };
+  }
+
+  function demote(node, reason) {
+    if (!node.bounds) { warnings.push(`Node "${node.label || node.id}" (${node.id}) has no geometry and was skipped entirely`); return; }
+    warnings.push(`Node "${node.label || node.id}" (${node.id}) placed as a free-floating overlay element: ${reason}`);
+    freeElements.push(overlayElementFor(node));
+    for (const child of childrenOf(node.id)) demote(child, "its parent was demoted");
+  }
+
+  function leafArea(node) {
+    return {
+      content: {
+        layout: "grid", grid: { columns: 1, rows: 1, gap: 0, padding: 0 },
+        elements: [{ id: kIdFor(node.id), kind: elementKindFor(node), label: node.label || undefined, position: { c: 0, r: 0, w: 1, h: 1 }, style: elementStyleFor(node) }]
+      }
+    };
+  }
+
+  function frameFor(node) {
+    return {
+      id: kIdFor(node.id), kind: isDashed(node) ? "outline" : "container", label: node.label || undefined,
+      style: { titleBarHeight: 0, ...visualStyle(node) }
+    };
+  }
+
+  // Returns { area, size: {width, height} }. `size` is this node's actual
+  // footprint after any row growth below it - what a parent must reserve
+  // for it, which may exceed the original drawio geometry.
+  // node = {id, bounds} (bounds required for non-root); isRoot skips the
+  // frame (the root area itself has no addressable frame of its own).
+  function convertNode(node, isRoot = false) {
+    const children = childrenOf(node.id);
+    const emptyArea = { content: { layout: "grid", grid: { columns: 1, rows: 1 }, elements: [] } };
+    const rootSize = { width: rootBox.x1 - rootBox.x0, height: rootBox.y1 - rootBox.y0 };
+
+    if (!children.length) {
+      if (isRoot) return { area: emptyArea, size: rootSize };
+      const height = measureLeafHeight(node);
+      return { area: leafArea(node), size: { width: node.bounds.width, height } };
+    }
+
+    const origin = isRoot ? { x: rootBox.x0, y: rootBox.y0 } : { x: node.bounds.x, y: node.bounds.y };
+    const grid = buildGrid(origin, children);
+    if (!grid) {
+      for (const c of children) demote(c, "siblings do not form a rectangular grid");
+      if (isRoot) return { area: emptyArea, size: rootSize };
+      const height = measureLeafHeight(node);
+      return { area: leafArea(node), size: { width: node.bounds.width, height } };
+    }
+
+    const results = grid.placed.map(({ node: child, span }) => ({ child, span, converted: convertNode(child) }));
+    for (const child of grid.demoted) demote(child, "overlaps a sibling or is off the compressed grid");
+
+    const rowHeights = [...grid.rows];
+    for (const { span, converted } of results) {
+      if (span.r0 === span.r1) {
+        rowHeights[span.r0] = Math.max(rowHeights[span.r0], converted.size.height);
+      } else {
+        const currentSum = rowHeights.slice(span.r0, span.r1 + 1).reduce((a, b) => a + b, 0);
+        if (converted.size.height > currentSum) rowHeights[span.r1] += converted.size.height - currentSum;
+      }
+    }
+
+    const areas = {};
+    for (const { child, span, converted } of results) {
+      const name = kIdFor(child.id);
+      areas[name] = converted.area;
+      grid.setMapName(span, name);
+    }
+
+    return {
+      area: {
+        ...(isRoot ? {} : { frame: frameFor(node) }),
+        padding: isRoot ? MARGIN : 0, gap: 0,
+        columns: grid.columns, rows: rowHeights, map: grid.map, areas
+      },
+      size: {
+        width: grid.columns.reduce((a, b) => a + b, 0),
+        height: rowHeights.reduce((a, b) => a + b, 0)
+      }
+    };
+  }
+
+  function sidePort(from, to) {
+    if (!from.bounds || !to.bounds) return "right";
+    const a = from.bounds, b = to.bounds;
+    const dx = (b.x + b.width / 2) - (a.x + a.width / 2);
+    const dy = (b.y + b.height / 2) - (a.y + a.height / 2);
+    return Math.abs(dx) >= Math.abs(dy) ? (dx >= 0 ? "right" : "left") : (dy >= 0 ? "bottom" : "top");
+  }
+
+  function buildConnections() {
+    const out = [];
+    for (const edge of parsed.edges) {
+      const fromId = edge.source.nodeId, toId = edge.target.nodeId;
+      if (!fromId || !toId) { warnings.push(`Edge "${edge.id}" has a free-floating endpoint and was skipped`); continue; }
+      if (!idFor.has(fromId) || !idFor.has(toId)) { warnings.push(`Edge "${edge.id}" references a node that was not converted and was skipped`); continue; }
+      let from = nodesById.get(fromId), to = nodesById.get(toId);
+      const style = {};
+      if (edge.direction === "backward") [from, to] = [to, from];
+      if (edge.direction === "bidirectional") style.arrow = "both";
+      if (edge.direction === "undirected" || edge.direction === "association") style.arrow = "none";
+      if (edge.lineStyle === "dashed") style.dash = "6 4";
+      const connection = {
+        id: `${edge.id}_conn`,
+        from: { element: idFor.get(from.id), port: sidePort(from, to) },
+        to: { element: idFor.get(to.id), port: sidePort(to, from) }
+      };
+      if (Object.keys(style).length) connection.style = style;
+      if (edge.labels.length) connection.label = edge.labels.join(" / ");
+      out.push(connection);
+    }
+    return out;
+  }
+
+  const { area, size } = convertNode({ id: null }, true);
+  const connections = buildConnections();
+
+  const canvas = {
+    width: Math.max(1, Math.ceil(rootBox.x1 - rootBox.x0), Math.ceil(size.width)) + MARGIN * 2,
+    height: Math.max(1, Math.ceil(rootBox.y1 - rootBox.y0), Math.ceil(size.height)) + MARGIN * 2
+  };
+
+  const document = {
+    language: "kaavandinho", version: 1, title,
+    canvas, overflow: "warn", area, connections,
+    overlays: freeElements.length ? [{ id: "imported-overlay", elements: freeElements }] : []
+  };
+
+  return { document, warnings };
+}
+
+    Object.assign(module.exports, { convertToKaavandinho });
+  });
+  __define("src/textMetrics.js", function (module) {
+// Shared between renderer.js (which wraps a label to a box's width when
+// drawing) and importers/toKaavandinho.js (which needs to know, ahead of
+// rendering, how many lines a label will wrap to in order to size a box
+// tall enough for them). The two must agree, or the importer would size
+// boxes for a wrap the renderer doesn't actually produce.
+//
+// There are no real font metrics available here - this runs in Node (CLI)
+// as well as the browser, with no canvas/DOM to measure text width against.
+// This average-glyph-width approximation is only precise enough to decide
+// where to wrap/how many lines result, not to lay out pixel-perfect lines.
+const AVG_CHAR_WIDTH = 0.58;
+
+function wrapLines(label, fontSize, maxWidth) {
+  const paragraphs = Array.isArray(label) ? label : String(label).split("\n");
+  if (!maxWidth || maxWidth <= 0) return paragraphs;
+  const maxChars = Math.max(1, Math.floor(maxWidth / (fontSize * AVG_CHAR_WIDTH)));
+  const out = [];
+  for (const paragraph of paragraphs) {
+    const words = paragraph.split(/\s+/).filter(Boolean);
+    if (!words.length) { out.push(""); continue; }
+    let line = "";
+    for (const word of words) {
+      const candidate = line ? `${line} ${word}` : word;
+      if (candidate.length > maxChars && line) { out.push(line); line = word; }
+      else line = candidate;
+    }
+    out.push(line);
+  }
+  return out;
+}
+
+    Object.assign(module.exports, { wrapLines, AVG_CHAR_WIDTH });
+  });
+  __define("src/importers/drawio.js", function (module) {
+// Parser for draw.io / mxGraph XML exports (and LeanIX's free-draw export,
+// which is the same format plus <object factSheetType=...> wrappers). Ported
+// from the standalone Python tool at VR-Suunta/leanix-parser/leanix_parser.py
+// - see that tool's README for the rationale behind each heuristic. Only
+// uncompressed XML is supported (an <mxfile><diagram> whose body is a
+// base64+deflate blob is not decoded).
+const { parseXml, findAll, findChild, decodeEntities } = __require("src/importers/xml.js");
+const _BLOCK_BREAK = /<\s*br\s*\/?\s*>|<\/\s*(?:div|p|li|tr)\s*>/gi;
+const _TAGS = /<[^>]+>/g;
+const _WS = /[ \t ]+/g;
+
+function htmlToText(value) {
+  if (!value) return "";
+  let text = value.replace(_BLOCK_BREAK, "\n");
+  text = text.replace(_TAGS, "");
+  text = decodeEntities(text);
+  text = text.replace(_WS, " ");
+  return text.split("\n").map(s => s.trim()).filter(Boolean).join("\n");
+}
+
+function parseStyle(style) {
+  const result = {};
+  for (const token of String(style || "").split(";")) {
+    const t = token.trim();
+    if (!t) continue;
+    const idx = t.indexOf("=");
+    if (idx === -1) result[t] = true;
+    else result[t.slice(0, idx)] = t.slice(idx + 1);
+  }
+  return result;
+}
+
+const _NO_ARROW = new Set(["none", ""]);
+const _ER_CARDINALITY = {
+  ERone: "1", ERmandOne: "1", ERzeroToOne: "0..1",
+  ERmany: "N", ERoneToMany: "1..N", ERzeroToMany: "0..N"
+};
+
+function edgeDirection(startArrow, endArrow) {
+  const kind = (name, fallback) => {
+    if (name == null) return fallback;
+    if (_NO_ARROW.has(name)) return "none";
+    if (_ER_CARDINALITY[name]) return "er";
+    return "arrow";
+  };
+  const start = kind(startArrow, "none");
+  const end = kind(endArrow, "arrow");
+  if ((start === "er" || end === "er") && start !== "arrow" && end !== "arrow") return "association";
+  if (start === "arrow" && end === "arrow") return "bidirectional";
+  if (end === "arrow") return "forward";
+  if (start === "arrow") return "backward";
+  return "undirected";
+}
+
+const ROOT_IDS = new Set(["0", "1"]);
+
+function iterCells(root) {
+  const wrapped = new Set();
+  const out = [];
+  for (const tag of ["object", "UserObject"]) {
+    for (const el of findAll(root, tag)) {
+      const cell = findChild(el, "mxCell");
+      if (cell) { wrapped.add(cell); out.push([cell, el]); }
+    }
+  }
+  for (const cell of findAll(root, "mxCell")) {
+    if (!wrapped.has(cell)) out.push([cell, null]);
+  }
+  return out;
+}
+
+function num(v, fallback = 0) {
+  const n = Number(v);
+  return Number.isFinite(n) ? n : fallback;
+}
+
+function geometryOf(cell) {
+  const g = findChild(cell, "mxGeometry");
+  if (!g) return { geometry: null, relative: false, waypoints: [], sourcePoint: null, targetPoint: null };
+  const geometry = { x: num(g.attrs.x), y: num(g.attrs.y), width: num(g.attrs.width), height: num(g.attrs.height) };
+  const relative = g.attrs.relative === "1";
+  const waypoints = [];
+  let sourcePoint = null, targetPoint = null;
+  for (const child of g.children || []) {
+    if (child.tag === "Array" && child.attrs.as === "points") {
+      for (const pt of child.children || []) {
+        if (pt.tag === "mxPoint") waypoints.push({ x: num(pt.attrs.x), y: num(pt.attrs.y) });
+      }
+    } else if (child.tag === "mxPoint") {
+      const p = { x: num(child.attrs.x), y: num(child.attrs.y) };
+      if (child.attrs.as === "sourcePoint") sourcePoint = p;
+      else if (child.attrs.as === "targetPoint") targetPoint = p;
+    }
+  }
+  return { geometry, relative, waypoints, sourcePoint, targetPoint };
+}
+
+function parseDiagram(xmlText) {
+  const root = parseXml(xmlText);
+  const model = root.tag === "mxGraphModel" ? root : findAll(root, "mxGraphModel")[0];
+  if (!model) throw new Error("No mxGraphModel element found");
+
+  const raw = new Map();
+  for (const [cell, wrapper] of iterCells(model)) {
+    const cid = cell.attrs.id || wrapper?.attrs.id;
+    if (!cid || ROOT_IDS.has(cid)) continue;
+    const { geometry, relative, waypoints, sourcePoint, targetPoint } = geometryOf(cell);
+    let value = cell.attrs.value;
+    if (!value && wrapper) value = wrapper.attrs.label;
+    raw.set(cid, {
+      id: cid,
+      parent: cell.attrs.parent,
+      isVertex: cell.attrs.vertex === "1",
+      isEdge: cell.attrs.edge === "1",
+      label: htmlToText(value),
+      style: parseStyle(cell.attrs.style),
+      geometry, relative, waypoints, sourcePoint, targetPoint,
+      source: cell.attrs.source,
+      target: cell.attrs.target,
+      wrapper: wrapper ? wrapper.attrs : null
+    });
+  }
+
+  function absoluteBounds(rec) {
+    if (!rec.geometry || rec.relative) return null;
+    let x = rec.geometry.x, y = rec.geometry.y;
+    let pid = rec.parent;
+    const seen = new Set();
+    while (pid && !ROOT_IDS.has(pid) && !seen.has(pid)) {
+      seen.add(pid);
+      const parent = raw.get(pid);
+      if (!parent || !parent.geometry) break;
+      x += parent.geometry.x; y += parent.geometry.y;
+      pid = parent.parent;
+    }
+    return { x: Math.round(x * 100) / 100, y: Math.round(y * 100) / 100, width: rec.geometry.width, height: rec.geometry.height };
+  }
+  for (const rec of raw.values()) rec.bounds = absoluteBounds(rec);
+
+  const nodes = new Map(), edges = new Map(), edgeChildren = new Map();
+  for (const [cid, rec] of raw) {
+    if (rec.isEdge) edges.set(cid, rec);
+    else if (rec.isVertex) {
+      const parent = rec.parent;
+      if (raw.has(parent) && raw.get(parent).isEdge) {
+        if (!edgeChildren.has(parent)) edgeChildren.set(parent, []);
+        edgeChildren.get(parent).push(rec);
+      } else nodes.set(cid, rec);
+    }
+  }
+
+  function contains(outer, inner, margin = 1) {
+    return outer.x - margin <= inner.x && outer.y - margin <= inner.y &&
+      outer.x + outer.width + margin >= inner.x + inner.width &&
+      outer.y + outer.height + margin >= inner.y + inner.height;
+  }
+  for (const [cid, rec] of nodes) {
+    if (rec.parent && !ROOT_IDS.has(rec.parent) && nodes.has(rec.parent)) { rec.container = rec.parent; continue; }
+    rec.container = null;
+    const b = rec.bounds;
+    if (!b) continue;
+    let best = null, bestArea = null;
+    for (const [oid, other] of nodes) {
+      if (oid === cid || !other.bounds) continue;
+      const ob = other.bounds;
+      const area = ob.width * ob.height;
+      if (area <= b.width * b.height) continue;
+      if (contains(ob, b) && (bestArea == null || area < bestArea)) { best = oid; bestArea = area; }
+    }
+    rec.container = best;
+  }
+
+  return { nodes, edges, edgeChildren };
+}
+
+function classifyNode(rec) {
+  const wrapper = rec.wrapper || {};
+  if (wrapper.type === "factSheet") return "factSheet";
+  if (rec.style.shape) return rec.style.shape;
+  if (rec.style.text) return "text";
+  return "box";
+}
+
+const idSortKey = cid => /^\d+$/.test(cid) ? [0, Number(cid)] : [1, cid];
+
+function nodeToJson(rec, childrenIds) {
+  const wrapper = rec.wrapper || {};
+  const out = {
+    id: rec.id,
+    kind: classifyNode(rec),
+    label: rec.label,
+    bounds: rec.bounds,
+    container: rec.container,
+    children: [...childrenIds].sort((a, b) => a < b ? -1 : a > b ? 1 : 0),
+    style: rec.style
+  };
+  if (wrapper.factSheetType) out.factSheet = { type: wrapper.factSheetType, id: wrapper.factSheetId, label: wrapper.label };
+  if (wrapper.link) out.link = wrapper.link;
+  const visual = {};
+  for (const key of ["fillColor", "strokeColor", "fontColor", "dashed"]) if (rec.style[key] != null) visual[key] = rec.style[key];
+  if (Object.keys(visual).length) out.visual = visual;
+  return out;
+}
+
+function arrowInfo(name) {
+  if (name == null) return null;
+  if (_NO_ARROW.has(name)) return { type: "none" };
+  const info = { type: name };
+  if (_ER_CARDINALITY[name]) info.cardinality = _ER_CARDINALITY[name];
+  return info;
+}
+
+function edgeToJson(rec, labels, nodes) {
+  const style = rec.style;
+  const startArrow = style.startArrow, endArrow = style.endArrow;
+  const direction = edgeDirection(startArrow, endArrow);
+
+  const endpoint = (nodeId, freePoint) => {
+    if (nodeId && nodes.has(nodeId)) return { nodeId, label: nodes.get(nodeId).label };
+    if (nodeId) return { nodeId, label: null };
+    if (freePoint) return { nodeId: null, point: freePoint };
+    return { nodeId: null };
+  };
+
+  const labelTexts = [rec.label, ...labels.map(l => l.label)].filter(Boolean);
+  const startInfo = arrowInfo(startArrow);
+  const endInfo = arrowInfo(endArrow) || { type: "classic(default)" };
+  const out = {
+    id: rec.id,
+    source: endpoint(rec.source, rec.sourcePoint),
+    target: endpoint(rec.target, rec.targetPoint),
+    direction,
+    labels: labelTexts,
+    arrows: { start: startInfo || { type: "none" }, end: endInfo }
+  };
+  if (startInfo?.cardinality || endInfo.cardinality) {
+    out.cardinality = { source: startInfo?.cardinality, target: endInfo.cardinality };
+  }
+  if (style.dashed === "1" || style.dashed === true) out.lineStyle = "dashed";
+  if (rec.waypoints.length) out.waypoints = rec.waypoints;
+  return out;
+}
+
+// Parses a draw.io / mxGraph XML document (string) into a plain-data schema:
+// nodes[] (boxes with absolute bounds + containment), edges[] (source/target,
+// direction, labels), hierarchy (nested id/label tree). See README for the
+// full schema description.
+function parseDrawio(xmlText, source = "") {
+  const { nodes, edges, edgeChildren } = parseDiagram(xmlText);
+
+  const nodeChildren = new Map();
+  for (const [cid, rec] of nodes) if (rec.container) {
+    if (!nodeChildren.has(rec.container)) nodeChildren.set(rec.container, []);
+    nodeChildren.get(rec.container).push(cid);
+  }
+
+  const nodeList = [...nodes.entries()].sort((a, b) => {
+    const ka = idSortKey(a[0]), kb = idSortKey(b[0]);
+    return ka[0] - kb[0] || (ka[1] < kb[1] ? -1 : ka[1] > kb[1] ? 1 : 0);
+  }).map(([cid, rec]) => nodeToJson(rec, nodeChildren.get(cid) || []));
+
+  const edgeList = [...edges.entries()].sort((a, b) => {
+    const ka = idSortKey(a[0]), kb = idSortKey(b[0]);
+    return ka[0] - kb[0] || (ka[1] < kb[1] ? -1 : ka[1] > kb[1] ? 1 : 0);
+  }).map(([cid, rec]) => edgeToJson(rec, edgeChildren.get(cid) || [], nodes));
+
+  const roots = nodeList.filter(n => !n.container).map(n => n.id);
+  const byId = new Map(nodeList.map(n => [n.id, n]));
+  const tree = cid => {
+    const rec = byId.get(cid);
+    const entry = { id: cid, label: rec.label };
+    const kids = (nodeChildren.get(cid) || []).slice().sort();
+    if (kids.length) entry.children = kids.map(tree);
+    return entry;
+  };
+
+  return {
+    source,
+    format: "drawio/mxGraphModel",
+    counts: { nodes: nodeList.length, edges: edgeList.length },
+    nodes: nodeList,
+    edges: edgeList,
+    hierarchy: roots.map(tree)
+  };
+}
+
+    Object.assign(module.exports, { htmlToText, parseStyle, edgeDirection, parseDrawio });
+  });
+  __define("src/importers/xml.js", function (module) {
+// Minimal, dependency-free, isomorphic XML parser. Sufficient for
+// uncompressed mxGraph/draw.io documents (elements, attributes, text
+// content, self-closing tags, comments, CDATA, the XML declaration). Not a
+// general XML parser: no DTD, no namespaces, no external entities.
+const ENTITIES = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
+
+function decodeEntities(s) {
+  return String(s).replace(/&(#x?[0-9a-fA-F]+|[a-zA-Z]+);/g, (m, body) => {
+    if (body[0] === "#") {
+      const code = body[1] === "x" || body[1] === "X" ? parseInt(body.slice(2), 16) : parseInt(body.slice(1), 10);
+      return Number.isFinite(code) ? String.fromCodePoint(code) : m;
+    }
+    return ENTITIES[body] ?? m;
+  });
+}
+
+function parseXml(source) {
+  let i = 0;
+  const n = source.length;
+  const ws = c => c === " " || c === "\t" || c === "\n" || c === "\r";
+
+  function skipMisc() {
+    for (;;) {
+      while (i < n && ws(source[i])) i++;
+      if (source.startsWith("<?", i)) { i = source.indexOf("?>", i) + 2; continue; }
+      if (source.startsWith("<!--", i)) { i = source.indexOf("-->", i) + 3; continue; }
+      if (source.startsWith("<!DOCTYPE", i)) { i = source.indexOf(">", i) + 1; continue; }
+      break;
+    }
+  }
+
+  function parseAttrs() {
+    const attrs = {};
+    for (;;) {
+      while (i < n && ws(source[i])) i++;
+      if (source[i] === ">" || source.startsWith("/>", i) || i >= n) break;
+      const m = /^[^\s=/>]+/.exec(source.slice(i));
+      if (!m) break;
+      const name = m[0];
+      i += name.length;
+      while (i < n && ws(source[i])) i++;
+      let value = "";
+      if (source[i] === "=") {
+        i++;
+        while (i < n && ws(source[i])) i++;
+        const quote = source[i];
+        if (quote === '"' || quote === "'") {
+          i++;
+          const end = source.indexOf(quote, i);
+          value = decodeEntities(source.slice(i, end));
+          i = end + 1;
+        }
+      }
+      attrs[name] = value;
+    }
+    return attrs;
+  }
+
+  function parseElement() {
+    i++; // consume "<"
+    const m = /^[^\s/>]+/.exec(source.slice(i));
+    const tag = m[0];
+    i += tag.length;
+    const attrs = parseAttrs();
+    if (source.startsWith("/>", i)) {
+      i += 2;
+      return { tag, attrs, children: [] };
+    }
+    if (source[i] !== ">") throw new Error(`Malformed tag <${tag}> at offset ${i}`);
+    i++;
+    const children = [];
+    for (;;) {
+      if (i >= n) throw new Error(`Unclosed tag <${tag}>`);
+      if (source.startsWith("</", i)) { i = source.indexOf(">", i) + 1; break; }
+      if (source.startsWith("<!--", i)) { i = source.indexOf("-->", i) + 3; continue; }
+      if (source.startsWith("<![CDATA[", i)) {
+        const end = source.indexOf("]]>", i);
+        children.push({ text: source.slice(i + 9, end) });
+        i = end + 3;
+        continue;
+      }
+      if (source[i] === "<") { children.push(parseElement()); continue; }
+      const end = source.indexOf("<", i);
+      const raw = end === -1 ? source.slice(i) : source.slice(i, end);
+      i = end === -1 ? n : end;
+      if (raw.trim()) children.push({ text: decodeEntities(raw) });
+    }
+    return { tag, attrs, children };
+  }
+
+  skipMisc();
+  if (source[i] !== "<") throw new Error("No root element found");
+  return parseElement();
+}
+
+function findAll(node, tag) {
+  const out = [];
+  (function walk(el) {
+    for (const c of el.children || []) {
+      if (c.tag === tag) out.push(c);
+      walk(c);
+    }
+  })(node);
+  return out;
+}
+
+function findChild(node, tag) {
+  return (node.children || []).find(c => c.tag === tag) || null;
+}
+
+    Object.assign(module.exports, { decodeEntities, parseXml, findAll, findChild });
+  });
+  __define("src/vdom.js", function (module) {
+// Minimal isomorphic SVG vnode tree: the display-list layer described in
+// docs/SPEC.md §9. The renderer builds plain {tag, attrs, children} objects
+// here; serialize() turns them into an XML string (Node/CLI), toDom() turns
+// them into real SVG DOM nodes (browser). Neither the renderer nor this
+// module touches `document` directly except inside toDom's own recursion.
+const NS = "http://www.w3.org/2000/svg";
+const VOID_TAGS = new Set(["path", "line", "rect", "use", "circle"]);
+
+function h(tag, attrs = {}, children = []) {
+  return { tag, attrs, children: Array.isArray(children) ? children.filter(Boolean) : [children].filter(Boolean) };
+}
+
+function text(value) {
+  return { text: String(value) };
+}
+
+function serialize(node) {
+  if (node.text != null) return escapeText(node.text);
+  const attrs = Object.entries(node.attrs || {})
+    .filter(([, value]) => value != null)
+    .map(([key, value]) => ` ${key}="${escapeAttr(value)}"`)
+    .join("");
+  const children = (node.children || []).map(serialize).join("");
+  if (!children && VOID_TAGS.has(node.tag)) return `<${node.tag}${attrs}/>`;
+  return `<${node.tag}${attrs}>${children}</${node.tag}>`;
+}
+
+function toDom(node, doc = globalThis.document) {
+  if (node.text != null) return doc.createTextNode(node.text);
+  const el = doc.createElementNS(NS, node.tag);
+  Object.entries(node.attrs || {}).forEach(([key, value]) => { if (value != null) el.setAttribute(key, value); });
+  (node.children || []).forEach(child => el.appendChild(toDom(child, doc)));
+  return el;
+}
+
+const escapeAttr = value => String(value).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
+const escapeText = value => String(value).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+    Object.assign(module.exports, { h, text, serialize, toDom });
+  });
+  __define("src/renderer.js", function (module) {
+const { createLayout } = __require("src/layout.js");
+const { orthogonalPath, round } = __require("src/router.js");
+const { portPoint } = __require("src/ports.js");
+const { h, text } = __require("src/vdom.js");
+const { wrapLines } = __require("src/textMetrics.js");
+const { routeConnections } = __require("src/avoidRouting.js");
+const style = (value, fallback) => value == null ? fallback : value;
+
+// Picks a readable label color against an arbitrary box fill (e.g. a custom
+// color carried over from an imported diagram) when the author hasn't set
+// style.labelColor explicitly. The built-in default colors are light,
+// tuned for this app's dark card fills; a light custom fill needs a dark
+// label instead, or the two blend together. Unparseable/keyword fills
+// (`"none"`, a CSS name) fall back to the light default, matching prior
+// behavior for every fill this renderer set itself before this existed.
+function parseHexColor(value) {
+  const m = typeof value === "string" && /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.exec(value.trim());
+  if (!m) return null;
+  const hex = m[1].length === 3 ? m[1].split("").map(c => c + c).join("") : m[1];
+  const n = parseInt(hex, 16);
+  return { r: (n >> 16) & 255, g: (n >> 8) & 255, b: n & 255 };
+}
+
+function contrastingLabelColor(fill, lightDefault, darkOnLight) {
+  const rgb = parseHexColor(fill);
+  if (!rgb) return lightDefault;
+  const luminance = (0.299 * rgb.r + 0.587 * rgb.g + 0.114 * rgb.b) / 255;
+  return luminance > 0.6 ? darkOnLight : lightDefault;
+}
+
+// refX/refY MUST equal the triangle's own tip coordinates (not "close to
+// the tip"). orient="auto" rotates the marker around (refX, refY), so
+// pinning that point to the tip guarantees the visible tip lands exactly on
+// the path's anchor coordinate regardless of stroke-width or rotation —
+// arrow-end's tip is (9, 4.5); arrow-start's tip is (0, 4.5). An earlier
+// version used refX=8/refX=1 (1 unit off), which — combined with
+// markerUnits="strokeWidth" — visibly sank the tip by 1×stroke-width past
+// the anchor, growing with any per-connection strokeWidth override.
+const MARKERS = h("defs", {}, [
+  h("marker", { id: "arrow-end", markerWidth: 9, markerHeight: 9, refX: 9, refY: 4.5, orient: "auto", markerUnits: "strokeWidth" }, [
+    h("path", { d: "M0,0 L9,4.5 L0,9 z", fill: "context-stroke" })
+  ]),
+  h("marker", { id: "arrow-start", markerWidth: 9, markerHeight: 9, refX: 0, refY: 4.5, orient: "auto-start-reverse", markerUnits: "strokeWidth" }, [
+    h("path", { d: "M9,0 L0,4.5 L9,9 z", fill: "context-stroke" })
+  ])
+]);
+
+async function renderDiagram(model) {
+  const layout = createLayout(model);
+  const { boxes } = layout.resolveBoxes(model.elements, model.elementMap);
+
+  const layers = [...model.layers].sort((a, b) => (a.zIndex || 0) - (b.zIndex || 0)).map(layer =>
+    h("g", { "data-layer": layer.id || "", opacity: layer.opacity }, layer.elements.map(element => drawElement(element, boxes, layout)))
+  );
+
+  const descriptors = model.connections.map((connection, index) => ({
+    key: connection.id ?? index, connection,
+    from: { element: connection.from.element, port: connection.from.port, point: layout.port(boxes.get(connection.from.element), connection.from.port) },
+    to: { element: connection.to.element, port: connection.to.port, point: layout.port(boxes.get(connection.to.element), connection.to.port) },
+    waypoints: (connection.waypoints || []).map(layout.point)
+  }));
+  const routes = await tryRouteConnections(descriptors, boxes, new Set(boxes.keys()), new Map());
+
+  const connections = h("g", { "data-layer": "connections" }, descriptors.map(d =>
+    drawConnection(d.connection, d.key, d.from.point, d.to.point, d.waypoints, routes?.get(d.key))
+  ));
+
+  return h("svg", { viewBox: `0 0 ${model.canvas.width} ${model.canvas.height}`, role: "img", "aria-label": model.title || "Architecture diagram" }, [
+    MARKERS,
+    drawGrid(model, layout),
+    ...layers,
+    connections
+  ]);
+}
+
+// Renders a Kaavandinho v1 document resolved by areas.js. Overlay badge
+// offsets and connection waypoints are canvas px in v1 (see SPEC §6).
+async function renderResolvedDiagram(resolved) {
+  const boxes = new Map(resolved.boxes);
+  const frameIds = new Set(resolved.frames.map(f => f.id));
+  const areas = h("g", { "data-layer": "areas" }, resolved.frames.map(frame => {
+    boxes.set(frame.id, frame.box);
+    return drawElement(frame, boxes, null);
+  }));
+
+  const content = h("g", { "data-layer": "content" }, resolved.elements.map(element => drawElement(element, boxes, null)));
+
+  const badgeIds = new Set(resolved.overlays.flatMap(o => o.elements || []).filter(el => el.kind === "badge").map(el => el.id));
+  // Frames are visual boundaries, never routing obstacles (see
+  // src/avoidRouting.js); badges are small reference tags that often sit
+  // deliberately on top of their target, so they're excluded too.
+  const obstacleIds = new Set([...boxes.keys()].filter(id => !frameIds.has(id) && !badgeIds.has(id)));
+
+  const descriptors = resolved.connections.map((connection, index) => ({
+    key: connection.id ?? index, connection,
+    from: { element: connection.from.element, port: connection.from.port, index: connection.from.index, point: portPoint(boxes.get(connection.from.element), connection.from, resolved.ports.get(connection.from.element)) },
+    to: { element: connection.to.element, port: connection.to.port, index: connection.to.index, point: portPoint(boxes.get(connection.to.element), connection.to, resolved.ports.get(connection.to.element)) },
+    waypoints: connection.waypoints || []
+  }));
+  const routes = await tryRouteConnections(descriptors, boxes, obstacleIds, resolved.ports);
+
+  const connections = h("g", { "data-layer": "connections" }, descriptors.map(d =>
+    drawConnection(d.connection, d.key, d.from.point, d.to.point, d.waypoints, routes?.get(d.key))
+  ));
+
+  const overlays = resolved.overlays.map(overlay =>
+    h("g", { "data-layer": overlay.id || "overlay", opacity: overlay.opacity }, (overlay.elements || []).map(el => drawElement(el, boxes, null)))
+  );
+
+  return h("svg", { viewBox: `0 0 ${resolved.canvas.width} ${resolved.canvas.height}`, role: "img", "aria-label": resolved.title || "Architecture diagram" }, [
+    MARKERS, areas, content, connections, ...overlays
+  ]);
+}
+
+// Tries the obstacle-avoiding libavoid router (see avoidRouting.js) for
+// every connection at once (one Router transaction, not one per
+// connection). Returns null - never a partial Map - on any failure (e.g.
+// WASM unavailable in this environment, or bundled without it - see
+// docs/STANDALONE.md), so callers fall back to the plain per-connection
+// stub-based router uniformly rather than mixing routing styles in one
+// diagram.
+async function tryRouteConnections(descriptors, boxes, obstacleIds, ports) {
+  if (!descriptors.length) return new Map();
+  try {
+    return await routeConnections({
+      connections: descriptors.map(d => ({ key: d.key, from: d.from, to: d.to })),
+      boxes, obstacleIds, ports
+    });
+  } catch (cause) {
+    console.warn(`avoidRouting unavailable, falling back to the stub-based router for all connections: ${cause.message}`);
+    return null;
+  }
+}
+
+function pathFromPoints(points) {
+  return points.map((p, i) => `${i ? "L" : "M"} ${round(p.x)} ${round(p.y)}`).join(" ");
+}
+
+function drawConnection(connection, key, start, end, waypoints, routedPoints) {
+  const s = connection.style || {};
+  const d = routedPoints && routedPoints.length
+    ? pathFromPoints(routedPoints)
+    : orthogonalPath(start, end, waypoints, { fromSide: connection.from?.port, toSide: connection.to?.port });
+  const path = h("path", {
+    d, class: "connection",
+    fill: "none", "stroke-linecap": "round", "stroke-linejoin": "round",
+    stroke: style(s.stroke, "#7dd3fc"), "stroke-width": style(s.strokeWidth, 2.5),
+    "stroke-dasharray": s.dash, opacity: s.opacity,
+    "marker-end": s.arrow === "none" ? null : "url(#arrow-end)",
+    "marker-start": s.arrow === "both" ? "url(#arrow-start)" : null,
+    "data-connection": key
+  });
+  if (!connection.label) return path;
+  const midSource = routedPoints && routedPoints.length ? routedPoints : (waypoints.length ? waypoints : null);
+  const mid = midSource ? midSource[Math.floor(midSource.length / 2)] : { x: (start.x + end.x) / 2, y: (start.y + end.y) / 2 };
+  const width = Math.max(24, String(connection.label).length * 6.2 + 12), height = 18;
+  return h("g", { "data-connection-label": key }, [
+    path,
+    h("rect", { x: mid.x - width / 2, y: mid.y - height / 2, width, height, rx: height / 2, fill: "#0b1626", stroke: "#385879", "stroke-width": 1 }),
+    h("text", { x: mid.x, y: mid.y, fill: "#dce8f7", "font-size": 11, "font-weight": 600, "text-anchor": "middle", "dominant-baseline": "middle" }, [text(connection.label)])
+  ]);
+}
+
+function drawGrid(model, layout) {
+  const columns = [];
+  for (let c = 0; c <= model.grid.columns; c++) {
+    const x = c === model.grid.columns ? model.canvas.width - layout.padding : layout.point({ c, r: 0 }).x;
+    columns.push(h("line", { x1: x, y1: layout.padding, x2: x, y2: model.canvas.height - layout.padding }));
+  }
+  const rows = [];
+  for (let r = 0; r <= model.grid.rows; r++) {
+    const y = r === model.grid.rows ? model.canvas.height - layout.padding : layout.point({ c: 0, r }).y;
+    rows.push(h("line", { x1: layout.padding, y1: y, x2: model.canvas.width - layout.padding, y2: y }));
+  }
+  return h("g", { class: "grid-lines", stroke: "#5f7898", "stroke-width": 1, opacity: 0 }, [...columns, ...rows]);
+}
+
+function drawElement(element, boxes, layout) {
+  if (element.kind === "badge") return drawBadge(element, boxes, layout);
+  const b = boxes.get(element.id), s = element.style || {};
+  const isNode = element.kind === "node";
+  const isOutline = element.kind === "outline";
+  const isShape = element.kind === "shape";
+  const isText = element.kind === "text";
+  const children = [];
+  const fillColor = style(s.fill, isNode ? "#172b46" : isShape ? "#10243a" : "#0f2034");
+
+  // `text` is a plain caption: no box, no fill, no stroke, ever - unlike the
+  // other kinds, there is no style override that draws one, because the
+  // point of this kind is not needing to know fill:none/stroke:none exists.
+  if (!isText) {
+    children.push(h("rect", {
+      x: b.x, y: b.y, width: b.width, height: b.height,
+      rx: style(s.radius, isNode ? 12 : 10),
+      fill: fillColor,
+      stroke: style(s.stroke, isNode ? "#4f89bd" : "#385879"),
+      "stroke-width": style(s.strokeWidth, 2),
+      "stroke-dasharray": style(s.dash, isOutline ? "8 6" : null)
+    }));
+
+    if (s.titleBar) {
+      const titleHeight = style(s.titleBarHeight, 28);
+      children.push(h("rect", {
+        x: b.x, y: b.y, width: b.width, height: titleHeight,
+        rx: style(s.radius, 10), fill: style(s.titleBarFill, s.stroke || "#385879"), opacity: style(s.titleBarOpacity, .22)
+      }));
+    }
+  }
+
+  if (isNode && element.icon) {
+    const size = Math.min(style(s.iconSize, 42), b.height * .34), cx = b.x + b.width / 2, cy = b.y + b.height * .34;
+    const accent = style(s.accent, "#67e8f9");
+    children.push(h("rect", {
+      x: cx - size / 2, y: cy - size / 2, width: size, height: size, rx: style(s.iconRadius, 9), class: "icon-placeholder",
+      fill: "#0c1828", stroke: accent, "stroke-width": 1.5, color: accent
+    }));
+    children.push(h("text", {
+      x: cx, y: cy + 1, class: "icon-text", "font-size": Math.max(8, size * .26),
+      fill: accent, "font-weight": 800, "text-anchor": "middle", "dominant-baseline": "middle"
+    }, [text(String(element.icon).slice(0, 6).toUpperCase())]));
+  }
+
+  if (element.label) {
+    const titleAtTop = element.kind === "container" || isOutline || isShape || isText;
+    // `text` defaults to left-aligned, flush against the box's top-left
+    // corner (a caption, not a card title) - the other title-at-top kinds
+    // keep their existing centered default unless labelAlign opts in.
+    const leftAlign = isText ? s.labelAlign !== "center" : s.labelAlign === "left";
+    const labelY = isNode && element.icon ? b.y + b.height * .72 : titleAtTop ? b.y + style(s.labelOffsetY, isText ? 2 : 20) : b.y + b.height / 2;
+    const labelX = titleAtTop && leftAlign ? b.x + style(s.labelOffsetX, isText ? 0 : 14) : b.x + b.width / 2;
+    const maxWidth = Math.max(20, b.width - (isText ? 4 : 16));
+    children.push(buildLabel(element.label, labelX, labelY, element.kind, s, maxWidth, isText ? null : fillColor));
+  }
+
+  if (s.watermark && !isText) {
+    children.push(h("text", {
+      x: b.x + b.width / 2, y: b.y + b.height / 2,
+      fill: style(s.watermarkColor, s.stroke || "#7aa2c8"),
+      opacity: style(s.watermarkOpacity, .12),
+      "font-size": style(s.watermarkSize, Math.min(46, b.width / 6)),
+      "font-weight": 800, "text-anchor": "middle", "dominant-baseline": "middle"
+    }, [text(s.watermark)]));
+  }
+
+  return h("g", { "data-element-id": element.id, "data-kind": element.kind, opacity: s.opacity }, children);
+}
+
+function buildLabel(label, x, y, kind, s, maxWidth, fillColor) {
+  const isNode = kind === "node";
+  const isText = kind === "text";
+  const fontSize = style(s.fontSize, isNode ? 14 : 13);
+  const lines = wrapLines(label, fontSize, maxWidth);
+  const anchor = isText ? (s.labelAlign === "center" ? "middle" : "start") : (s.labelAlign === "left" ? "start" : "middle");
+  const tspans = lines.map((line, i) => h("tspan", { x, dy: i ? "1.2em" : 0 }, [text(line)]));
+  const defaultColor = isNode
+    ? contrastingLabelColor(fillColor, "#edf5ff", "#0f2034")
+    : isText ? "#c7d5e6" : contrastingLabelColor(fillColor, "#a9bdd5", "#243040");
+  return h("text", {
+    x, y: y - (isText ? 0 : (lines.length - 1) * 8),
+    class: isNode ? "element-label" : `${kind}-label`,
+    "font-size": fontSize,
+    fill: style(s.labelColor, defaultColor),
+    "font-weight": isNode ? 650 : isText ? 500 : 700,
+    "letter-spacing": isNode || isText ? null : ".06em",
+    "dominant-baseline": isNode ? "middle" : null,
+    "text-anchor": anchor
+  }, tspans);
+}
+
+function drawBadge(element, boxes, layout) {
+  const target = typeof element.target === "string" ? { id: element.target } : element.target;
+  const b = boxes.get(target.id), corner = target.corner || element.corner || "top-right", offset = element.offset || target.offset || { c: 0, r: 0 };
+  const anchors = { "top-left": [b.x, b.y], "top-right": [b.x + b.width, b.y], "bottom-left": [b.x, b.y + b.height], "bottom-right": [b.x + b.width, b.y + b.height] };
+  const [ax, ay] = anchors[corner] || anchors["top-right"];
+  const [dx, dy] = layout ? [layout.cellWidth + layout.gap, layout.cellHeight + layout.gap] : [1, 1];
+  const x = ax + (offset.c || offset.x || 0) * dx;
+  const y = ay + (offset.r || offset.y || 0) * dy;
+  const width = element.width || Math.max(28, String(element.label || "").length * 7 + 16), height = element.height || 24;
+  return h("g", { "data-element-id": element.id, "data-kind": "badge" }, [
+    h("rect", { x: x - width / 2, y: y - height / 2, width, height, rx: height / 2, fill: style(element.style?.fill, "#e11d48"), stroke: style(element.style?.stroke, "#fecdd3"), "stroke-width": style(element.style?.strokeWidth, 1.5) }),
+    h("text", { x, y, class: "badge-text", fill: "white", "font-size": 11, "font-weight": 800, "text-anchor": "middle", "dominant-baseline": "middle" }, [text(element.label || "")])
+  ]);
+}
+
+    Object.assign(module.exports, { renderDiagram, renderResolvedDiagram });
+  });
+  __define("src/avoidRouting.js", function (module) {
+// Obstacle-avoiding connection routing via libavoid-js (WASM port of
+// Adaptagrams' libavoid - https://www.adaptagrams.org, algorithm published
+// in Wybrow/Marriott/Stuckey "Orthogonal Connector Routing", Graph Drawing
+// 2009). See docs/ROUTING.md for why this library and not ELK: libavoid's
+// whole purpose is routing connectors between FIXED shapes, unlike ELK
+// (or any real layout engine), which decides shape positions itself - a
+// non-starter given Kaavandinho's stability contract (areas/elements are
+// never algorithmically repositioned).
+//
+// One global Router per render call, covering the whole canvas: every real
+// element (not area frames - those are visual only, not obstacles) is
+// registered as a fixed-position obstacle. This is deliberately a single
+// flat graph rather than one per area, confirmed by experiment to need no
+// bespoke "boundary crossing point" algorithm of our own - a cross-area
+// connection's crossing point simply falls out of the same global
+// visibility-graph search that avoids every other obstacle, since a frame
+// (not being an obstacle) is transparent to it.
+//
+// A connection endpoint on a real element's declared port becomes a
+// proportional ShapeConnectionPin with a single visibility direction
+// matching that side (top/right/bottom/left) - this is what makes the
+// router exit a "bottom" port heading straight down before routing, doing
+// at the library level what src/router.js's stub logic approximates by
+// hand for the no-libavoid fallback. Corner ports and connections to a
+// frame's boundary (frames have no ShapeRef to pin to) fall back to a bare
+// fixed point.
+const { portFraction } = __require("src/ports.js");
+const SIDE_DIR = { top: 1, right: 8, bottom: 2, left: 4 }; // Avoid::ConnDirFlag: Up=1 Down=2 Left=4 Right=8 (Y grows downward, like SVG)
+
+let avoidPromise;
+function loadAvoid() {
+  if (!avoidPromise) {
+    avoidPromise = import("libavoid-js").then(({ AvoidLib }) => AvoidLib.load().then(() => AvoidLib.getInstance()));
+  }
+  return avoidPromise;
+}
+
+function proportionalOffset(side, t) {
+  switch (side) {
+    case "top": return { x: t, y: 0 };
+    case "bottom": return { x: t, y: 1 };
+    case "left": return { x: 0, y: t };
+    case "right": return { x: 1, y: t };
+  }
+}
+
+// connections: [{ key, from: {element, port, index?, point}, to: {...} }]
+// boxes: Map(id -> {x,y,width,height}) for every element/frame/overlay box
+// obstacleIds: Set(id) of the subset of `boxes` that should block routing
+// ports: Map(elementId -> declared ports object, as produced by resolveDocument)
+// Returns Map(key -> [{x,y}, ...]) or throws if libavoid can't be loaded.
+async function routeConnections({ connections, boxes, obstacleIds, ports }) {
+  const Avoid = await loadAvoid();
+  const router = new Avoid.Router(Avoid.RouterFlag.OrthogonalRouting.value);
+
+  const shapes = new Map();
+  for (const id of obstacleIds) {
+    const box = boxes.get(id);
+    if (!box) continue;
+    const poly = new Avoid.Rectangle(new Avoid.Point(box.x, box.y), new Avoid.Point(box.x + box.width, box.y + box.height));
+    shapes.set(id, new Avoid.ShapeRef(router, poly));
+  }
+
+  // embind wrapper objects can be garbage-collected once nothing in JS
+  // references them, which (per real-world testing against this exact
+  // library) silently drops the pin's registration on the C++ side before
+  // routing runs. Keeping every created pin referenced here until the
+  // router is done avoids that.
+  const keepAlivePins = [];
+  let nextClassId = 1;
+
+  // A fresh pin per connection endpoint, even when several connections
+  // share one (element, side, index) slot: ShapeConnectionPin defaults to
+  // exclusive (one connector may use it), so reusing a single pin/classId
+  // across multiple ConnRefs made every use after the first fail with
+  // "no pins with class id of N" - found by testing against a real,
+  // multi-edge-per-port diagram, not by reading the docs. Distinct pins at
+  // the identical proportional position look the same visually.
+  function connEndFor(ref) {
+    const shape = shapes.get(ref.element);
+    const dir = SIDE_DIR[ref.port];
+    if (shape && dir) {
+      const classId = nextClassId++;
+      const t = portFraction(ref, ports.get(ref.element));
+      const { x, y } = proportionalOffset(ref.port, t);
+      keepAlivePins.push(new Avoid.ShapeConnectionPin(shape, classId, x, y, true, 0, dir));
+      return new Avoid.ConnEnd(shape, classId);
+    }
+    return new Avoid.ConnEnd(new Avoid.Point(ref.point.x, ref.point.y));
+  }
+
+  const connRefs = connections.map(c => ({ key: c.key, connRef: new Avoid.ConnRef(router, connEndFor(c.from), connEndFor(c.to)) }));
+  router.processTransaction();
+
+  const routes = new Map();
+  for (const { key, connRef } of connRefs) {
+    const route = connRef.displayRoute();
+    const points = [];
+    for (let i = 0; i < route.ps.size(); i++) { const p = route.ps.get(i); points.push({ x: p.x, y: p.y }); }
+    routes.set(key, points);
+  }
+  router.delete();
+  return routes;
+}
+
+    Object.assign(module.exports, { routeConnections });
+  });
+  __define("src/ports.js", function (module) {
+// Port model (Kaavandinho v1 phase 3, see SPEC §6). Every element side may
+// declare an arbitrary, explicit number of ports (never inferred from usage,
+// so adding a 16th connection never re-spaces the existing 15 — stability
+// applies to ports exactly as it applies to areas). Corners are single
+// fixed anchors, unaffected by declared side counts.
+const SIDES = ["top", "right", "bottom", "left"];
+const CORNERS = ["top-left", "top-right", "bottom-left", "bottom-right"];
+
+function validatePortsDeclaration(ports, label) {
+  if (ports == null) return;
+  if (typeof ports !== "object" || Array.isArray(ports)) throw new Error(`${label}.ports must be an object`);
+  for (const [side, count] of Object.entries(ports)) {
+    if (!SIDES.includes(side)) throw new Error(`${label}.ports has unknown side "${side}"`);
+    if (!Number.isInteger(count) || count < 1) throw new Error(`${label}.ports.${side} must be a positive integer`);
+  }
+}
+
+function validatePortRef(ref, declaredPorts, label) {
+  if (!SIDES.includes(ref.port) && !CORNERS.includes(ref.port)) throw new Error(`${label} has invalid port "${ref.port}"`);
+  if (CORNERS.includes(ref.port)) {
+    if (ref.index != null) throw new Error(`${label}: corner port "${ref.port}" does not take an index`);
+    return;
+  }
+  const count = declaredPorts?.[ref.port] ?? 1;
+  if (count > 1) {
+    if (!Number.isInteger(ref.index) || ref.index < 1 || ref.index > count) {
+      throw new Error(`${label}: side "${ref.port}" declares ${count} ports; index must be an integer 1..${count}`);
+    }
+  } else if (ref.index != null && ref.index !== 1) {
+    throw new Error(`${label}: side "${ref.port}" has only 1 port; index must be 1 or omitted`);
+  }
+}
+
+// Evenly distributes N ports along a side by splitting it into N equal
+// slots and anchoring each port at its slot's center — e.g. for N=15,
+// index 8 sits at 7.5/15 of the side length. N=1 (the default) resolves to
+// the exact midpoint, so untouched v1 connections keep their old geometry.
+// Exported separately from portPoint() because the obstacle-avoiding router
+// (src/avoidRouting.js) needs this same fraction to place a proportional
+// connection pin on a side, not just the absolute pixel point.
+function portFraction(ref, declaredPorts = {}) {
+  const count = declaredPorts[ref.port] ?? 1;
+  const index = ref.index ?? 1;
+  return (index - 0.5) / count;
+}
+
+function portPoint(box, ref, declaredPorts = {}) {
+  if (CORNERS.includes(ref.port)) {
+    return {
+      "top-left": { x: box.x, y: box.y },
+      "top-right": { x: box.x + box.width, y: box.y },
+      "bottom-left": { x: box.x, y: box.y + box.height },
+      "bottom-right": { x: box.x + box.width, y: box.y + box.height }
+    }[ref.port];
+  }
+  const t = portFraction(ref, declaredPorts);
+  switch (ref.port) {
+    case "top": return { x: box.x + t * box.width, y: box.y };
+    case "bottom": return { x: box.x + t * box.width, y: box.y + box.height };
+    case "left": return { x: box.x, y: box.y + t * box.height };
+    case "right": return { x: box.x + box.width, y: box.y + t * box.height };
+  }
+}
+
+    Object.assign(module.exports, { validatePortsDeclaration, validatePortRef, portFraction, portPoint, SIDES, CORNERS });
+  });
+  __define("src/router.js", function (module) {
+// A port's declared side is the direction the connection is supposed to
+// leave/arrive from - a "bottom" port means the line must exit heading
+// straight down, not immediately jog sideways along the box's edge, which
+// is what a naive point-to-point orthogonal router does (and what made
+// side-hugging connections look broken - see docs/ROUTING.md). Corners have
+// no single exit direction and get no forced stub, falling back to the
+// plain point-to-point behavior.
+const SIDE_DIRECTION = { top: { x: 0, y: -1 }, right: { x: 1, y: 0 }, bottom: { x: 0, y: 1 }, left: { x: -1, y: 0 } };
+const STUB = 18;
+
+const offset = (point, dir) => ({ x: point.x + dir.x * STUB, y: point.y + dir.y * STUB });
+
+function orthogonalPath(start, end, waypoints = [], ports = {}) {
+  const points = [start];
+  const fromDir = SIDE_DIRECTION[ports.fromSide];
+  if (fromDir) points.push(offset(start, fromDir));
+  points.push(...waypoints);
+  const toDir = SIDE_DIRECTION[ports.toSide];
+  if (toDir) points.push(offset(end, toDir));
+  points.push(end);
+
+  const routed = [points[0]];
+  for (let i = 1; i < points.length; i++) {
+    const previous = routed.at(-1), next = points[i];
+    if (previous.x !== next.x && previous.y !== next.y) routed.push({ x: next.x, y: previous.y });
+    routed.push(next);
+  }
+  return routed.map((point, index) => `${index ? "L" : "M"} ${round(point.x)} ${round(point.y)}`).join(" ");
+}
+const round = number => Math.round(number * 100) / 100;
+
+    Object.assign(module.exports, { orthogonalPath, round });
+  });
+  __define("src/layout.js", function (module) {
+function createLayout(model) {
+  const root = createGridSpace({ x: 0, y: 0, width: model.canvas.width, height: model.canvas.height }, model.grid);
+
+  function resolveBoxes(elements, elementMap) {
+    const boxes = new Map();
+    const spaces = new Map([[null, root]]);
+    const unresolved = [...elements].filter(element => element.kind !== "badge");
+
+    while (unresolved.length) {
+      let progress = false;
+      for (let i = unresolved.length - 1; i >= 0; i--) {
+        const element = unresolved[i];
+        const parentId = element.parent || null;
+        const parentSpace = spaces.get(parentId);
+        if (!parentSpace) continue;
+
+        const rect = parentSpace.box(element.position);
+        boxes.set(element.id, rect);
+        if (element.grid) spaces.set(element.id, createGridSpace(rect, element.grid));
+        unresolved.splice(i, 1);
+        progress = true;
+      }
+      if (!progress) {
+        throw new Error(`Could not resolve nested layout for: ${unresolved.map(element => element.id).join(", ")}`);
+      }
+    }
+    return { boxes, spaces };
+  }
+
+  return {
+    ...root,
+    resolveBoxes,
+    port: (rect, side) => ({
+      top: { x: rect.x + rect.width / 2, y: rect.y },
+      right: { x: rect.x + rect.width, y: rect.y + rect.height / 2 },
+      bottom: { x: rect.x + rect.width / 2, y: rect.y + rect.height },
+      left: { x: rect.x, y: rect.y + rect.height / 2 }
+    })[side]
+  };
+}
+
+function createGridSpace(frame, grid) {
+  const padding = Number(grid.padding || 0);
+  const gap = Number(grid.gap || 0);
+  const innerX = frame.x + padding;
+  const innerY = frame.y + padding;
+  const innerWidth = frame.width - padding * 2;
+  const innerHeight = frame.height - padding * 2;
+  const cellWidth = (innerWidth - gap * (grid.columns - 1)) / grid.columns;
+  const cellHeight = (innerHeight - gap * (grid.rows - 1)) / grid.rows;
+  if (cellWidth <= 0 || cellHeight <= 0) throw new Error("Grid padding and gaps do not fit inside the available frame");
+
+  const point = ({ c, r }) => ({
+    x: innerX + c * (cellWidth + gap),
+    y: innerY + r * (cellHeight + gap)
+  });
+  const box = ({ c, r, w, h }) => ({
+    ...point({ c, r }),
+    width: w * cellWidth + (w - 1) * gap,
+    height: h * cellHeight + (h - 1) * gap
+  });
+
+  return { frame, grid, padding, gap, cellWidth, cellHeight, point, box };
+}
+
+    Object.assign(module.exports, { createLayout, createGridSpace });
+  });
+  __define("src/areas.js", function (module) {
+const { KINDS } = __require("src/model.js");
+const { createGridSpace } = __require("src/layout.js");
+const { resolveTracks } = __require("src/tracks.js");
+const { validatePortsDeclaration, validatePortRef } = __require("src/ports.js");
+const DEFAULT_TITLE_BAR = 28;
+
+function resolveDocument(doc) {
+  if (!doc || typeof doc !== "object") throw new Error("Document must be an object");
+  for (const key of ["width", "height"]) if (!(doc.canvas?.[key] > 0)) throw new Error(`canvas.${key} must be a positive number`);
+  if (!doc.area || typeof doc.area !== "object") throw new Error("Document needs a root area");
+
+  const warnings = [];
+  const overflowMode = doc.overflow ?? "error";
+  const report = message => {
+    if (overflowMode === "warn") warnings.push(message); else throw new Error(message);
+  };
+
+  const frames = [];
+  const elements = [];
+  const boxes = new Map();
+  const areaBoxes = new Map();
+  const ports = new Map();
+
+  walkArea(doc.area, { x: 0, y: 0, width: doc.canvas.width, height: doc.canvas.height }, "", { frames, elements, boxes, areaBoxes, ports, report });
+
+  // Overlays are z-ordered free-form layers, painted after the area tree, for
+  // content that doesn't need (or doesn't fit) the grid's stability
+  // guarantees: badges (small target-relative tags) and free elements
+  // (any KIND positioned by an absolute canvas-px box, bypassing the grid
+  // entirely - e.g. content demoted by an importer because it didn't align
+  // to a clean grid cell).
+  const overlays = doc.overlays || [];
+  for (const overlay of overlays) {
+    for (const el of overlay.elements || []) {
+      if (el.kind === "badge") {
+        const target = typeof el.target === "string" ? el.target : el.target?.id;
+        if (!boxes.has(target)) throw new Error(`Badge "${el.id}" references missing target "${target}"`);
+        continue;
+      }
+      if (!KINDS.has(el.kind) || el.kind === "badge") throw new Error(`Overlay element "${el.id}" has unsupported kind "${el.kind}"`);
+      if (!el.id || boxes.has(el.id)) throw new Error(`Overlay element ids must be present and unique (found "${el.id || ""}")`);
+      for (const key of ["x", "y", "width", "height"]) {
+        if (typeof el.box?.[key] !== "number") throw new Error(`Overlay element "${el.id}".box.${key} must be a number (absolute canvas px)`);
+      }
+      boxes.set(el.id, el.box);
+    }
+  }
+
+  const connections = doc.connections || [];
+  connections.forEach((connection, index) => {
+    for (const end of ["from", "to"]) {
+      const ref = connection[end];
+      if (!ref || !boxes.has(ref.element)) throw new Error(`Connection ${index + 1} references missing element "${ref?.element}"`);
+      validatePortRef(ref, ports.get(ref.element), `Connection ${index + 1} (${end})`);
+      for (const waypoint of connection.waypoints || []) {
+        if (typeof waypoint.x !== "number" || typeof waypoint.y !== "number") {
+          throw new Error(`Connection ${index + 1} waypoints must be {x, y} in canvas px`);
+        }
+      }
+    }
+  });
+
+  return { canvas: doc.canvas, title: doc.title, frames, elements, boxes, areaBoxes, ports, overlays, connections, warnings };
+}
+
+function walkArea(area, box, path, ctx) {
+  const label = path || "root area";
+  ctx.areaBoxes.set(path || "/", box);
+
+  let content = inset(box, Number(area.padding || 0));
+  if (area.frame) {
+    if (!["container", "outline", "shape"].includes(area.frame.kind)) throw new Error(`${label} frame kind must be container, outline or shape`);
+    const frameId = area.frame.id || `area:${path || "/"}`;
+    if (ctx.boxes.has(frameId)) throw new Error(`Frame id "${frameId}" is not unique`);
+    validatePortsDeclaration(area.frame.ports, `Frame "${frameId}"`);
+    ctx.boxes.set(frameId, box);
+    ctx.ports.set(frameId, area.frame.ports || {});
+    ctx.frames.push({ ...area.frame, id: frameId, box });
+    if (area.frame.label) {
+      const titleBar = Number(area.frame.style?.titleBarHeight ?? DEFAULT_TITLE_BAR);
+      content = { ...content, y: content.y + titleBar, height: content.height - titleBar };
+    }
+  }
+  if (content.width <= 0 || content.height <= 0) ctx.report(`${label} has no room left inside padding/title`);
+
+  const isSplit = area.map != null || area.areas != null;
+  if (isSplit && area.content) throw new Error(`${label} cannot be both a split (map/areas) and a leaf (content)`);
+  if (isSplit) return walkSplit(area, content, path, ctx, label);
+  if (area.content) return walkLeaf(area.content, content, path, ctx, label);
+  throw new Error(`${label} must define either map+areas or content`);
+}
+
+function walkSplit(area, content, path, ctx, label) {
+  if (!area.map || !area.areas) throw new Error(`${label} split needs both map and areas`);
+  const gap = Number(area.gap || 0);
+  const columns = resolveTracks(area.columns, content.width, gap, `${label}.columns`, ctx.report);
+  const rows = resolveTracks(area.rows, content.height, gap, `${label}.rows`, ctx.report);
+
+  if (!Array.isArray(area.map) || area.map.length !== rows.length) throw new Error(`${label}.map must have ${rows.length} rows`);
+  area.map.forEach((row, r) => {
+    if (!Array.isArray(row) || row.length !== columns.length) throw new Error(`${label}.map[${r}] must have ${columns.length} cells`);
+  });
+
+  const spans = new Map();
+  area.map.forEach((row, r) => row.forEach((name, c) => {
+    if (name === ".") return;
+    const span = spans.get(name) || { minC: c, maxC: c, minR: r, maxR: r, cells: 0 };
+    span.minC = Math.min(span.minC, c); span.maxC = Math.max(span.maxC, c);
+    span.minR = Math.min(span.minR, r); span.maxR = Math.max(span.maxR, r);
+    span.cells++;
+    spans.set(name, span);
+  }));
+
+  const defined = new Set(Object.keys(area.areas));
+  for (const [name, span] of spans) {
+    if (!defined.has(name)) throw new Error(`${label}.map names undefined area "${name}"`);
+    if (span.cells !== (span.maxC - span.minC + 1) * (span.maxR - span.minR + 1)) {
+      throw new Error(`${label}.map cells for "${name}" must form a contiguous rectangle`);
+    }
+  }
+  for (const name of defined) if (!spans.has(name)) throw new Error(`${label}.areas["${name}"] does not appear in the map`);
+
+  for (const [name, span] of spans) {
+    const x = content.x + columns[span.minC].start;
+    const y = content.y + rows[span.minR].start;
+    const childBox = {
+      x, y,
+      width: columns[span.maxC].start + columns[span.maxC].size - columns[span.minC].start,
+      height: rows[span.maxR].start + rows[span.maxR].size - rows[span.minR].start
+    };
+    walkArea(area.areas[name], childBox, path ? `${path}/${name}` : name, ctx);
+  }
+}
+
+function walkLeaf(content, box, path, ctx, label) {
+  if (content.layout !== "grid") throw new Error(`${label} content.layout must be "grid" (v1)`);
+  const grid = { gap: 0, padding: 0, ...content.grid };
+  let space;
+  try {
+    space = createGridSpace(box, grid);
+  } catch (cause) {
+    ctx.report(`${label}: ${cause.message}`);
+    // warn mode: keep rendering with a minimum frame large enough for 1px cells
+    const minWidth = grid.padding * 2 + grid.gap * (grid.columns - 1) + grid.columns;
+    const minHeight = grid.padding * 2 + grid.gap * (grid.rows - 1) + grid.rows;
+    space = createGridSpace({ ...box, width: Math.max(box.width, minWidth), height: Math.max(box.height, minHeight) }, grid);
+  }
+  const list = content.elements || [];
+  const spaces = new Map([[null, space]]);
+  const unresolved = [...list];
+
+  while (unresolved.length) {
+    let progress = false;
+    for (let i = unresolved.length - 1; i >= 0; i--) {
+      const element = unresolved[i];
+      validateLeafElement(element, ctx, label);
+      const parentSpace = spaces.get(element.parent || null);
+      if (!parentSpace) continue;
+      const rect = parentSpace.box(element.position);
+      ctx.boxes.set(element.id, rect);
+      ctx.ports.set(element.id, element.ports || {});
+      ctx.elements.push({ ...element, area: path });
+      if (element.grid) spaces.set(element.id, createGridSpace(rect, { gap: 0, padding: 0, ...element.grid }));
+      unresolved.splice(i, 1);
+      progress = true;
+    }
+    if (!progress) throw new Error(`${label}: could not resolve elements ${unresolved.map(e => e.id).join(", ")} (missing/cyclic parent?)`);
+  }
+}
+
+function validateLeafElement(element, ctx, label) {
+  if (!element.id) throw new Error(`${label} has an element without id`);
+  if (ctx.boxes.has(element.id)) throw new Error(`Element id "${element.id}" is not unique`);
+  if (!KINDS.has(element.kind) || element.kind === "badge") throw new Error(`Element "${element.id}" has unsupported kind "${element.kind}" for leaf content`);
+  for (const key of ["c", "r", "w", "h"]) {
+    if (typeof element.position?.[key] !== "number") throw new Error(`position.${key} for "${element.id}" must be a number`);
+  }
+  validatePortsDeclaration(element.ports, `Element "${element.id}"`);
+}
+
+function inset(box, padding) {
+  return { x: box.x + padding, y: box.y + padding, width: box.width - padding * 2, height: box.height - padding * 2 };
+}
+
+    Object.assign(module.exports, { resolveDocument });
+  });
+  __define("src/tracks.js", function (module) {
+function parseTrack(value, name) {
+  if (typeof value === "number" && value > 0) return { px: value };
+  if (typeof value === "string") {
+    const fr = value.match(/^(\d*\.?\d+)fr$/);
+    if (fr && Number(fr[1]) > 0) return { fr: Number(fr[1]) };
+    const px = value.match(/^\d*\.?\d+$/);
+    if (px && Number(value) > 0) return { px: Number(value) };
+  }
+  throw new Error(`${name} has invalid track "${value}" (use a px number or "Nfr")`);
+}
+
+function resolveTracks(tracks, available, gap, name, report) {
+  if (!Array.isArray(tracks) || !tracks.length) throw new Error(`${name} must be a non-empty track array`);
+  const parsed = tracks.map((track, index) => parseTrack(track, `${name}[${index}]`));
+  const fixed = parsed.reduce((sum, track) => sum + (track.px || 0), 0);
+  const frTotal = parsed.reduce((sum, track) => sum + (track.fr || 0), 0);
+  const remaining = available - gap * (parsed.length - 1) - fixed;
+  if (remaining < 0) report(`${name} overflows its area by ${-remaining}px`);
+  const frUnit = frTotal ? Math.max(remaining, 0) / frTotal : 0;
+  if (frTotal && frUnit === 0) report(`${name} leaves no space for fr tracks`);
+
+  let cursor = 0;
+  return parsed.map(track => {
+    const size = track.px ?? track.fr * frUnit;
+    const cell = { start: cursor, size };
+    cursor += size + gap;
+    return cell;
+  });
+}
+
+    Object.assign(module.exports, { parseTrack, resolveTracks });
+  });
+  __define("src/model.js", function (module) {
+const KINDS = new Set(["container", "outline", "shape", "node", "badge", "text"]);
+const PORTS = new Set(["top", "right", "bottom", "left"]);
+
+function object(value, name) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error(`${name} must be an object`);
+}
+
+function validateGrid(grid, name) {
+  object(grid, name);
+  for (const key of ["columns", "rows"]) {
+    if (!Number.isInteger(grid[key]) || grid[key] < 1) throw new Error(`${name}.${key} must be a positive integer`);
+  }
+  for (const key of ["gap", "padding"]) {
+    if (grid[key] != null && (!(grid[key] >= 0) || typeof grid[key] !== "number")) throw new Error(`${name}.${key} must be a non-negative number`);
+  }
+}
+
+function validateModel(model) {
+  object(model, "Diagram"); object(model.canvas, "canvas"); validateGrid(model.grid, "grid");
+  for (const key of ["width", "height"]) if (!(model.canvas[key] > 0)) throw new Error(`canvas.${key} must be a positive number`);
+  if (!Array.isArray(model.layers)) throw new Error("layers must be an array");
+
+  const elements = model.layers.flatMap((layer, li) => {
+    object(layer, `layers[${li}]`);
+    if (!Array.isArray(layer.elements)) throw new Error(`layers[${li}].elements must be an array`);
+    return layer.elements;
+  });
+  const ids = new Set();
+  elements.forEach((element, index) => {
+    object(element, `element ${index}`);
+    if (!element.id || ids.has(element.id)) throw new Error(`Element IDs must be present and unique (found "${element.id || ""}")`);
+    ids.add(element.id);
+    if (!KINDS.has(element.kind)) throw new Error(`Element "${element.id}" has unsupported kind "${element.kind}"`);
+    if (element.kind === "badge") {
+      if (!element.target) throw new Error(`Badge "${element.id}" needs a target`);
+    } else {
+      object(element.position, `position for "${element.id}"`);
+      for (const key of ["c", "r", "w", "h"]) if (typeof element.position[key] !== "number") throw new Error(`position.${key} for "${element.id}" must be a number`);
+      if (element.grid) validateGrid(element.grid, `grid for "${element.id}"`);
+    }
+  });
+
+  const elementMap = new Map(elements.map(e => [e.id, e]));
+  elements.forEach(element => {
+    if (element.parent) {
+      const parent = elementMap.get(element.parent);
+      if (!parent) throw new Error(`Element "${element.id}" references missing parent "${element.parent}"`);
+      if (!parent.grid) throw new Error(`Parent "${element.parent}" needs a grid for child "${element.id}"`);
+      let cursor = parent;
+      while (cursor?.parent) {
+        if (cursor.parent === element.id) throw new Error(`Parent cycle detected at "${element.id}"`);
+        cursor = elementMap.get(cursor.parent);
+      }
+    }
+  });
+
+  elements.filter(e => e.kind === "badge").forEach(e => {
+    const target = typeof e.target === "string" ? e.target : e.target.id;
+    if (!ids.has(target)) throw new Error(`Badge "${e.id}" references missing target "${target}"`);
+  });
+
+  const connections = model.connections || [];
+  if (!Array.isArray(connections)) throw new Error("connections must be an array");
+  connections.forEach((connection, index) => {
+    for (const end of ["from", "to"]) {
+      object(connection[end], `connections[${index}].${end}`);
+      if (!ids.has(connection[end].element)) throw new Error(`Connection ${index + 1} references missing element "${connection[end].element}"`);
+      if (!PORTS.has(connection[end].port)) throw new Error(`Connection ${index + 1} has invalid ${end} port "${connection[end].port}"`);
+    }
+  });
+  return { ...model, connections, elements, elementMap };
+}
+
+    Object.assign(module.exports, { validateModel, KINDS, PORTS });
+  });
+  __require("app.js");
+})();

@@ -1,0 +1,35 @@
+<!doctype html>
+<!--
+  Standalone build: works from a plain file:// double-click, no server, no
+  build tooling. Uses the generated dist/app.bundle.js (a classic script, not
+  an ES module - Chrome/Chromium block module imports from file://) instead
+  of app.js directly. Regenerate the bundle after any src/**/app.js change
+  with `npm run build:bundle` (see tools/build-bundle.js).
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Kaavando — standalone</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header>
+    <div><span class="eyebrow">KAAVANDO</span><h1>Architecture diagram</h1></div>
+    <label class="grid-control"><input id="grid-toggle" type="checkbox"> Show grid</label>
+  </header>
+  <main>
+    <section class="import-panel">
+      <label class="import-control">
+        Import a draw.io / LeanIX export (.xml)
+        <input id="import-file" type="file" accept=".xml,.drawio,text/xml">
+      </label>
+      <div id="import-status" class="import-status" hidden></div>
+      <a id="import-download" class="import-download" hidden download="imported.kaavandinho.json">Download Kaavandinho JSON</a>
+    </section>
+    <div id="error" class="error" role="alert" hidden></div>
+    <div id="diagram" class="diagram" aria-live="polite"><p class="loading">Loading diagram…</p></div>
+  </main>
+  <script src="dist/app.bundle.js"></script>
+</body>
+</html>

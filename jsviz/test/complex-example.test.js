@@ -53,9 +53,9 @@ test("VPC is addressable as a connection endpoint via its frame id", () => {
   assert.ok(resolved.boxes.get("vpc"), "the VPC frame must have resolved a box under its declared id");
 });
 
-test("renders to well-formed, non-trivial SVG", () => {
+test("renders to well-formed, non-trivial SVG", async () => {
   const resolved = resolveDocument(load());
-  const svg = serialize(renderResolvedDiagram(resolved));
+  const svg = serialize(await renderResolvedDiagram(resolved));
   assert.match(svg, /^<svg viewBox="0 0 1600 1000"/);
   assert.match(svg, /<\/svg>$/);
   assert.equal((svg.match(/<g /g) || []).length > 30, true, "expects dozens of element/frame/badge groups");
@@ -66,9 +66,9 @@ test("renders to well-formed, non-trivial SVG", () => {
 // filled black polygons (SVG's default fill is black) because the <path>
 // had no fill attribute. Only surfaced visually on this complex example's
 // long, multi-segment routes — trivial 2-point demo paths hid it.
-test("regression: every connection path is explicitly unfilled", () => {
+test("regression: every connection path is explicitly unfilled", async () => {
   const resolved = resolveDocument(load());
-  const svg = serialize(renderResolvedDiagram(resolved));
+  const svg = serialize(await renderResolvedDiagram(resolved));
   const paths = svg.match(/<path[^>]*class="connection"[^>]*>/g) || [];
   assert.ok(paths.length >= 22);
   paths.forEach(p => assert.match(p, /fill="none"/));

@@ -23,7 +23,7 @@ function tipOf(pathD) {
   return { x: tip[0], y: tip[1] };
 }
 
-test("marker refX/refY exactly match each triangle's own tip coordinates", () => {
+test("marker refX/refY exactly match each triangle's own tip coordinates", async () => {
   const model = validateModel({
     canvas: { width: 200, height: 100 }, grid: { columns: 2, rows: 1 },
     layers: [{ elements: [
@@ -32,7 +32,7 @@ test("marker refX/refY exactly match each triangle's own tip coordinates", () =>
     ]}],
     connections: [{ from: { element: "a", port: "right" }, to: { element: "b", port: "left" }, style: { arrow: "both" } }]
   });
-  const svg = serialize(renderDiagram(model));
+  const svg = serialize(await renderDiagram(model));
   const markers = [...svg.matchAll(/<marker id="([^"]+)"[^>]*refX="([\d.]+)"[^>]*refY="([\d.]+)"[^>]*>.*?<path d="([^"]+)"/g)];
   assert.equal(markers.length, 2);
   for (const [, id, refX, refY, d] of markers) {

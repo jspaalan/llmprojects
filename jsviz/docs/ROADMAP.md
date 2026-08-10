@@ -123,6 +123,82 @@ Candidate engines to evaluate (in priority order):
   making them relative to elements/areas remains open, lower priority now
   that ports solve the concrete "many arrows on one side" case.
 
+### Phase 3.5 — Import from draw.io / LeanIX (done, 2026-08-09)
+- `src/importers/xml.js` — dependency-free isomorphic XML parser.
+- `src/importers/drawio.js` — port of the standalone `VR-Suunta/leanix-parser`
+  tool: parses uncompressed mxGraph/draw.io XML (LeanIX exports are the same
+  format plus `<object factSheetType=...>` wrappers) into nodes (absolute
+  bounds, containment) + edges (direction, labels, cardinality).
+- `src/importers/toKaavandinho.js` — recursive coordinate-compression
+  converter: each containment level's children are snapped onto a grid via
+  their own edges, becoming nested split areas; a child whose bounds don't
+  align to a clean, non-overlapping cell (overlap, off-grid placement) is
+  demoted — together with its own descendants — to a free-floating overlay
+  element rather than dropped or forced into a broken layout. See
+  `docs/IMPORT.md` for the full mapping and its known fidelity trade-offs.
+- Language extension: `overlays[].elements` now accepts any element KIND with
+  an absolute `box` (canvas px), not just badges — the general mechanism this
+  importer relies on for demoted content, also usable directly by authors.
+- `kaavando import file.xml [-o out.kaavandinho.json]` CLI subcommand; browser
+  upload UI in `index.html`/`app.js`.
+- Validated against both a hand-built fixture (`fixtures/sample.drawio.xml`,
+  exercising real containment, an overlap-conflict pair, dashed/undirected/
+  labelled edges) and a real production LeanIX export (133 nodes, 72 edges) —
+  per the AGENTS.md testing lesson, complex real data surfaced things the
+  small fixture didn't (e.g. long labels overflowing their box, which is a
+  pre-existing renderer limitation, not specific to import).
+- Known limitations (see docs/IMPORT.md): kind mapping is coarse beyond
+  `node`/`container`/`outline`/`text`, ports are single-slot per side (no
+  fan-out spacing yet), compressed connections are approximate for shapes at
+  odd angles - not pixel-fidelity by design (explicit user direction: small
+  visual differences are acceptable, structural completeness is not).
+- Follow-up (done, 2026-08-09), prompted by comparing a real LeanIX export's
+  own SVG rendering against Kaavando's output — useful for spotting content
+  gaps, not for pixel diffing (the two layout models are fundamentally
+  different by design):
+  - **`text` kind** (SPEC.md §4): a first-class plain caption with no box,
+    fill or stroke ever drawn (no style override needed/possible), left-
+    aligned by default. Previously this could only be faked via `shape` +
+    `fill:none`/`stroke:none`; draw.io's borderless annotation cells now map
+    to it directly.
+  - **Row-height auto-growth**: `toKaavandinho.js` measures each leaf's
+    required height bottom-up (sharing the renderer's own wrap estimate via
+    `src/textMetrics.js`, so the two never disagree) and grows the *row* a
+    tall child sits in — never just one cell, which would overlap the row
+    below — cascading up through every ancestor to the canvas itself if
+    needed. Column widths are not grown (deliberately scoped smaller; would
+    need renegotiating widths across column-spanning children).
+  - **Label-color contrast**: a custom `fill` (carried over from an imported
+    diagram) can be light, but the built-in default label colors are tuned
+    for this app's own dark card fills. `renderer.js` now picks a readable
+    default (dark-on-light vs. light-on-dark) from the fill's luminance
+    whenever `style.labelColor` isn't set explicitly.
+  - **Port-direction routing stubs** (`src/router.js`, see `docs/ROUTING.md`):
+    a connection leaving a declared port side no longer jogs sideways along
+    its own box's edge before turning — it exits perpendicular first, like
+    any competent diagramming tool. Evaluated and declined using Eclipse
+    ELK for this — full auto-layout would let it also decide port
+    *placement*, which conflicts with the stability contract ports exist to
+    provide, and direct experiment confirmed its "interactive" position
+    hints don't actually hold positions fixed. Superseded by real obstacle
+    avoidance below; kept as the fallback when that's unavailable.
+  - **Obstacle-avoiding routing via libavoid-js** (done, 2026-08-10; see
+    `docs/ROUTING.md`): one global `Router` per render, every real element
+    a fixed obstacle, area frames excluded (confirmed by experiment to need
+    no bespoke boundary-crossing-point algorithm — a cross-area connection's
+    crossing point just falls out of the same global search). Chosen over
+    ELK because ELK is a layout engine (decides positions), while libavoid's
+    purpose is routing between *fixed* shapes — validated empirically both
+    ways before committing. LGPL-2.1; core algorithm is published, openly
+    available research (Wybrow/Marriott/Stuckey, Graph Drawing 2009), so the
+    dependency risk is bounded engineering time, not an unreproducible
+    research result, if it ever needs replacing.
+
+- **Standalone (file://) build** (done, 2026-08-09): `standalone.html` +
+  generated `dist/app.bundle.js` (via `tools/build-bundle.js`, `npm run
+  build:bundle`) let the demo — including the import feature above — run
+  from a plain double-clicked file, no server. See `docs/STANDALONE.md`.
+
 ### Phase 4 — MCP server for LLM agents
 - Tools: `get_schema`, `validate_diagram`, `render_diagram` (+ iterate loop).
 
@@ -136,8 +212,15 @@ Candidate engines to evaluate (in priority order):
 ### Phase 6 — Interactive editor
 - Area partitioning templates; mouse-drawn areas; select/resize/delete
   areas with automatic re-layout of contents; export to schema JSON.
+- Candidate for interactive constraint solving during drag/resize (moving
+  things as little as possible while keeping non-overlap etc., explicitly
+  user-initiated - not automatic reflow, so it doesn't conflict with the
+  stability contract): Adaptagrams' **libvpsc** (separation-constraint
+  quadratic solver) and **libcola** (force-directed + separation
+  constraints; **libtopology** extends it to preserve existing edge
+  crossings/topology while adjusting positions). Not evaluated yet - noted
+  here (2026-08-09) so the idea isn't lost before this phase starts.
 
 ### Later
 - Own positioning algorithms (replacing/augmenting Graphviz).
-- Automatic obstacle-avoiding edge routing.
 - Real icon libraries (AWS Architecture Icons, Azure).

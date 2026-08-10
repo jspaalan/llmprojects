@@ -24,12 +24,26 @@ export function resolveDocument(doc) {
 
   walkArea(doc.area, { x: 0, y: 0, width: doc.canvas.width, height: doc.canvas.height }, "", { frames, elements, boxes, areaBoxes, ports, report });
 
+  // Overlays are z-ordered free-form layers, painted after the area tree, for
+  // content that doesn't need (or doesn't fit) the grid's stability
+  // guarantees: badges (small target-relative tags) and free elements
+  // (any KIND positioned by an absolute canvas-px box, bypassing the grid
+  // entirely - e.g. content demoted by an importer because it didn't align
+  // to a clean grid cell).
   const overlays = doc.overlays || [];
   for (const overlay of overlays) {
-    for (const badge of overlay.elements || []) {
-      if (badge.kind !== "badge") throw new Error(`Overlay element "${badge.id}" must be a badge`);
-      const target = typeof badge.target === "string" ? badge.target : badge.target?.id;
-      if (!boxes.has(target)) throw new Error(`Badge "${badge.id}" references missing target "${target}"`);
+    for (const el of overlay.elements || []) {
+      if (el.kind === "badge") {
+        const target = typeof el.target === "string" ? el.target : el.target?.id;
+        if (!boxes.has(target)) throw new Error(`Badge "${el.id}" references missing target "${target}"`);
+        continue;
+      }
+      if (!KINDS.has(el.kind) || el.kind === "badge") throw new Error(`Overlay element "${el.id}" has unsupported kind "${el.kind}"`);
+      if (!el.id || boxes.has(el.id)) throw new Error(`Overlay element ids must be present and unique (found "${el.id || ""}")`);
+      for (const key of ["x", "y", "width", "height"]) {
+        if (typeof el.box?.[key] !== "number") throw new Error(`Overlay element "${el.id}".box.${key} must be a number (absolute canvas px)`);
+      }
+      boxes.set(el.id, el.box);
     }
   }
 

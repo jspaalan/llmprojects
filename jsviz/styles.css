@@ -19,4 +19,11 @@ svg.show-grid .grid-lines { opacity: .35; }
 .icon-placeholder { fill: #0c1828; stroke: currentColor; stroke-width: 1.5; }
 .icon-text { fill: currentColor; font-weight: 800; text-anchor: middle; dominant-baseline: middle; }
 .badge-text { fill: white; font-size: 11px; font-weight: 800; text-anchor: middle; dominant-baseline: middle; }
+.import-panel { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; margin-bottom: 1rem; }
+.import-control { display: flex; flex-direction: column; gap: .35rem; padding: .65rem .85rem; border: 1px solid #38506e; border-radius: .65rem; background: #101e30; font-size: .82rem; color: #9db0c8; }
+.import-status { font-size: .82rem; color: #9db0c8; white-space: pre-wrap; max-width: 640px; }
+.import-status.warn { color: #fbbf24; }
+.import-status.error { color: #fb7185; }
+.import-download { padding: .5rem .85rem; border: 1px solid #22d3ee; border-radius: .65rem; color: #22d3ee; text-decoration: none; font-size: .82rem; font-weight: 700; }
+.import-download:hover { background: #0e2433; }
 @media (max-width: 680px) { header { align-items: flex-start; flex-direction: column; padding: 1.25rem 1rem .5rem; } main { padding: .75rem 1rem 2rem; } .diagram { border-radius: .7rem; } }

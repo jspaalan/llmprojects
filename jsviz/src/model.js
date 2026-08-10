@@ -1,4 +1,4 @@
-export const KINDS = new Set(["container", "outline", "shape", "node", "badge"]);
+export const KINDS = new Set(["container", "outline", "shape", "node", "badge", "text"]);
 export const PORTS = new Set(["top", "right", "bottom", "left"]);
 
 function object(value, name) {

@@ -9,6 +9,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const CLI = path.join(here, "..", "bin", "kaavando.js");
 const DEMO = path.join(here, "..", "diagram.kaavandinho.json");
 const V0_DEMO = path.join(here, "..", "diagram.json");
+const DRAWIO_FIXTURE = path.join(here, "..", "fixtures", "sample.drawio.xml");
 
 function run(args) {
   return execFileSync(process.execPath, [CLI, ...args], { encoding: "utf8" });
@@ -41,6 +42,27 @@ test("render -o writes the SVG to a file", () => {
   } finally {
     unlinkSync(outPath);
   }
+});
+
+test("import converts a draw.io export into a valid, renderable Kaavandinho document", () => {
+  const outPath = path.join(here, "cli-import-output.kaavandinho.json");
+  try {
+    const out = run(["import", DRAWIO_FIXTURE, "-o", outPath]);
+    assert.match(out, /Wrote .* \(12 nodes, 3 edges, 1 warning\(s\)\)/);
+    const validated = run(["validate", outPath]);
+    assert.match(validated, /OK: .* valid Kaavandinho document/);
+    const rendered = run(["render", outPath]);
+    assert.match(rendered, /<svg/);
+  } finally {
+    unlinkSync(outPath);
+  }
+});
+
+test("import without -o prints the Kaavandinho JSON to stdout", () => {
+  const out = run(["import", DRAWIO_FIXTURE]);
+  const doc = JSON.parse(out);
+  assert.equal(doc.language, "kaavandinho");
+  assert.ok(doc.area);
 });
 
 test("validate fails loudly on structurally invalid documents", () => {

@@ -134,7 +134,12 @@ A split area declares tracks and a map, CSS-grid style:
 ```
 
 - `elements` use the v0 element model (`kind`: `container` | `outline` |
-  `shape` | `node`; positions `{c, r, w, h}` in the leaf's local grid).
+  `shape` | `node` | `text`; positions `{c, r, w, h}` in the leaf's local
+  grid). `text` is a plain caption: no box, fill or stroke is ever drawn for
+  it (no style override exists that draws one, unlike the other kinds) — use
+  it for free-floating annotation paragraphs. It defaults to left-aligned,
+  flush against its cell's top-left corner (`style.labelAlign: "center"`
+  opts into the other kinds' centered default).
 - Element `id`s are globally unique across the whole document (connections
   and badges reference them without paths).
 - The v0 nested-grid feature (`parent` + per-element `grid`) remains valid
@@ -169,8 +174,14 @@ overridable per area):
 
 ## 6. Layers, badges, connections
 
-- **Overlay layers** stay top-level: badges anchor to element ids/corners as
-  in v0 and render above all areas.
+- **Overlay layers** stay top-level, painted after (on top of) the area tree,
+  in document order. Each overlay element is either a **badge** (`kind:
+  "badge"`, anchors to an element id/corner, as in v0) or a **free element**
+  (any other KIND, positioned by an absolute `box: {x, y, width, height}` in
+  canvas px, bypassing the grid entirely). Free elements exist for content
+  that doesn't need — or, as produced by `kaavando import` (see
+  `docs/IMPORT.md`), doesn't cleanly fit — the area tree's stability
+  guarantees.
 - **Connections** stay top-level and reference global element ids or frame
   ids (§6b). Mid-path `waypoints` remain `{x, y}` in canvas px for now (there
   is no root grid to reference anymore) — a stopgap until a future
