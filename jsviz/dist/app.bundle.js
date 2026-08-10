@@ -19,6 +19,7 @@ const host = document.querySelector("#diagram");
 const error = document.querySelector("#error");
 const toggle = document.querySelector("#grid-toggle");
 const importFile = document.querySelector("#import-file");
+const loadFile = document.querySelector("#load-file");
 const importStatus = document.querySelector("#import-status");
 const importDownload = document.querySelector("#import-download");
 const tabLibavoid = document.querySelector("#tab-libavoid");
@@ -30,6 +31,7 @@ const SOURCES = ["./diagram.kaavandinho.json", "./diagram.json"];
 
 let currentData = null;
 let engine = "libavoid"; // or "elk-flat" | "elk-hierarchy" - see docs/ROUTING.md
+let renderGeneration = 0;
 
 async function load() {
   for (const source of SOURCES) {
@@ -85,15 +87,32 @@ function updateTabs(supportsElk) {
   }
 }
 
+// Every render (initial load, a tab switch, a fresh import/file load) goes
+// through here, tagged with a generation number. Two renders can be in
+// flight at once - e.g. the initial demo fetch racing a file the user loads
+// immediately after - and without this guard, whichever happens to finish
+// last (often the libavoid path on its first, WASM-cold-start call) would
+// silently clobber a newer result purely by timing, regardless of which the
+// user actually asked to see last. Returns the render result so callers can
+// build their own status message, or null if it was superseded or failed.
+async function applyRender(data, engineChoice) {
+  const myGeneration = ++renderGeneration;
+  try {
+    const result = await renderData(data, engineChoice);
+    if (myGeneration !== renderGeneration) return null;
+    show(result.vnode, result.warnings);
+    updateTabs(result.supportsElk);
+    return result;
+  } catch (cause) {
+    if (myGeneration !== renderGeneration) return null;
+    fail(`Unable to render (engine: ${engineChoice}).\n${cause.message}`);
+    return null;
+  }
+}
+
 async function renderCurrent() {
   if (!currentData) return;
-  try {
-    const { vnode, warnings, supportsElk } = await renderData(currentData, engine);
-    show(vnode, warnings);
-    updateTabs(supportsElk);
-  } catch (cause) {
-    fail(`Unable to render (engine: ${engine}).\n${cause.message}`);
-  }
+  await applyRender(currentData, engine);
 }
 
 tabLibavoid?.addEventListener("click", () => { engine = "libavoid"; renderCurrent(); });
@@ -131,11 +150,10 @@ importFile?.addEventListener("change", async () => {
     const { document: doc, warnings: importWarnings } = convertToKaavandinho(parsed, { title: file.name });
     currentData = doc;
     engine = "libavoid";
-    const { vnode, warnings: renderWarnings, supportsElk } = await renderData(currentData, engine);
-    show(vnode, renderWarnings);
-    updateTabs(supportsElk);
+    const result = await applyRender(currentData, engine);
+    if (!result) return;
 
-    const allWarnings = [...importWarnings, ...renderWarnings];
+    const allWarnings = [...importWarnings, ...result.warnings];
     importStatus.textContent = `${parsed.counts.nodes} nodes, ${parsed.counts.edges} edges imported from ${file.name}.` +
       (allWarnings.length ? `\n${allWarnings.length} warning(s):\n- ${allWarnings.join("\n- ")}` : " No warnings.");
     if (allWarnings.length) importStatus.classList.add("warn");
@@ -148,6 +166,28 @@ importFile?.addEventListener("change", async () => {
     importStatus.classList.add("error");
     importStatus.textContent = `Could not import ${file.name}: ${cause.message}`;
     fail(`Unable to render the imported diagram.\n${cause.message}`);
+  }
+});
+
+loadFile?.addEventListener("change", async () => {
+  const file = loadFile.files?.[0];
+  if (!file) return;
+  importStatus.hidden = false;
+  importStatus.className = "import-status";
+  importStatus.textContent = `Loading ${file.name}…`;
+  importDownload.hidden = true;
+  try {
+    const text = await file.text();
+    currentData = JSON.parse(text);
+    engine = "libavoid";
+    const result = await applyRender(currentData, engine);
+    if (!result) return;
+    importStatus.textContent = `Loaded ${file.name}.` + (result.warnings.length ? `\n${result.warnings.length} warning(s):\n- ${result.warnings.join("\n- ")}` : " No warnings.");
+    if (result.warnings.length) importStatus.classList.add("warn");
+  } catch (cause) {
+    importStatus.classList.add("error");
+    importStatus.textContent = `Could not load ${file.name}: ${cause.message}`;
+    fail(`Unable to render ${file.name}.\n${cause.message}`);
   }
 });
 
