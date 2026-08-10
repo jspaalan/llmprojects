@@ -156,20 +156,42 @@ export async function renderElkComparisonDiagram(resolved) {
 // object identity: areas.js always registers a frame's box as the same
 // object reference it stores in areaBoxes for that path.
 function buildAreaHierarchy(resolved) {
-  const areaTree = new Map(); // non-root path -> { parent: path|null, frame }
-  for (const raw of resolved.areaBoxes.keys()) {
-    if (raw === "/") continue;
-    const idx = raw.lastIndexOf("/");
-    areaTree.set(raw, { parent: idx === -1 ? null : raw.slice(0, idx), frame: null });
-  }
+  const parentPathOf = raw => { const idx = raw.lastIndexOf("/"); return idx === -1 ? null : raw.slice(0, idx); };
+
+  const frameByPath = new Map();
   for (const frame of resolved.frames) {
     for (const [path, box] of resolved.areaBoxes) {
-      if (path !== "/" && box === frame.box) areaTree.get(path).frame = { label: frame.label, dashed: frame.kind === "outline" };
+      if (path !== "/" && box === frame.box) frameByPath.set(path, { label: frame.label, dashed: frame.kind === "outline" });
     }
   }
+
+  // A coordinate-compression importer (toKaavandinho.js) produces many
+  // purely structural, single-child "pass-through" areas with no frame of
+  // their own - real drawio containers rarely nest to exactly one grid cell
+  // per level, but our compression does. Modeling every one of those as its
+  // own ELK compound node produced a deep stack of near-empty padded boxes
+  // instead of a few meaningful groups (found by testing against real,
+  // complex import data - the hand-authored demo's shallow, fully-framed
+  // area tree hid this entirely). Only areas with a real frame - exactly
+  // the ones libavoid's own rendering draws a border around - become ELK
+  // compound nodes; everything else is flattened onto its nearest framed
+  // ancestor (or the root).
+  const climbToFramedAncestor = path => {
+    for (let p = path && parentPathOf(path); p !== null; p = parentPathOf(p)) {
+      if (frameByPath.has(p)) return p;
+    }
+    return null;
+  };
+
+  const areaTree = new Map(); // framed path -> { parent: framed-path|null, frame }
+  for (const path of frameByPath.keys()) {
+    areaTree.set(path, { parent: climbToFramedAncestor(path), frame: frameByPath.get(path) });
+  }
+
   const elementsByArea = new Map();
   for (const element of resolved.elements) {
-    const key = element.area || null;
+    const area = element.area || null;
+    const key = area !== null && frameByPath.has(area) ? area : climbToFramedAncestor(area);
     if (!elementsByArea.has(key)) elementsByArea.set(key, []);
     elementsByArea.get(key).push({ id: element.id, box: resolved.boxes.get(element.id) });
   }

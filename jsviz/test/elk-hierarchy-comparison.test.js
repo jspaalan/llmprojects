@@ -35,3 +35,37 @@ test("renders every real element plus one container per area, with cross-area co
   const paths = svg.match(/<path[^>]*class="connection"[^>]*d="([^"]*)"/g) || [];
   assert.ok(paths.length > 0);
 });
+
+// Regression: a coordinate-compression importer (toKaavandinho.js) produces
+// many purely structural, single-child "pass-through" split areas with no
+// frame of their own. Modeling every one of those as its own ELK compound
+// node produced a deep stack of near-empty padded boxes rather than a few
+// meaningful groups - only found by testing against real, complex import
+// data, since the hand-authored demo diagram's area tree is shallow and
+// every area has a frame.
+test("a frameless pass-through split area produces no compound node of its own - only its framed descendant does", async () => {
+  const doc = {
+    language: "kaavandinho", version: 1, canvas: { width: 400, height: 300 },
+    area: {
+      columns: ["1fr"], rows: ["1fr"], map: [["wrap"]],
+      areas: {
+        wrap: { // no frame: a pure pass-through level, like the importer produces
+          columns: ["1fr"], rows: ["1fr"], map: [["inner"]],
+          areas: {
+            inner: {
+              frame: { kind: "container", label: "Inner Group" },
+              content: { layout: "grid", grid: { columns: 1, rows: 1 }, elements: [
+                { id: "e1", kind: "node", label: "E1", position: { c: 0, r: 0, w: 1, h: 1 } }
+              ] }
+            }
+          }
+        }
+      }
+    }
+  };
+  const resolved = resolveDocument(doc);
+  const svg = serialize(await renderElkHierarchyComparisonDiagram(resolved));
+  assert.ok(svg.includes(">Inner Group<"));
+  assert.equal((svg.match(/data-kind="container"/g) || []).length, 1, "only the framed area should become a compound node");
+  assert.match(svg, /data-element-id="e1"/);
+});
