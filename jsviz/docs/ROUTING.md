@@ -44,20 +44,50 @@ call (`src/avoidRouting.js`), covering the whole canvas at once:
 - **Badges are also excluded** (small reference tags that often
   deliberately sit on top of their target's corner).
 - A connection endpoint on a declared port side (`top`/`right`/`bottom`/
-  `left`) becomes a proportional `ShapeConnectionPin` with a single
-  visibility direction matching that side - this is what makes the router
-  exit a `bottom` port heading straight down before it does anything else,
-  at the library level, with real obstacle avoidance behind it. Corner
-  ports and connections targeting a frame's boundary (frames have no
-  `ShapeRef` to pin to) fall back to a bare fixed point.
-- **Pins are never shared between connections**, even when several
-  connections legitimately land on the same undeclared (single-slot) port.
-  `ShapeConnectionPin` defaults to exclusive (one connector may use a given
-  pin); sharing one classId across multiple `ConnRef`s made every use after
-  the first fail at runtime ("no pins with class id of N") - found by
-  testing against a real diagram with several edges on one port, not by
-  reading the docs. A fresh pin per connection endpoint, at the same
-  proportional position, looks identical and sidesteps the issue.
+  `left`) becomes a proportional `ShapeConnectionPin`. Only the *source*
+  end gets a single strict visibility direction matching its side - this
+  is what makes the router exit a `bottom` port heading straight down
+  before it does anything else, at the library level, with real obstacle
+  avoidance behind it. Corner ports and connections targeting a frame's
+  boundary (frames have no `ShapeRef` to pin to) fall back to a bare fixed
+  point.
+- **Destination pins get `ConnDirAll` (no direction constraint), not the
+  matching side.** Found via examples/routing-canonical-chain.
+  kaavandinho.json (a vertical chain of closely-stacked elements, one hop
+  apart, modeling a real ER-style import): constraining *both* ends of a
+  connection produced legal but wildly non-minimal routes - libavoid's
+  orthogonal A* search would loop a connector out past neighbouring shapes
+  and back just to satisfy a strict *entry* angle, even when a near-direct
+  line already satisfied every real obstacle. This didn't show up in this
+  project's earlier, more generously-spaced spike fixtures; tightly-packed
+  real layouts (a short hop between two stacked entities) hit it easily.
+  Since a pin is shared by every connection landing on that (element, side,
+  index) slot (see below) and can only hold one direction value, a slot
+  keeps the strict direction if *any* connection uses it as a source,
+  otherwise it gets the loose one. Regression test:
+  `test/avoidRouting.test.js` ("a strict entry direction on the
+  destination can force a wildly non-minimal loop...").
+- **One pin per (element, side, index) slot, shared by every connection
+  that lands on it**, marked `setExclusive(false)` so libavoid allows the
+  sharing. This replaced an earlier, broken approach: a fresh
+  `ShapeConnectionPin` per connection *endpoint*, even when several
+  connections legitimately shared one undeclared (single-slot) port. That
+  was itself a fix for a real bug (`ShapeConnectionPin` defaults to
+  exclusive - one connector only - so literally sharing one classId across
+  `ConnRef`s failed at runtime with "no pins with class id of N" for the
+  2nd+ use), but it traded that bug for a worse, silent one: two or more
+  pins sitting at the *exact same coincident position* on one shape (which
+  is what "several connections, one undeclared slot" means geometrically)
+  makes libavoid mishandle the second+ pin - its connector's route comes
+  back anchored at the shape's bounding-box centre instead of the declared
+  side, cutting straight through whatever real obstacles happen to be in
+  the way. Found via examples/aws-reference.kaavandinho.json (a
+  real-complexity fixture, not a toy case - the toy cases this session's
+  spikes used all along happened to have at most one connection per port
+  slot, so they never exercised this path) and isolated to a 6-line
+  reproduction against the raw libavoid-js API before fixing. Regression
+  test: `test/avoidRouting.test.js` ("two connections sharing one
+  undeclared port slot don't corrupt each other's route").
 - **Graceful fallback**: if libavoid can't be loaded (WASM unavailable, or
   the bundled standalone build - see docs/STANDALONE.md, which can't bundle
   a bare npm specifier), rendering falls back to the plain per-connection

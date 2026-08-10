@@ -1,0 +1,106 @@
+{
+  "language": "kaavandinho",
+  "version": 1,
+  "title": "Comparison suite 02: same quadrant, expressed as pure binary nesting",
+  "canvas": { "width": 900, "height": 600 },
+  "area": {
+    "columns": ["220", "1fr"],
+    "rows": ["1fr"],
+    "gap": 16,
+    "padding": 16,
+    "map": [["side", "quadWrap"]],
+    "areas": {
+      "side": {
+        "frame": { "kind": "container", "label": "Side Area", "style": { "fill": "#3a1f1f", "titleBarHeight": 0 } },
+        "padding": 32,
+        "content": {
+          "layout": "grid",
+          "grid": { "columns": 1, "rows": 2, "gap": 12 },
+          "elements": [
+            { "id": "s1", "kind": "node", "label": "Side Box 1", "position": { "c": 0, "r": 0, "w": 1, "h": 1 }, "style": { "fill": "#e11d48" } },
+            { "id": "s2", "kind": "node", "label": "Side Box 2", "position": { "c": 0, "r": 1, "w": 1, "h": 1 }, "style": { "fill": "#f97316" } }
+          ]
+        }
+      },
+      "quadWrap": {
+        "frame": { "kind": "outline", "label": "Quad Wrapper", "style": { "fill": "none" } },
+        "padding": 32,
+        "gap": 16,
+        "columns": ["1fr", "1fr"],
+        "rows": ["1fr"],
+        "map": [["leftCol", "rightCol"]],
+        "areas": {
+          "leftCol": {
+            "frame": { "kind": "outline", "label": "Left Column", "style": { "fill": "none" } },
+            "padding": 24,
+            "gap": 16,
+            "columns": ["1fr"],
+            "rows": ["1fr", "1fr"],
+            "map": [["a"], ["c"]],
+            "areas": {
+              "a": {
+                "frame": { "kind": "container", "label": "Area 1 (top-left)", "style": { "fill": "#1f3a24", "titleBarHeight": 0 } },
+                "padding": 32,
+                "content": {
+                  "layout": "grid",
+                  "grid": { "columns": 2, "rows": 1, "gap": 10 },
+                  "elements": [
+                    { "id": "a1", "kind": "node", "label": "A1", "position": { "c": 0, "r": 0, "w": 1, "h": 1 }, "style": { "fill": "#eab308" } },
+                    { "id": "a2", "kind": "node", "label": "A2", "position": { "c": 1, "r": 0, "w": 1, "h": 1 }, "style": { "fill": "#22c55e" } }
+                  ]
+                }
+              },
+              "c": {
+                "frame": { "kind": "container", "label": "Area 3 (bottom-left)", "style": { "fill": "#3a1f3a", "titleBarHeight": 0 } },
+                "padding": 32,
+                "content": {
+                  "layout": "grid",
+                  "grid": { "columns": 2, "rows": 1, "gap": 10 },
+                  "elements": [
+                    { "id": "c1", "kind": "node", "label": "C1", "position": { "c": 0, "r": 0, "w": 1, "h": 1 }, "style": { "fill": "#6366f1" } },
+                    { "id": "c2", "kind": "node", "label": "C2", "position": { "c": 1, "r": 0, "w": 1, "h": 1 }, "style": { "fill": "#a855f7" } }
+                  ]
+                }
+              }
+            }
+          },
+          "rightCol": {
+            "frame": { "kind": "outline", "label": "Right Column", "style": { "fill": "none" } },
+            "padding": 24,
+            "gap": 16,
+            "columns": ["1fr"],
+            "rows": ["1fr", "1fr"],
+            "map": [["b"], ["d"]],
+            "areas": {
+              "b": {
+                "frame": { "kind": "container", "label": "Area 2 (top-right)", "style": { "fill": "#1f2a3a", "titleBarHeight": 0 } },
+                "padding": 32,
+                "content": {
+                  "layout": "grid",
+                  "grid": { "columns": 2, "rows": 1, "gap": 10 },
+                  "elements": [
+                    { "id": "b1", "kind": "node", "label": "B1", "position": { "c": 0, "r": 0, "w": 1, "h": 1 }, "style": { "fill": "#14b8a6" } },
+                    { "id": "b2", "kind": "node", "label": "B2", "position": { "c": 1, "r": 0, "w": 1, "h": 1 }, "style": { "fill": "#3b82f6" } }
+                  ]
+                }
+              },
+              "d": {
+                "frame": { "kind": "container", "label": "Area 4 (bottom-right)", "style": { "fill": "#3a331f", "titleBarHeight": 0 } },
+                "padding": 32,
+                "content": {
+                  "layout": "grid",
+                  "grid": { "columns": 2, "rows": 1, "gap": 10 },
+                  "elements": [
+                    { "id": "d1", "kind": "node", "label": "D1", "position": { "c": 0, "r": 0, "w": 1, "h": 1 }, "style": { "fill": "#ec4899" } },
+                    { "id": "d2", "kind": "node", "label": "D2", "position": { "c": 1, "r": 0, "w": 1, "h": 1 }, "style": { "fill": "#f43f5e" } }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "connections": []
+}

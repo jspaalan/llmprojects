@@ -130,6 +130,31 @@ half of this question). Findings from reading ELK's actual source
   kind of "what would ELK do here" question, now exists as a tab in the
   browser demo (`src/elkLayout.js`; see docs/ROUTING.md).
 
+**Sibling order gap, tested (2026-08-10)**: `layoutWithElkHierarchy` gives
+ELK real containment (via `HierarchyHandling.INCLUDE_CHILDREN`) but no
+signal for a compound node's children's relative *order* — no edge connects
+sibling areas, so ELK has nothing to place them by. Hypothesis tested: does
+expressing a layout as nothing but a chain of 2-child splits (so every
+sibling pair is a strict "first, second", not an unordered N-way set) let
+Kaavandinho's own `map`/`columns`/`rows` order come through unmodified?
+See `examples/comparison-suite/02-quadrant-deep-nesting.kaavandinho.json`
+and its tests in `test/comparison-suite.test.js`. Result, confirmed by
+automated SVG-position parsing, not eyeballing:
+- Left/right order **is** preserved at every level purely from the 2-child
+  nesting (side left of quadWrap, leftCol left of rightCol, area 2 right of
+  area 1, area 4 right of area 3) — the hypothesis helps here.
+- Top/bottom order is **not** preserved even for the simplest possible
+  single 2-child vertical split. Root cause: two children with no edge
+  between them are, to ELK, two disconnected components; ELK arranges
+  disconnected components with its own component-packing heuristic, which
+  does not read `elk.direction` or nesting depth as "stack these
+  vertically" the way a connected chain would.
+- Conclusion: deeper nesting narrows the gap (recovers left/right ordering)
+  but does not close it (does not recover top/bottom ordering) — not a
+  reliable substitute for actually forwarding `map` order into ELK's graph,
+  which remains unimplemented and, per the recommended alternative above,
+  probably not worth implementing given ELK isn't used for real routing.
+
 ## Phases
 
 ### Phase 0 — Docs & tests (foundation)

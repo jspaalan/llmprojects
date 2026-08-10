@@ -15,6 +15,7 @@ import { serialize } from "../src/vdom.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const FIXTURE_01 = path.join(here, "..", "examples", "comparison-suite", "01-quadrant-no-connections.kaavandinho.json");
+const FIXTURE_02 = path.join(here, "..", "examples", "comparison-suite", "02-quadrant-deep-nesting.kaavandinho.json");
 
 function load(file) {
   return JSON.parse(readFileSync(file, "utf8"));
@@ -82,5 +83,48 @@ test("comparison suite 01: ELK hierarchical comparison does NOT (yet) preserve t
     b: boxOf(svg, "__area__quad/b"),
     c: boxOf(svg, "__area__quad/c"),
     d: boxOf(svg, "__area__quad/d")
+  });
+});
+
+test("comparison suite 02: Kaavandinho + libavoid reproduces the intended quadrant arrangement even when expressed as deep binary nesting", async () => {
+  const resolved = resolveDocument(load(FIXTURE_02));
+  const svg = serialize(await renderResolvedDiagram(resolved));
+  assertQuadrantArrangement({
+    side: boxOf(svg, "area:side"),
+    a: boxOf(svg, "area:quadWrap/leftCol/a"),
+    b: boxOf(svg, "area:quadWrap/rightCol/b"),
+    c: boxOf(svg, "area:quadWrap/leftCol/c"),
+    d: boxOf(svg, "area:quadWrap/rightCol/d")
+  });
+});
+
+// Fixture 02 tests a specific hypothesis: since ELK's hierarchical mode has
+// no signal for sibling *order* (see the suite-01 test above), can the same
+// arrangement be recovered purely within Kaavandinho's own language, by
+// expressing the quadrant as nothing but a series of 2-child splits (every
+// area/sub-area has exactly one map row or one map column) instead of one
+// flat 2x2 map? A 2-child split only has "first" and "second" - no room for
+// ELK to reorder within a pair the way it can reorder within a larger,
+// unordered set of siblings.
+//
+// The result, confirmed here rather than merely eyeballed: group-level
+// left/right order *is* preserved at every nesting level (side left of
+// quadWrap, leftCol left of rightCol, b right of a, d right of c) - deeper
+// nesting does help there. But the vertical relationship within a column
+// (c below a, d below b) still fails. Root cause (see src/elkLayout.js):
+// leftCol's two children (a, c) have no edge between them, so ELK treats
+// them as two disconnected components and arranges them with its own
+// component-packing strategy, which does not honor the intended row-based
+// (vertical) stacking regardless of nesting depth or elk.direction. So
+// "just nest deeper" narrows the gap but does not close it.
+test("comparison suite 02: ELK hierarchical comparison preserves left/right order via deep nesting, but still not top/bottom order", { todo: "ELK packs unconnected siblings within a compound node by its own heuristic, not map order - see docs/ROADMAP.md" }, async () => {
+  const resolved = resolveDocument(load(FIXTURE_02));
+  const svg = serialize(await renderElkHierarchyComparisonDiagram(resolved));
+  assertQuadrantArrangement({
+    side: boxOf(svg, "__area__side"),
+    a: boxOf(svg, "__area__quadWrap/leftCol/a"),
+    b: boxOf(svg, "__area__quadWrap/rightCol/b"),
+    c: boxOf(svg, "__area__quadWrap/leftCol/c"),
+    d: boxOf(svg, "__area__quadWrap/rightCol/d")
   });
 });

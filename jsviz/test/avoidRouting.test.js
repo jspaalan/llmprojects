@@ -4,7 +4,14 @@
 // approach before it was wired into the renderer.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import path from "node:path";
 import { routeConnections } from "../src/avoidRouting.js";
+import { resolveDocument } from "../src/areas.js";
+import { portPoint } from "../src/ports.js";
+
+const here = path.dirname(fileURLToPath(import.meta.url));
 
 function segmentsCross(a1, a2, b) {
   const minX = Math.min(a1.x, a2.x), maxX = Math.max(a1.x, a2.x);
@@ -54,6 +61,50 @@ test("a declared port side forces the route to exit perpendicular, not hug the b
   assert.ok(points[1].y > 100, "must move further down before any horizontal bend");
 });
 
+test("two connections sharing one undeclared port slot don't corrupt each other's route", async () => {
+  // Regression for a real bug found via examples/aws-reference.
+  // kaavandinho.json: when a side has no declared port count (the default,
+  // one shared midpoint slot), every connection through that side used to
+  // get its OWN ShapeConnectionPin at the identical coincident position -
+  // avoidRouting.js's earlier fix for a *different* bug (pins are
+  // exclusive by default, so literally sharing one pin/classId across
+  // ConnRefs failed for the 2nd+ use). libavoid silently mishandles two
+  // coincident-position pins on one shape: the second connection's route
+  // comes back anchored at the shape's bounding-box centre instead of its
+  // declared side, cutting straight through whatever obstacles are in the
+  // way instead of routing around them. The fix shares one non-exclusive
+  // pin per (element, side, index) slot instead.
+  //
+  // Shape "hub" has two "left"-side connections (from left1, and to
+  // left2), both defaulting to the same undeclared single-port slot -
+  // exactly the coincident-pin setup that triggered the bug.
+  const boxes = new Map([
+    ["hub", { x: 1000, y: 500, width: 200, height: 100 }],
+    ["left1", { x: 700, y: 500, width: 200, height: 100 }],
+    ["left2", { x: 0, y: 200, width: 150, height: 700 }]
+  ]);
+  const connections = [
+    {
+      key: "into-hub",
+      from: { element: "left1", port: "right", point: { x: 900, y: 550 } },
+      to: { element: "hub", port: "left", point: { x: 1000, y: 550 } }
+    },
+    {
+      key: "out-of-hub",
+      from: { element: "hub", port: "left", point: { x: 1000, y: 550 } },
+      to: { element: "left2", port: "right", point: { x: 150, y: 550 } }
+    }
+  ];
+  const routes = await routeConnections({ connections, boxes, obstacleIds: new Set(["hub", "left1", "left2"]), ports: new Map() });
+
+  const outOfHub = routes.get("out-of-hub");
+  // The bug's signature: the route starts at the shape's horizontal centre
+  // (1100) instead of its declared "left" edge (1000).
+  assert.equal(outOfHub[0].x, 1000, "must leave from hub's left edge, not its centre");
+  assert.equal(outOfHub[0].y, 550, "must leave at the pinned port height");
+  assert.equal(routeCrosses(outOfHub, boxes.get("left1")), false, "must not cut through the unrelated left1 obstacle");
+});
+
 test("frames (excluded from obstacleIds) don't block routing through their own boundary", async () => {
   const boxes = new Map([
     ["frameA", { x: 0, y: 0, width: 200, height: 200 }],
@@ -74,3 +125,64 @@ test("frames (excluded from obstacleIds) don't block routing through their own b
   assert.equal(points.at(-1).x, 400);
   assert.equal(points.at(-1).y, 150);
 });
+
+test("a strict entry direction on the destination can force a wildly non-minimal loop even with nothing in the way", async () => {
+  // Regression for a real bug found via examples/routing-canonical-chain.
+  // kaavandinho.json: two closely-stacked, unrelated-in-between shapes,
+  // both ends direction-constrained (source "bottom", destination "top").
+  // Before the fix, this came back as an 8-point loop swinging out past
+  // both shapes' own left/right edges and back up past the SOURCE shape's
+  // own top, even though the straight vertical gap between them is
+  // completely free of obstacles - libavoid's orthogonal A* search,
+  // constraining the exact entry angle, chose a legal but absurd detour.
+  // Fixed by only giving the *source* end a strict direction and leaving
+  // the destination end ConnDirAll (see src/avoidRouting.js).
+  const boxes = new Map([
+    ["task", { x: 60, y: 500, width: 90, height: 70 }],
+    ["resource", { x: 60, y: 620, width: 100, height: 70 }]
+  ]);
+  const connections = [{
+    key: "task-resource",
+    from: { element: "task", port: "bottom", point: { x: 105, y: 570 } },
+    to: { element: "resource", port: "top", point: { x: 110, y: 620 } }
+  }];
+  const routes = await routeConnections({ connections, boxes, obstacleIds: new Set(["task", "resource"]), ports: new Map() });
+  const points = routes.get("task-resource");
+  assert.ok(points.length <= 3, `expected a near-direct route, got a ${points.length}-point detour: ${JSON.stringify(points)}`);
+});
+
+test("real complex diagram: no connection cuts through an unrelated element (examples/aws-reference.kaavandinho.json)", async () => {
+  await assertNoCrossings(path.join(here, "..", "examples", "aws-reference.kaavandinho.json"));
+});
+
+test("real complex diagram: no connection cuts through an unrelated element (examples/routing-canonical-chain.kaavandinho.json)", async () => {
+  await assertNoCrossings(path.join(here, "..", "examples", "routing-canonical-chain.kaavandinho.json"));
+});
+
+// Full pipeline (resolveDocument -> avoidRouting), not the hand-built
+// boxes/connections above - catches anything specific to a real document's
+// scale, port declarations, or overlay-based (importer-style) element
+// placement that a small hand-crafted fixture wouldn't exercise.
+async function assertNoCrossings(file) {
+  const resolved = resolveDocument(JSON.parse(readFileSync(file, "utf8")));
+  const boxes = new Map(resolved.boxes);
+  const frameIds = new Set(resolved.frames.map(f => f.id));
+  const badgeIds = new Set(resolved.overlays.flatMap(o => o.elements || []).filter(el => el.kind === "badge").map(el => el.id));
+  const obstacleIds = new Set([...boxes.keys()].filter(id => !frameIds.has(id) && !badgeIds.has(id)));
+
+  const descriptors = resolved.connections.map((connection, index) => ({
+    key: connection.id ?? index, connection,
+    from: { element: connection.from.element, port: connection.from.port, index: connection.from.index, point: portPoint(boxes.get(connection.from.element), connection.from, resolved.ports.get(connection.from.element)) },
+    to: { element: connection.to.element, port: connection.to.port, index: connection.to.index, point: portPoint(boxes.get(connection.to.element), connection.to, resolved.ports.get(connection.to.element)) }
+  }));
+  const routes = await routeConnections({ connections: descriptors, boxes, obstacleIds, ports: resolved.ports });
+
+  for (const d of descriptors) {
+    const points = routes.get(d.key);
+    if (!points || points.length < 2) continue;
+    for (const [id, box] of boxes) {
+      if (!obstacleIds.has(id) || id === d.connection.from.element || id === d.connection.to.element) continue;
+      assert.equal(routeCrosses(points, box), false, `connection "${d.key}" (${d.connection.from.element} -> ${d.connection.to.element}) cuts through unrelated element "${id}"`);
+    }
+  }
+}

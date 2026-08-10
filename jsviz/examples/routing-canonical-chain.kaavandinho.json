@@ -1,0 +1,40 @@
+{
+  "language": "kaavandinho",
+  "version": 1,
+  "title": "Routing quality regression: canonical entity chain",
+  "canvas": { "width": 400, "height": 900 },
+  "area": {
+    "columns": ["1fr"],
+    "rows": ["1fr"],
+    "map": [["root"]],
+    "areas": {
+      "root": { "content": { "layout": "grid", "grid": { "columns": 1, "rows": 1 }, "elements": [] } }
+    }
+  },
+  "overlays": [
+    {
+      "id": "free",
+      "elements": [
+        { "id": "changeEvent", "kind": "node", "label": "Planning Change Event", "box": { "x": 20, "y": 20, "width": 110, "height": 90 }, "style": { "fill": "#8b3fd6" } },
+        { "id": "planningState", "kind": "node", "label": "Planning State", "box": { "x": 20, "y": 170, "width": 110, "height": 110 }, "style": { "fill": "#8b3fd6" } },
+        { "id": "railService", "kind": "node", "label": "Rail service", "box": { "x": 100, "y": 300, "width": 80, "height": 40 }, "style": { "fill": "#8b3fd6" } },
+        { "id": "train", "kind": "node", "label": "Train", "box": { "x": 60, "y": 360, "width": 90, "height": 90 }, "style": { "fill": "#8b3fd6" } },
+        { "id": "trainSegment", "kind": "node", "label": "Train Segment", "box": { "x": 220, "y": 360, "width": 100, "height": 90 }, "style": { "fill": "#8b3fd6" } },
+        { "id": "task", "kind": "node", "label": "Task", "box": { "x": 60, "y": 500, "width": 90, "height": 70 }, "style": { "fill": "#8b3fd6" } },
+        { "id": "location", "kind": "node", "label": "Location", "box": { "x": 220, "y": 500, "width": 90, "height": 70 }, "style": { "fill": "#8b3fd6" } },
+        { "id": "planningResource", "kind": "node", "label": "Planning Resource", "box": { "x": 60, "y": 620, "width": 100, "height": 70 }, "style": { "fill": "#8b3fd6" } },
+        { "id": "planningConstraint", "kind": "node", "label": "Planning Constraint", "box": { "x": 20, "y": 740, "width": 100, "height": 130 }, "style": { "fill": "#8b3fd6" } }
+      ]
+    }
+  ],
+  "connections": [
+    { "id": "change-state", "from": { "element": "changeEvent", "port": "bottom" }, "to": { "element": "planningState", "port": "top" }, "label": "affects" },
+    { "id": "state-rail", "from": { "element": "planningState", "port": "bottom" }, "to": { "element": "railService", "port": "top" }, "label": "covers" },
+    { "id": "state-train", "from": { "element": "planningState", "port": "bottom" }, "to": { "element": "train", "port": "top" } },
+    { "id": "train-segment", "from": { "element": "train", "port": "right" }, "to": { "element": "trainSegment", "port": "left" }, "label": "has" },
+    { "id": "train-task", "from": { "element": "train", "port": "bottom" }, "to": { "element": "task", "port": "top" } },
+    { "id": "task-location", "from": { "element": "task", "port": "right" }, "to": { "element": "location", "port": "left" }, "label": "happens in" },
+    { "id": "task-resource", "from": { "element": "task", "port": "bottom" }, "to": { "element": "planningResource", "port": "top" } },
+    { "id": "constraint-resource", "from": { "element": "planningConstraint", "port": "top" }, "to": { "element": "planningResource", "port": "bottom" }, "label": "restricts the use of" }
+  ]
+}
