@@ -92,6 +92,44 @@ Candidate engines to evaluate (in priority order):
    the state of the art in interactive obstacle-avoiding orthogonal routing;
    relevant later for the editor and for our own routing phase.
 
+### ELK fork evaluation (2026-08-10): not pursued
+
+Evaluated forking ELK's Java source to add "nested area" as a hard
+constraint on node placement (areas processed deepest-first, bottom-up,
+each an independent ELK layout run — see docs/ROUTING.md for the routing
+half of this question). Findings from reading ELK's actual source
+(`org.eclipse.elk.core.RecursiveGraphLayoutEngine`), not just its docs:
+
+- The leaf-first, bottom-up recursive traversal this idea needs **already
+  exists** (`HierarchyHandling.SEPARATE_CHILDREN` = an independent layout
+  run per compound node, exactly "per nested-area, use ELK to position
+  nodes inside area"). No forking needed for that part.
+- Default hierarchy sizing runs the wrong direction for us though: content
+  determines container size, not (as Kaavandinho needs) the reverse. ELK
+  does have a "Topdown Layout" mode built for exactly that reverse
+  direction, but it's implemented for exactly one minor algorithm
+  (`org.eclipse.elk.alg.topdownpacking`), **not** `layered` — the one we'd
+  actually want (ports, hierarchy, orthogonal routing).
+- The smallest real fork, if we wanted ELK itself to enforce a fixed area
+  size on `layered`, would be implementing its existing
+  `ITopdownLayoutProvider` interface for that algorithm — filling a seam
+  that already exists, not inventing new plumbing as first imagined.
+- Not pursued regardless: `elkjs` isn't hand-written JS, it's GWT-compiled
+  from the Java source (confirmed via elkjs's own build docs — a Gradle+GWT
+  toolchain, a co-located checkout of `eclipse/elk`, and the library's own
+  README citing real transpilation-related bug reports). Forking would mean
+  permanently maintaining two repos in lockstep against upstream, not a
+  patch.
+- **Recommended alternative, needing no fork at all**: call `elk.layout()`
+  per leaf-area's node subgraph as a plain, independent request (bottom-up
+  ordering falls out of normal recursion when areas nest, no ELK-internal
+  change needed), place its result inside the area's already-fixed box, and
+  handle any size mismatch with the overflow warn/error mechanism SPEC.md
+  already has for tracks — no scaling or distortion required.
+- A flat (no-areas) elkjs-driven layout+routing comparison, for exactly this
+  kind of "what would ELK do here" question, now exists as a tab in the
+  browser demo (`src/elkLayout.js`; see docs/ROUTING.md).
+
 ## Phases
 
 ### Phase 0 — Docs & tests (foundation)

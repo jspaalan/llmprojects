@@ -17,6 +17,12 @@
   <script type="importmap">
     { "imports": { "libavoid-js": "./node_modules/libavoid-js/dist/index.js" } }
   </script>
+  <!--
+    elkjs ships as CommonJS/UMD, not ESM, so it can't go through the import
+    map above like libavoid-js. Its browser bundle is loaded as a plain
+    classic script instead, which sets window.ELK - see src/elkLayout.js.
+  -->
+  <script src="./node_modules/elkjs/lib/elk.bundled.js"></script>
 </head>
 <body>
   <header>
@@ -32,6 +38,17 @@
       <div id="import-status" class="import-status" hidden></div>
       <a id="import-download" class="import-download" hidden download="imported.kaavandinho.json">Download Kaavandinho JSON</a>
     </section>
+    <!--
+      Two renderings of the same document, for direct comparison - see
+      docs/ROUTING.md ("Why libavoid-js and not ELK"). The ELK tab is a
+      flat, no-areas, fully-auto-layout alternative (src/elkLayout.js); it's
+      only meaningful for a Kaavandinho v1 document, so it's disabled for
+      the legacy v0 demo model.
+    -->
+    <div class="engine-tabs" role="tablist">
+      <button type="button" id="tab-libavoid" class="engine-tab active" role="tab" aria-selected="true">Kaavandinho + libavoid</button>
+      <button type="button" id="tab-elk" class="engine-tab" role="tab" aria-selected="false">ELK (comparison, flat auto-layout)</button>
+    </div>
     <div id="error" class="error" role="alert" hidden></div>
     <div id="diagram" class="diagram" aria-live="polite"><p class="loading">Loading diagram…</p></div>
   </main>

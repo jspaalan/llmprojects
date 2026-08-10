@@ -1,5 +1,28 @@
 # Connection routing
 
+## Side-by-side comparison tab (done, 2026-08-10)
+
+The browser demo (`index.html`, `standalone.html`) has two tabs so the
+tradeoff below can be seen directly, not just read about:
+
+- **"Kaavandinho + libavoid"** — the real thing: Kaavandinho's own
+  area-based layout, libavoid routing around fixed obstacles.
+- **"ELK (comparison, flat auto-layout)"** — `src/elkLayout.js` runs
+  elkjs's `layered` algorithm over the *same* elements and connections,
+  flattened (no areas/frames modeled) and fully free to place nodes
+  wherever it wants. This is deliberately **not** a same-layout,
+  different-router comparison (see "Why libavoid-js and not ELK" below for
+  why that isn't achievable) — it answers a different, still useful
+  question: "what would a conventional auto-layout engine produce for this
+  data?"
+
+elkjs ships as CommonJS/UMD, not ESM, so unlike libavoid-js it can't go
+through a browser import map. It's loaded as a plain classic
+`<script src="node_modules/elkjs/lib/elk.bundled.js">`, setting a
+`window.ELK` global — and because classic scripts (unlike ES modules)
+aren't subject to the `file://` CORS restriction, this comparison tab
+actually works in the standalone build too, unlike the real libavoid path.
+
 ## Obstacle-avoiding routing via libavoid-js (done, 2026-08-10)
 
 Connections are routed by a single global `libavoid-js` `Router` per render

@@ -1,6 +1,6 @@
 import { validateModel } from "./src/model.js";
 import { resolveDocument } from "./src/areas.js";
-import { renderDiagram, renderResolvedDiagram } from "./src/renderer.js";
+import { renderDiagram, renderResolvedDiagram, renderElkComparisonDiagram } from "./src/renderer.js";
 import { toDom } from "./src/vdom.js";
 import { parseDrawio } from "./src/importers/drawio.js";
 import { convertToKaavandinho } from "./src/importers/toKaavandinho.js";
@@ -11,8 +11,13 @@ const toggle = document.querySelector("#grid-toggle");
 const importFile = document.querySelector("#import-file");
 const importStatus = document.querySelector("#import-status");
 const importDownload = document.querySelector("#import-download");
+const tabLibavoid = document.querySelector("#tab-libavoid");
+const tabElk = document.querySelector("#tab-elk");
 
 const SOURCES = ["./diagram.kaavandinho.json", "./diagram.json"];
+
+let currentData = null;
+let engine = "libavoid"; // or "elk" - see docs/ROUTING.md for what the comparison tab shows and why
 
 async function load() {
   for (const source of SOURCES) {
@@ -24,13 +29,19 @@ async function load() {
   throw new Error(`Could not load any of: ${SOURCES.join(", ")}`);
 }
 
-async function renderData(data) {
+// The ELK comparison (src/elkLayout.js) only makes sense for a Kaavandinho
+// v1 document - it re-lays-out the same elements/connections flat, ignoring
+// areas, which the legacy v0 model doesn't have anyway.
+async function renderData(data, engineChoice) {
   const isKaavandinho = data.language === "kaavandinho" || data.area != null;
-  if (isKaavandinho) {
-    const resolved = resolveDocument(data);
-    return { vnode: await renderResolvedDiagram(resolved), warnings: resolved.warnings };
+  if (!isKaavandinho) {
+    return { vnode: await renderDiagram(validateModel(data)), warnings: [], supportsElk: false };
   }
-  return { vnode: await renderDiagram(validateModel(data)), warnings: [] };
+  const resolved = resolveDocument(data);
+  if (engineChoice === "elk") {
+    return { vnode: await renderElkComparisonDiagram(resolved), warnings: resolved.warnings, supportsElk: true };
+  }
+  return { vnode: await renderResolvedDiagram(resolved), warnings: resolved.warnings, supportsElk: true };
 }
 
 function show(vnode, warnings) {
@@ -47,6 +58,29 @@ function fail(message) {
   error.textContent = message;
 }
 
+function updateTabs(supportsElk) {
+  if (!tabLibavoid || !tabElk) return;
+  tabLibavoid.classList.toggle("active", engine === "libavoid");
+  tabLibavoid.setAttribute("aria-selected", String(engine === "libavoid"));
+  tabElk.classList.toggle("active", engine === "elk");
+  tabElk.setAttribute("aria-selected", String(engine === "elk"));
+  tabElk.disabled = !supportsElk;
+}
+
+async function renderCurrent() {
+  if (!currentData) return;
+  try {
+    const { vnode, warnings, supportsElk } = await renderData(currentData, engine);
+    show(vnode, warnings);
+    updateTabs(supportsElk);
+  } catch (cause) {
+    fail(`Unable to render (engine: ${engine}).\n${cause.message}`);
+  }
+}
+
+tabLibavoid?.addEventListener("click", () => { engine = "libavoid"; renderCurrent(); });
+tabElk?.addEventListener("click", () => { if (!tabElk.disabled) { engine = "elk"; renderCurrent(); } });
+
 async function start() {
   // Opened via file:// (the standalone bundle's usual mode): fetch() of a
   // local file is blocked by the browser's CORS policy before it even
@@ -58,9 +92,8 @@ async function start() {
     return;
   }
   try {
-    const data = await load();
-    const { vnode, warnings } = await renderData(data);
-    show(vnode, warnings);
+    currentData = await load();
+    await renderCurrent();
   } catch (cause) {
     fail(`Unable to render the architecture diagram.\n${cause.message}\n\nCheck diagram.json and reload the page.`);
   }
@@ -77,8 +110,11 @@ importFile?.addEventListener("change", async () => {
     const xml = await file.text();
     const parsed = parseDrawio(xml, file.name);
     const { document: doc, warnings: importWarnings } = convertToKaavandinho(parsed, { title: file.name });
-    const { vnode, warnings: renderWarnings } = await renderData(doc);
+    currentData = doc;
+    engine = "libavoid";
+    const { vnode, warnings: renderWarnings, supportsElk } = await renderData(currentData, engine);
     show(vnode, renderWarnings);
+    updateTabs(supportsElk);
 
     const allWarnings = [...importWarnings, ...renderWarnings];
     importStatus.textContent = `${parsed.counts.nodes} nodes, ${parsed.counts.edges} edges imported from ${file.name}.` +

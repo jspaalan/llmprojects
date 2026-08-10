@@ -26,4 +26,8 @@ svg.show-grid .grid-lines { opacity: .35; }
 .import-status.error { color: #fb7185; }
 .import-download { padding: .5rem .85rem; border: 1px solid #22d3ee; border-radius: .65rem; color: #22d3ee; text-decoration: none; font-size: .82rem; font-weight: 700; }
 .import-download:hover { background: #0e2433; }
+.engine-tabs { display: flex; gap: .5rem; margin-bottom: 1rem; }
+.engine-tab { padding: .55rem .9rem; border: 1px solid #38506e; border-radius: .65rem; background: #101e30; color: #9db0c8; font-size: .82rem; font-weight: 700; cursor: pointer; }
+.engine-tab.active { border-color: #22d3ee; color: #22d3ee; background: #0e2433; }
+.engine-tab:disabled { opacity: .4; cursor: not-allowed; }
 @media (max-width: 680px) { header { align-items: flex-start; flex-direction: column; padding: 1.25rem 1rem .5rem; } main { padding: .75rem 1rem 2rem; } .diagram { border-radius: .7rem; } }

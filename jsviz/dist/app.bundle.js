@@ -11,7 +11,7 @@
   __define("app.js", function (module) {
 const { validateModel } = __require("src/model.js");
 const { resolveDocument } = __require("src/areas.js");
-const { renderDiagram, renderResolvedDiagram } = __require("src/renderer.js");
+const { renderDiagram, renderResolvedDiagram, renderElkComparisonDiagram } = __require("src/renderer.js");
 const { toDom } = __require("src/vdom.js");
 const { parseDrawio } = __require("src/importers/drawio.js");
 const { convertToKaavandinho } = __require("src/importers/toKaavandinho.js");
@@ -21,8 +21,13 @@ const toggle = document.querySelector("#grid-toggle");
 const importFile = document.querySelector("#import-file");
 const importStatus = document.querySelector("#import-status");
 const importDownload = document.querySelector("#import-download");
+const tabLibavoid = document.querySelector("#tab-libavoid");
+const tabElk = document.querySelector("#tab-elk");
 
 const SOURCES = ["./diagram.kaavandinho.json", "./diagram.json"];
+
+let currentData = null;
+let engine = "libavoid"; // or "elk" - see docs/ROUTING.md for what the comparison tab shows and why
 
 async function load() {
   for (const source of SOURCES) {
@@ -34,13 +39,19 @@ async function load() {
   throw new Error(`Could not load any of: ${SOURCES.join(", ")}`);
 }
 
-async function renderData(data) {
+// The ELK comparison (src/elkLayout.js) only makes sense for a Kaavandinho
+// v1 document - it re-lays-out the same elements/connections flat, ignoring
+// areas, which the legacy v0 model doesn't have anyway.
+async function renderData(data, engineChoice) {
   const isKaavandinho = data.language === "kaavandinho" || data.area != null;
-  if (isKaavandinho) {
-    const resolved = resolveDocument(data);
-    return { vnode: await renderResolvedDiagram(resolved), warnings: resolved.warnings };
+  if (!isKaavandinho) {
+    return { vnode: await renderDiagram(validateModel(data)), warnings: [], supportsElk: false };
   }
-  return { vnode: await renderDiagram(validateModel(data)), warnings: [] };
+  const resolved = resolveDocument(data);
+  if (engineChoice === "elk") {
+    return { vnode: await renderElkComparisonDiagram(resolved), warnings: resolved.warnings, supportsElk: true };
+  }
+  return { vnode: await renderResolvedDiagram(resolved), warnings: resolved.warnings, supportsElk: true };
 }
 
 function show(vnode, warnings) {
@@ -57,6 +68,29 @@ function fail(message) {
   error.textContent = message;
 }
 
+function updateTabs(supportsElk) {
+  if (!tabLibavoid || !tabElk) return;
+  tabLibavoid.classList.toggle("active", engine === "libavoid");
+  tabLibavoid.setAttribute("aria-selected", String(engine === "libavoid"));
+  tabElk.classList.toggle("active", engine === "elk");
+  tabElk.setAttribute("aria-selected", String(engine === "elk"));
+  tabElk.disabled = !supportsElk;
+}
+
+async function renderCurrent() {
+  if (!currentData) return;
+  try {
+    const { vnode, warnings, supportsElk } = await renderData(currentData, engine);
+    show(vnode, warnings);
+    updateTabs(supportsElk);
+  } catch (cause) {
+    fail(`Unable to render (engine: ${engine}).\n${cause.message}`);
+  }
+}
+
+tabLibavoid?.addEventListener("click", () => { engine = "libavoid"; renderCurrent(); });
+tabElk?.addEventListener("click", () => { if (!tabElk.disabled) { engine = "elk"; renderCurrent(); } });
+
 async function start() {
   // Opened via file:// (the standalone bundle's usual mode): fetch() of a
   // local file is blocked by the browser's CORS policy before it even
@@ -68,9 +102,8 @@ async function start() {
     return;
   }
   try {
-    const data = await load();
-    const { vnode, warnings } = await renderData(data);
-    show(vnode, warnings);
+    currentData = await load();
+    await renderCurrent();
   } catch (cause) {
     fail(`Unable to render the architecture diagram.\n${cause.message}\n\nCheck diagram.json and reload the page.`);
   }
@@ -87,8 +120,11 @@ importFile?.addEventListener("change", async () => {
     const xml = await file.text();
     const parsed = parseDrawio(xml, file.name);
     const { document: doc, warnings: importWarnings } = convertToKaavandinho(parsed, { title: file.name });
-    const { vnode, warnings: renderWarnings } = await renderData(doc);
+    currentData = doc;
+    engine = "libavoid";
+    const { vnode, warnings: renderWarnings, supportsElk } = await renderData(currentData, engine);
     show(vnode, renderWarnings);
+    updateTabs(supportsElk);
 
     const allWarnings = [...importWarnings, ...renderWarnings];
     importStatus.textContent = `${parsed.counts.nodes} nodes, ${parsed.counts.edges} edges imported from ${file.name}.` +
@@ -923,6 +959,7 @@ const { portPoint } = __require("src/ports.js");
 const { h, text } = __require("src/vdom.js");
 const { wrapLines } = __require("src/textMetrics.js");
 const { routeConnections } = __require("src/avoidRouting.js");
+const { layoutWithElk } = __require("src/elkLayout.js");
 const style = (value, fallback) => value == null ? fallback : value;
 
 // Picks a readable label color against an arbitrary box fill (e.g. a custom
@@ -1028,6 +1065,38 @@ async function renderResolvedDiagram(resolved) {
 
   return h("svg", { viewBox: `0 0 ${resolved.canvas.width} ${resolved.canvas.height}`, role: "img", "aria-label": resolved.title || "Architecture diagram" }, [
     MARKERS, areas, content, connections, ...overlays
+  ]);
+}
+
+// A full alternative rendering of a resolved Kaavandinho document using
+// elkjs for BOTH node placement and edge routing (see src/elkLayout.js),
+// ignoring the areas/frames entirely - a flat auto-layout comparison, not a
+// "same layout, different router" one. Exists purely so the tradeoff
+// documented in docs/ROUTING.md (why libavoid, not ELK) can be seen
+// directly, side by side with renderResolvedDiagram's output, in the
+// browser demo's comparison tab.
+async function renderElkComparisonDiagram(resolved) {
+  const realElements = [
+    ...resolved.elements,
+    ...resolved.overlays.flatMap(o => o.elements || []).filter(el => el.kind !== "badge")
+  ];
+  const elementDefs = new Map(realElements.map(el => [el.id, el]));
+  const elements = realElements.map(el => ({ id: el.id, box: resolved.boxes.get(el.id) }));
+  const connectionDefs = resolved.connections.map((connection, index) => ({ key: connection.id ?? index, connection }));
+  const connections = connectionDefs.map(d => ({ key: d.key, from: d.connection.from.element, to: d.connection.to.element }));
+
+  const { boxes, routes, canvas } = await layoutWithElk({ elements, connections });
+
+  const content = h("g", { "data-layer": "content" }, [...boxes.keys()].map(id => drawElement(elementDefs.get(id), boxes, null)));
+  const connectionsGroup = h("g", { "data-layer": "connections" },
+    connectionDefs
+      .map(d => ({ d, points: routes.get(String(d.key)) || [] }))
+      .filter(({ points }) => points.length >= 2)
+      .map(({ d, points }) => drawConnection(d.connection, d.key, points[0], points.at(-1), [], points))
+  );
+
+  return h("svg", { viewBox: `0 0 ${canvas.width} ${canvas.height}`, role: "img", "aria-label": (resolved.title || "Diagram") + " — ELK comparison" }, [
+    MARKERS, content, connectionsGroup
   ]);
 }
 
@@ -1201,7 +1270,79 @@ function drawBadge(element, boxes, layout) {
   ]);
 }
 
-    Object.assign(module.exports, { renderDiagram, renderResolvedDiagram });
+    Object.assign(module.exports, { renderDiagram, renderResolvedDiagram, renderElkComparisonDiagram });
+  });
+  __define("src/elkLayout.js", function (module) {
+// Flat, no-hierarchy alternative layout+routing via elkjs, purely for
+// side-by-side visual comparison against Kaavandinho's own area-based
+// layout + libavoid routing (see docs/ROUTING.md). Unlike avoidRouting.js,
+// this does NOT keep element positions fixed - ELK's layered algorithm
+// decides them freely, exactly the behavior that ruled ELK out for our
+// actual routing needs. This module exists so that tradeoff can be seen,
+// not just read about: a genuine second full layout, not a routing-only
+// substitute.
+//
+// Scope: flat graph only - area/frame nesting is not modeled (every real
+// element becomes one top-level ELK node, connections reference elements
+// only, not specific ports), so this is not a "same boxes, different
+// router" comparison. It answers a different, related question: "what
+// would a conventional auto-layout engine produce for this same node/edge
+// data?"
+//
+// elkjs ships as CommonJS/UMD, not ESM, so it can't be loaded via the same
+// dynamic `import("elkjs")` + browser import-map approach as libavoid-js
+// (see docs/ROUTING.md). Instead, index.html/standalone.html load its
+// browser bundle (`elkjs/lib/elk.bundled.js`) as a plain classic <script>,
+// which sets a `window.ELK` global - classic scripts aren't subject to the
+// file:// module-loading CORS restriction, so this works in the standalone
+// build too, unlike libavoid.
+async function loadElk() {
+  if (typeof window !== "undefined" && window.ELK) return new window.ELK();
+  const mod = await import("elkjs");
+  const ELK = mod.default || mod;
+  return new ELK();
+}
+
+// elements: [{ id, box: {width, height} }] - only size matters, position is
+//   entirely ELK's to decide.
+// connections: [{ key, from, to }] - element ids only; ELK picks its own
+//   attachment sides.
+// Returns { boxes: Map(id -> {x,y,width,height}), routes: Map(key -> points),
+// canvas: {width, height} }.
+async function layoutWithElk({ elements, connections }) {
+  const elk = await loadElk();
+  const idSet = new Set(elements.map(el => el.id));
+
+  const graph = {
+    id: "root",
+    layoutOptions: { "elk.algorithm": "layered", "elk.edgeRouting": "ORTHOGONAL", "elk.direction": "DOWN" },
+    children: elements.map(el => ({ id: el.id, width: el.box.width, height: el.box.height })),
+    edges: connections
+      .filter(c => idSet.has(c.from) && idSet.has(c.to))
+      .map(c => ({ id: String(c.key), sources: [c.from], targets: [c.to] }))
+  };
+
+  const result = await elk.layout(graph);
+
+  const boxes = new Map((result.children || []).map(c => [c.id, { x: c.x, y: c.y, width: c.width, height: c.height }]));
+  const routes = new Map();
+  for (const edge of result.edges || []) {
+    const points = [];
+    for (const section of edge.sections || []) {
+      points.push(section.startPoint);
+      points.push(...(section.bendPoints || []));
+      points.push(section.endPoint);
+    }
+    routes.set(edge.id, points);
+  }
+
+  const margin = 40;
+  const maxX = [...boxes.values()].reduce((m, b) => Math.max(m, b.x + b.width), result.width || 0);
+  const maxY = [...boxes.values()].reduce((m, b) => Math.max(m, b.y + b.height), result.height || 0);
+  return { boxes, routes, canvas: { width: maxX + margin, height: maxY + margin } };
+}
+
+    Object.assign(module.exports, { layoutWithElk });
   });
   __define("src/avoidRouting.js", function (module) {
 // Obstacle-avoiding connection routing via libavoid-js (WASM port of

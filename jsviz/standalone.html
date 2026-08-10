@@ -12,6 +12,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Kaavando — standalone</title>
   <link rel="stylesheet" href="styles.css">
+  <!--
+    elkjs's browser bundle is a plain classic script (CommonJS/UMD, not
+    ESM), so - unlike libavoid-js - it loads fine here too: classic scripts
+    aren't subject to the file:// module-loading CORS restriction. See
+    src/elkLayout.js.
+  -->
+  <script src="node_modules/elkjs/lib/elk.bundled.js"></script>
 </head>
 <body>
   <header>
@@ -27,6 +34,10 @@
       <div id="import-status" class="import-status" hidden></div>
       <a id="import-download" class="import-download" hidden download="imported.kaavandinho.json">Download Kaavandinho JSON</a>
     </section>
+    <div class="engine-tabs" role="tablist">
+      <button type="button" id="tab-libavoid" class="engine-tab active" role="tab" aria-selected="true">Kaavandinho + libavoid</button>
+      <button type="button" id="tab-elk" class="engine-tab" role="tab" aria-selected="false">ELK (comparison, flat auto-layout)</button>
+    </div>
     <div id="error" class="error" role="alert" hidden></div>
     <div id="diagram" class="diagram" aria-live="polite"><p class="loading">Loading diagram…</p></div>
   </main>

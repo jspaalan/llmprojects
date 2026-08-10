@@ -4,6 +4,7 @@ import { portPoint } from "./ports.js";
 import { h, text } from "./vdom.js";
 import { wrapLines } from "./textMetrics.js";
 import { routeConnections } from "./avoidRouting.js";
+import { layoutWithElk } from "./elkLayout.js";
 
 const style = (value, fallback) => value == null ? fallback : value;
 
@@ -110,6 +111,38 @@ export async function renderResolvedDiagram(resolved) {
 
   return h("svg", { viewBox: `0 0 ${resolved.canvas.width} ${resolved.canvas.height}`, role: "img", "aria-label": resolved.title || "Architecture diagram" }, [
     MARKERS, areas, content, connections, ...overlays
+  ]);
+}
+
+// A full alternative rendering of a resolved Kaavandinho document using
+// elkjs for BOTH node placement and edge routing (see src/elkLayout.js),
+// ignoring the areas/frames entirely - a flat auto-layout comparison, not a
+// "same layout, different router" one. Exists purely so the tradeoff
+// documented in docs/ROUTING.md (why libavoid, not ELK) can be seen
+// directly, side by side with renderResolvedDiagram's output, in the
+// browser demo's comparison tab.
+export async function renderElkComparisonDiagram(resolved) {
+  const realElements = [
+    ...resolved.elements,
+    ...resolved.overlays.flatMap(o => o.elements || []).filter(el => el.kind !== "badge")
+  ];
+  const elementDefs = new Map(realElements.map(el => [el.id, el]));
+  const elements = realElements.map(el => ({ id: el.id, box: resolved.boxes.get(el.id) }));
+  const connectionDefs = resolved.connections.map((connection, index) => ({ key: connection.id ?? index, connection }));
+  const connections = connectionDefs.map(d => ({ key: d.key, from: d.connection.from.element, to: d.connection.to.element }));
+
+  const { boxes, routes, canvas } = await layoutWithElk({ elements, connections });
+
+  const content = h("g", { "data-layer": "content" }, [...boxes.keys()].map(id => drawElement(elementDefs.get(id), boxes, null)));
+  const connectionsGroup = h("g", { "data-layer": "connections" },
+    connectionDefs
+      .map(d => ({ d, points: routes.get(String(d.key)) || [] }))
+      .filter(({ points }) => points.length >= 2)
+      .map(({ d, points }) => drawConnection(d.connection, d.key, points[0], points.at(-1), [], points))
+  );
+
+  return h("svg", { viewBox: `0 0 ${canvas.width} ${canvas.height}`, role: "img", "aria-label": (resolved.title || "Diagram") + " — ELK comparison" }, [
+    MARKERS, content, connectionsGroup
   ]);
 }
 
