@@ -2395,8 +2395,16 @@ function pickSide(fromBox, toBox) {
 // How far a slid anchor is kept from a side's own corners, so it's never
 // mistaken for a corner attachment - capped at a third of the side's length
 // for small boxes, where a fixed px margin would otherwise leave no room to
-// slide at all.
-const CORNER_MARGIN = 12;
+// slide at all. Bigger than the renderer's actual corner radius (12px for
+// `node`s, the largest kind uses - src/renderer.js's `drawElement`), not
+// equal to it: libavoid's nudging (src/avoidRouting.js, enabled so unrelated
+// overlapping connections stay visually distinguishable) can shift a
+// connector's final attachment point by a couple of px from the exact pin
+// position to make room for a neighbour, and a margin sized to only just
+// clear the corner left nothing to absorb that - found by rendering a real
+// diagram and measuring an arrow landing 10px from a corner whose radius is
+// 12px, visibly clipping the curve instead of hitting the flat edge.
+const CORNER_MARGIN = 20;
 
 // Where along a box's given side (0 = its start corner, 1 = its end corner)
 // a connection heading toward `otherBox` should attach - not always the

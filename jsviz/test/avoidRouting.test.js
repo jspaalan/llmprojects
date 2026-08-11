@@ -10,6 +10,7 @@ import path from "node:path";
 import { routeConnections } from "../src/avoidRouting.js";
 import { resolveDocument } from "../src/areas.js";
 import { autoAnchor } from "../src/ports.js";
+import { widenCorridors, assignCorridorTracks } from "../src/corridors.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
@@ -166,6 +167,52 @@ test("real complex diagram: no connection cuts through an unrelated element (exa
 
 test("real complex diagram: no connection cuts through an unrelated element (examples/routing-canonical-chain.kaavandinho.json)", async () => {
   await assertNoCrossings(path.join(here, "..", "examples", "routing-canonical-chain.kaavandinho.json"));
+});
+
+// Regression: a box's corner is rounded (12px radius - the largest any kind
+// uses, src/renderer.js's drawElement), so an arrow landing within that
+// radius of a corner visibly clips the curve instead of meeting the flat
+// edge perpendicular to it - even though every route is orthogonal, a point
+// too close to a corner no longer reads as hitting a flat surface. Found on
+// examples/aws-reference.kaavandinho.json's full pipeline (widened
+// corridors + track checkpoints + nudging, exactly what renderResolvedDiagram
+// actually does - the simpler assertNoCrossings pipeline above doesn't
+// exercise any of those): nudging (enabled so unrelated overlapping
+// connections stay visually distinguishable, see docs/ROUTING.md) shifted a
+// connector's final attachment point a couple of px closer to its corner
+// than src/ports.js's autoAnchor had placed it, inside the 12px radius.
+test("real complex diagram: no connection lands within a corner's rounding radius (examples/aws-reference.kaavandinho.json)", async () => {
+  const CORNER_RADIUS = 12;
+  const resolved = widenCorridors(resolveDocument(JSON.parse(readFileSync(path.join(here, "..", "examples", "aws-reference.kaavandinho.json"), "utf8"))));
+  const boxes = new Map(resolved.boxes);
+  const frameIds = new Set(resolved.frames.map(f => f.id));
+  const badgeIds = new Set(resolved.overlays.flatMap(o => o.elements || []).filter(el => el.kind === "badge").map(el => el.id));
+  const obstacleIds = new Set([...boxes.keys()].filter(id => !frameIds.has(id) && !badgeIds.has(id)));
+  const trackCheckpoints = assignCorridorTracks(resolved);
+  const descriptors = resolved.connections.map((connection, index) => {
+    const fromBox = boxes.get(connection.from.element), toBox = boxes.get(connection.to.element);
+    const from = autoAnchor(fromBox, toBox), to = autoAnchor(toBox, fromBox);
+    const key = connection.id ?? index;
+    const checkpoint = trackCheckpoints.get(key);
+    return {
+      key, connection, checkpoints: checkpoint ? [checkpoint] : undefined,
+      from: { element: connection.from.element, port: from.side, point: from.point, t: from.t },
+      to: { element: connection.to.element, port: to.side, point: to.point, t: to.t }
+    };
+  });
+  const routes = await routeConnections({ connections: descriptors, boxes, obstacleIds });
+
+  for (const d of descriptors) {
+    const points = routes.get(d.key);
+    if (!points || points.length < 2) continue;
+    for (const [label, ref, point] of [["from", d.from, points[0]], ["to", d.to, points.at(-1)]]) {
+      const box = boxes.get(ref.element);
+      const distFromCorner = ref.port === "top" || ref.port === "bottom"
+        ? Math.min(point.x - box.x, box.x + box.width - point.x)
+        : Math.min(point.y - box.y, box.y + box.height - point.y);
+      assert.ok(distFromCorner >= CORNER_RADIUS, `${d.key} (${label} end, ${ref.element}.${ref.port}) lands ${distFromCorner.toFixed(1)}px from its corner, inside the ${CORNER_RADIUS}px rounding radius`);
+    }
+  }
 });
 
 // Full pipeline (resolveDocument -> avoidRouting), not the hand-built
