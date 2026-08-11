@@ -1547,6 +1547,7 @@ function drawBadge(element, boxes, layout) {
 // one, whenever widening actually happens (nothing to widen -> identical
 // output, byte-for-byte).
 
+const { SHAPE_BUFFER_DISTANCE } = __require("src/avoidRouting.js");
 const isRelated = (a, b) => a === b || a.startsWith(`${b}/`) || b.startsWith(`${a}/`);
 
 function commonAncestorSplit(pathA, pathB) {
@@ -1626,9 +1627,22 @@ function findCorridors(resolved) {
 
 const EPS = 1e-6;
 
-// How one insertion (an extra `delta` px at position `cut`) affects a box's
-// extent along one axis, `[start, start+size)`:
-// - entirely before the cut: untouched:
+// How one insertion (an extra `delta` px at position `cut`, relevant only
+// across `crossStart`..`crossEnd` on the OTHER axis - see below) affects a
+// box's extent along one axis, `[start, start+size)` - as a `{dx, dw}`
+// OFFSET to add, not a new absolute extent, and always judged against the
+// box's ORIGINAL (pre-any-insertion) position. That distinction matters
+// once two insertions land on the same axis: applying them one after
+// another to an already-shifted box let an earlier translation push a
+// box's far edge past a *later* insertion's cut, misclassifying a box that
+// never actually spanned that second gap as one that does, and growing it
+// instead of translating it - found via a real example with two widened
+// corridors on the same axis (an ELB between two widened AZ↔ELB gaps),
+// where the ELB column itself came out wrongly stretched. Judging every
+// insertion against the same original extent and summing the (independent)
+// results avoids that entirely.
+// - entirely before the cut, or outside crossStart..crossEnd on the other
+//   axis (not actually part of this corridor - see `adjustBox`): no effect.
 // - straddles it (an ancestor area containing the widened corridor, e.g.
 //   the AWS Cloud frame around a widened AZ↔ELB gap): its OWN start must
 //   stay exactly where the author put it (the whole point of this being a
@@ -1637,17 +1651,35 @@ const EPS = 1e-6;
 //   found by rendering a real nested example and seeing the outer frame's
 //   border end up drawn *inside* its child's, instead of around it.
 // - entirely at or after the cut: translate.
-function applyInsertion(start, size, cut, delta) {
-  if (start >= cut - EPS) return { start: start + delta, size };
-  if (start + size > cut + EPS) return { start, size: size + delta };
-  return { start, size };
+function insertionEffect(originalStart, originalSize, cut, delta) {
+  if (originalStart >= cut - EPS) return { dx: delta, dw: 0 };
+  if (originalStart + originalSize > cut + EPS) return { dx: 0, dw: delta };
+  return { dx: 0, dw: 0 };
 }
 
 function adjustBox(box, insertions) {
-  let { x, width } = box, { y, height } = box;
-  for (const ins of insertions.x) ({ start: x, size: width } = applyInsertion(x, width, ins.cut, ins.delta));
-  for (const ins of insertions.y) ({ start: y, size: height } = applyInsertion(y, height, ins.cut, ins.delta));
-  return { ...box, x, y, width, height };
+  let dx = 0, dw = 0, dy = 0, dh = 0;
+  // An insertion only applies to boxes that overlap its corridor's own
+  // cross-range on the OTHER axis - not every box at-or-after its cut,
+  // canvas-wide. Without this, two structurally unrelated corridors that
+  // happen to land on the exact same coordinate (found via a real
+  // mirrored layout: AZ1's app↔db gap and AZ2's app↔db gap sit at the
+  // identical y, since the two AZs are symmetric) would each apply to
+  // boxes that only the OTHER one actually concerns - AZ1's own insertion
+  // leaking into AZ2's box and vice versa, double-shifting anything below
+  // both. Scoping by cross-range keeps each insertion local to the boxes
+  // actually on one side or the other of that specific corridor.
+  for (const ins of insertions.x) {
+    if (box.y >= ins.crossEnd - EPS || box.y + box.height <= ins.crossStart + EPS) continue;
+    const e = insertionEffect(box.x, box.width, ins.cut, ins.delta);
+    dx += e.dx; dw += e.dw;
+  }
+  for (const ins of insertions.y) {
+    if (box.x >= ins.crossEnd - EPS || box.x + box.width <= ins.crossStart + EPS) continue;
+    const e = insertionEffect(box.y, box.height, ins.cut, ins.delta);
+    dy += e.dx; dh += e.dw;
+  }
+  return { ...box, x: box.x + dx, y: box.y + dy, width: box.width + dw, height: box.height + dh };
 }
 
 // Widens every corridor whose demand needs more room than it currently has,
@@ -1656,15 +1688,24 @@ function adjustBox(box, insertions) {
 // anything that contains the gap) rather than resizing any area the author
 // actually declared a size for. `trackPitch` is how much width one more
 // connection sharing a corridor is assumed to need; `margin` the clearance
-// kept on each side of the busiest point. Returns `resolved` unchanged
-// (same object) if no corridor needed widening.
-function widenCorridors(resolved, { trackPitch = 14, margin = 6 } = {}) {
+// kept on each side of the busiest point. `bufferReserve` is *additional*
+// width reserved purely for avoidRouting.js's `shapeBufferDistance`
+// clearance - both edges of the gap eat into the routable width by that
+// same buffer amount, so without it a wider global buffer setting can
+// silently shrink an exactly-sized corridor back below what its own
+// connections need (found by testing: raising shapeBufferDistance without
+// a matching corridor reserve made libavoid fail silently and fall back to
+// straight lines through obstacles in the busiest corridor); defaults to
+// matching whatever avoidRouting.js actually uses, so the two settings
+// don't have to be kept in sync by hand at every call site. Returns
+// `resolved` unchanged (same object) if no corridor needed widening.
+function widenCorridors(resolved, { trackPitch = 14, margin = 6, bufferReserve = SHAPE_BUFFER_DISTANCE * 2 } = {}) {
   const corridors = findCorridors(resolved);
   const insertions = { x: [], y: [] };
   for (const c of corridors) {
-    const needed = margin * 2 + c.demand * trackPitch;
+    const needed = margin * 2 + c.demand * trackPitch + bufferReserve;
     const have = c.gapEnd - c.gapStart;
-    if (needed > have) insertions[c.axis].push({ cut: c.gapEnd, delta: needed - have });
+    if (needed > have) insertions[c.axis].push({ cut: c.gapEnd, delta: needed - have, crossStart: c.crossStart, crossEnd: c.crossEnd });
   }
   if (!insertions.x.length && !insertions.y.length) return resolved;
 
@@ -1699,35 +1740,51 @@ function midpointAlong(box, axis) {
 }
 
 // For every corridor with more than one connection sharing it, spreads
-// them across evenly spaced "tracks" along the corridor's length
-// (crossStart..crossEnd) and returns Map(connection key -> {x, y}), a
-// single checkpoint per connection at its assigned track, centered on the
-// corridor's width (gapStart..gapEnd's midpoint). Call this on the SAME
-// (already widened) resolved geometry that will actually be rendered -
-// track positions are only meaningful relative to the final gap size.
-// Intended to be handed to avoidRouting.js as each connection's
+// them across evenly spaced "tracks" and returns Map(connection key ->
+// {x, y}), a single checkpoint per connection at its assigned track,
+// centered on the corridor's width (gapStart..gapEnd's midpoint). Call this
+// on the SAME (already widened) resolved geometry that will actually be
+// rendered - track positions are only meaningful relative to the final gap
+// size. Intended to be handed to avoidRouting.js as each connection's
 // `checkpoints` - libavoid still does the actual fine-grained obstacle
 // avoidance and nudging around the assigned track, this only decides which
 // track each connection should aim for.
-function assignCorridorTracks(resolved) {
+function assignCorridorTracks(resolved, { trackPitch = 14 } = {}) {
   const checkpoints = new Map();
   for (const corridor of findCorridors(resolved)) {
     if (corridor.connections.length < 2) continue; // nothing to separate
     const otherAxis = corridor.axis === "x" ? "y" : "x";
     const center = (corridor.gapStart + corridor.gapEnd) / 2;
-    const span = corridor.crossEnd - corridor.crossStart;
 
-    const ordered = [...corridor.connections].sort((p, q) => {
-      const posOf = ({ connection }) => {
-        const fromBox = resolved.boxes.get(connection.from.element);
-        const toBox = resolved.boxes.get(connection.to.element);
-        return (midpointAlong(fromBox, otherAxis) + midpointAlong(toBox, otherAxis)) / 2;
-      };
-      return posOf(p) - posOf(q);
-    });
+    const posOf = ({ connection }) => {
+      const fromBox = resolved.boxes.get(connection.from.element);
+      const toBox = resolved.boxes.get(connection.to.element);
+      return (midpointAlong(fromBox, otherAxis) + midpointAlong(toBox, otherAxis)) / 2;
+    };
+    const ordered = [...corridor.connections].sort((p, q) => posOf(p) - posOf(q));
+
+    // Tracks are spread across where these connections' own endpoints
+    // actually sit (clamped into the corridor's real length), NOT the full
+    // crossStart..crossEnd - that range is the whole overlap between the
+    // two AREAS, which is typically far bigger than the handful of small
+    // elements actually using this corridor. Using the full area range
+    // built a checkpoint for a connection between two small, closely
+    // spaced boxes that could land far outside either box's own extent,
+    // forcing a pointless loop out and back - found by rendering a real
+    // example (an ELB's connections looping far above the ELB itself to
+    // reach a checkpoint that had nothing to do with where anything
+    // actually was).
+    const positions = ordered.map(posOf);
+    const dataCenter = (positions[0] + positions.at(-1)) / 2;
+    const minSpan = (ordered.length - 1) * trackPitch;
+    const span = Math.max(positions.at(-1) - positions[0], minSpan);
+    const clampedStart = Math.max(corridor.crossStart, dataCenter - span / 2);
+    const clampedEnd = Math.min(corridor.crossEnd, dataCenter + span / 2);
 
     ordered.forEach(({ key }, index) => {
-      const track = corridor.crossStart + ((index + 0.5) / ordered.length) * span;
+      const track = ordered.length === 1
+        ? clampedStart
+        : clampedStart + (index / (ordered.length - 1)) * (clampedEnd - clampedStart);
       checkpoints.set(key, corridor.axis === "x" ? { x: center, y: track } : { x: track, y: center });
     });
   }
@@ -1735,6 +1792,215 @@ function assignCorridorTracks(resolved) {
 }
 
     Object.assign(module.exports, { findCorridors, widenCorridors, assignCorridorTracks });
+  });
+  __define("src/avoidRouting.js", function (module) {
+// Obstacle-avoiding connection routing via libavoid-js (WASM port of
+// Adaptagrams' libavoid - https://www.adaptagrams.org, algorithm published
+// in Wybrow/Marriott/Stuckey "Orthogonal Connector Routing", Graph Drawing
+// 2009). See docs/ROUTING.md for why this library and not ELK: libavoid's
+// whole purpose is routing connectors between FIXED shapes, unlike ELK
+// (or any real layout engine), which decides shape positions itself - a
+// non-starter given Kaavandinho's stability contract (areas/elements are
+// never algorithmically repositioned).
+//
+// One global Router per render call, covering the whole canvas: every real
+// element (not area frames - those are visual only, not obstacles) is
+// registered as a fixed-position obstacle. This is deliberately a single
+// flat graph rather than one per area, confirmed by experiment to need no
+// bespoke "boundary crossing point" algorithm of our own - a cross-area
+// connection's crossing point simply falls out of the same global
+// visibility-graph search that avoids every other obstacle, since a frame
+// (not being an obstacle) is transparent to it.
+//
+// A connection endpoint on a real element's declared port becomes a
+// proportional ShapeConnectionPin. Only *source* (the connection's "from")
+// pins get a single strict visibility direction matching their side
+// (top/right/bottom/left) - this is what makes the router exit a "bottom"
+// port heading straight down before routing, doing at the library level
+// what src/router.js's stub logic approximates by hand for the no-libavoid
+// fallback. Destination ("to") pins get ConnDirAll instead: found by
+// testing against a real diagram (a vertical chain of closely-stacked
+// elements, one hop apart) that constraining *both* ends produces short,
+// perfectly legal, but wildly non-minimal routes - libavoid's A* search
+// can loop a connector out and around neighbouring shapes to satisfy a
+// strict *entry* direction even when a near-straight line already
+// satisfies every obstacle constraint, and tight real-world spacing (not
+// the generously-spaced spike fixtures used earlier) makes this common,
+// not an edge case. Loosening only the entry side keeps the exit-side fix
+// this same mechanism was built for (see below) while eliminating the
+// loop; a slot that's only ever used as a destination gets the loose
+// constraint, one that's ever used as a source keeps the strict one, since
+// a single shared pin (see below) can only hold one direction value.
+// Corner ports and connections to a frame's boundary (frames have no
+// ShapeRef to pin to) fall back to a bare fixed point.
+//
+// One pin per (element, side, t) slot, shared by every connection that
+// lands on it, not one fresh pin per connection endpoint. `t` (src/ports.js's
+// autoAnchor - a side-relative 0..1 offset, not always the midpoint: it
+// slides toward whatever the connection is aiming at, to avoid a pointless
+// dogleg down to a fixed midpoint) means two connections through the same
+// side usually get distinct slots now, but can still coincide (aiming at
+// roughly the same place). Found by testing against a real multi-connection
+// diagram (examples/aws-reference.kaavandinho.json): when they do coincide,
+// giving each its own ShapeConnectionPin at the identical position makes
+// libavoid silently mishandle the second+ one - not a crash, but its
+// connector gets routed as if unpinned, starting from the shape's
+// bounding-box centre in a straight line through whatever obstacles happen
+// to be in the way, which is exactly the "arrows cut through boxes" symptom
+// this fixed. setExclusive(false) is what makes sharing one pin across
+// several ConnRefs valid in the first place (ShapeConnectionPin defaults to
+// exclusive - one connector only - which is what motivated the original,
+// now-replaced "fresh pin every time" workaround).
+
+const SIDE_DIR = { top: 1, right: 8, bottom: 2, left: 4 }; // Avoid::ConnDirFlag: Up=1 Down=2 Left=4 Right=8 (Y grows downward, like SVG)
+const CONN_DIR_ALL = 15;
+
+let avoidPromise;
+function loadAvoid() {
+  if (!avoidPromise) {
+    avoidPromise = import("libavoid-js").then(({ AvoidLib }) => AvoidLib.load().then(() => AvoidLib.getInstance()));
+  }
+  return avoidPromise;
+}
+
+function proportionalOffset(side, t) {
+  switch (side) {
+    case "top": return { x: t, y: 0 };
+    case "bottom": return { x: t, y: 1 };
+    case "left": return { x: 0, y: t };
+    case "right": return { x: 1, y: t };
+  }
+}
+
+// connections: [{ key, from: {element, port, point, t}, to: {...},
+//   checkpoints? }] - `port` is the side src/ports.js auto-picked for this
+//   endpoint, `point` its canvas-px position on that side and `t` that same
+//   position as a 0..1 side-relative offset (or a bare fixed point with no
+//   `t` for corners/frame boundaries, which have no ShapeRef to pin to).
+//   `checkpoints`, if present, is `[{x, y}, ...]` canvas-px points the route
+//   is forced through in order (src/corridors.js's assignCorridorTracks).
+// boxes: Map(id -> {x,y,width,height}) for every element/frame/overlay box
+// obstacleIds: Set(id) of the subset of `boxes` that should block routing
+// Returns Map(key -> [{x,y}, ...]) or throws if libavoid can't be loaded.
+// libavoid's shapeBufferDistance defaults to 0: a route hugging a shape's
+// boundary exactly (not entering it) is a perfectly valid, sometimes even
+// shortest, path - found via a real diagram where several connections ran
+// flush along an unrelated box's edge instead of visibly clearing it. A
+// larger value makes tightly-packed real corridors geometrically infeasible
+// for orthogonal routing - libavoid then fails *silently*, falling back to
+// a straight as-the-crow-flies line through every obstacle in between,
+// which is worse than the hugging this is meant to fix - see
+// src/corridors.js's `widenCorridors`, which is told this exact value
+// (`BUFFER_RESERVE` there) so a widened corridor always reserves enough
+// room for it up front, instead of the two settings silently fighting each
+// other. Exported so renderer.js can pass the same number to both.
+//
+// 3.5, not a rounder/larger number: even with corridors reserving room for
+// it, examples/aws-reference.kaavandinho.json has a few tight spots
+// (unrelated to any corridor - found to fail even with corridor widening
+// disabled entirely) where libavoid's own routing becomes infeasible
+// somewhere between 3.9 and 4 and it silently falls back to the same
+// straight-through-everything failure mode. Swept in 0.1 steps against
+// that real example to find the highest value that still produces zero
+// obstacle crossings, then kept a small margin below it.
+const SHAPE_BUFFER_DISTANCE = 3.5;
+
+async function routeConnections({ connections, boxes, obstacleIds }) {
+  const Avoid = await loadAvoid();
+  const router = new Avoid.Router(Avoid.RouterFlag.OrthogonalRouting.value);
+  router.setRoutingParameter(Avoid.RoutingParameter.shapeBufferDistance, SHAPE_BUFFER_DISTANCE);
+  // Two unrelated connections can legitimately want the exact same
+  // straight-line path for a stretch (e.g. two adjacent sources both
+  // heading into the same shared corridor - src/corridors.js's
+  // assignCorridorTracks only pins each one's position *at* the corridor,
+  // not along their whole route) - without nudging they render as one
+  // indistinguishable overlapping line, and a reader can no longer tell
+  // which end belongs to which. These options ask libavoid to separate
+  // touching/shared colinear segments between *different* connectors
+  // instead of leaving them exactly overlapping - off by default in
+  // libavoid-js, found by testing a real diagram where two connections
+  // leaving adjacent boxes shared one visually-merged horizontal run.
+  router.setRoutingOption(Avoid.RoutingOption.nudgeOrthogonalTouchingColinearSegments, true);
+  router.setRoutingOption(Avoid.RoutingOption.nudgeOrthogonalSegmentsConnectedToShapes, true);
+  router.setRoutingOption(Avoid.RoutingOption.nudgeSharedPathsWithCommonEndPoint, true);
+
+  const shapes = new Map();
+  for (const id of obstacleIds) {
+    const box = boxes.get(id);
+    if (!box) continue;
+    const poly = new Avoid.Rectangle(new Avoid.Point(box.x, box.y), new Avoid.Point(box.x + box.width, box.y + box.height));
+    shapes.set(id, new Avoid.ShapeRef(router, poly));
+  }
+
+  // `t` (side-relative 0..1 offset, see src/ports.js's autoAnchor) is part
+  // of the slot key, not just element+side: two connections through the
+  // same side no longer necessarily share one midpoint slot, since each
+  // endpoint now slides toward whatever it's aiming at. Rounded so two
+  // connections that land on (near enough) the same spot still share one
+  // pin rather than creating separate coincident-position pins - the exact
+  // bug already found and fixed once for the old always-0.5 case.
+  const slotKeyFor = ref => `${ref.element}|${ref.port}|${(ref.t ?? 0.5).toFixed(3)}`;
+  const sourceSlotKeys = new Set(connections.map(c => slotKeyFor(c.from)));
+
+  // embind wrapper objects can be garbage-collected once nothing in JS
+  // references them, which (per real-world testing against this exact
+  // library) silently drops the pin's registration on the C++ side before
+  // routing runs. Keeping every created pin referenced here until the
+  // router is done avoids that.
+  const keepAlivePins = [];
+  const pinClassIdBySlot = new Map(); // "element|side|t" -> classId
+  let nextClassId = 1;
+
+  function connEndFor(ref) {
+    const shape = shapes.get(ref.element);
+    const dir = SIDE_DIR[ref.port];
+    if (shape && dir) {
+      const slotKey = slotKeyFor(ref);
+      let classId = pinClassIdBySlot.get(slotKey);
+      if (classId == null) {
+        classId = nextClassId++;
+        const { x, y } = proportionalOffset(ref.port, ref.t ?? 0.5);
+        const pinDir = sourceSlotKeys.has(slotKey) ? dir : CONN_DIR_ALL;
+        const pin = new Avoid.ShapeConnectionPin(shape, classId, x, y, true, 0, pinDir);
+        pin.setExclusive(false); // several connections may share this exact port slot
+        keepAlivePins.push(pin);
+        pinClassIdBySlot.set(slotKey, classId);
+      }
+      return new Avoid.ConnEnd(shape, classId);
+    }
+    return new Avoid.ConnEnd(new Avoid.Point(ref.point.x, ref.point.y));
+  }
+
+  const connRefs = connections.map(c => {
+    const connRef = new Avoid.ConnRef(router, connEndFor(c.from), connEndFor(c.to));
+    // Forces the route through a specific point instead of leaving the
+    // whole path to libavoid's own visibility-graph search - used by
+    // src/corridors.js's assignCorridorTracks to spread several
+    // connections sharing one corridor across distinct tracks, rather than
+    // each independently finding its own locally-valid but jointly messy
+    // path. libavoid still owns the actual fine-grained obstacle avoidance
+    // and nudging around each checkpoint.
+    if (c.checkpoints && c.checkpoints.length) {
+      const vector = new Avoid.CheckpointVector();
+      for (const point of c.checkpoints) vector.push_back(new Avoid.Checkpoint(new Avoid.Point(point.x, point.y)));
+      connRef.setRoutingCheckpoints(vector);
+    }
+    return { key: c.key, connRef };
+  });
+  router.processTransaction();
+
+  const routes = new Map();
+  for (const { key, connRef } of connRefs) {
+    const route = connRef.displayRoute();
+    const points = [];
+    for (let i = 0; i < route.ps.size(); i++) { const p = route.ps.get(i); points.push({ x: p.x, y: p.y }); }
+    routes.set(key, points);
+  }
+  router.delete();
+  return routes;
+}
+
+    Object.assign(module.exports, { routeConnections, SHAPE_BUFFER_DISTANCE });
   });
   __define("src/crossings.js", function (module) {
 // Crossing "bridges" - a small hop drawn where two *different* connections'
@@ -2103,190 +2369,6 @@ async function layoutWithElkPartitions({ partitions, elementsByPartition, unassi
 }
 
     Object.assign(module.exports, { layoutWithElk, layoutWithElkHierarchy, layoutWithElkPartitions });
-  });
-  __define("src/avoidRouting.js", function (module) {
-// Obstacle-avoiding connection routing via libavoid-js (WASM port of
-// Adaptagrams' libavoid - https://www.adaptagrams.org, algorithm published
-// in Wybrow/Marriott/Stuckey "Orthogonal Connector Routing", Graph Drawing
-// 2009). See docs/ROUTING.md for why this library and not ELK: libavoid's
-// whole purpose is routing connectors between FIXED shapes, unlike ELK
-// (or any real layout engine), which decides shape positions itself - a
-// non-starter given Kaavandinho's stability contract (areas/elements are
-// never algorithmically repositioned).
-//
-// One global Router per render call, covering the whole canvas: every real
-// element (not area frames - those are visual only, not obstacles) is
-// registered as a fixed-position obstacle. This is deliberately a single
-// flat graph rather than one per area, confirmed by experiment to need no
-// bespoke "boundary crossing point" algorithm of our own - a cross-area
-// connection's crossing point simply falls out of the same global
-// visibility-graph search that avoids every other obstacle, since a frame
-// (not being an obstacle) is transparent to it.
-//
-// A connection endpoint on a real element's declared port becomes a
-// proportional ShapeConnectionPin. Only *source* (the connection's "from")
-// pins get a single strict visibility direction matching their side
-// (top/right/bottom/left) - this is what makes the router exit a "bottom"
-// port heading straight down before routing, doing at the library level
-// what src/router.js's stub logic approximates by hand for the no-libavoid
-// fallback. Destination ("to") pins get ConnDirAll instead: found by
-// testing against a real diagram (a vertical chain of closely-stacked
-// elements, one hop apart) that constraining *both* ends produces short,
-// perfectly legal, but wildly non-minimal routes - libavoid's A* search
-// can loop a connector out and around neighbouring shapes to satisfy a
-// strict *entry* direction even when a near-straight line already
-// satisfies every obstacle constraint, and tight real-world spacing (not
-// the generously-spaced spike fixtures used earlier) makes this common,
-// not an edge case. Loosening only the entry side keeps the exit-side fix
-// this same mechanism was built for (see below) while eliminating the
-// loop; a slot that's only ever used as a destination gets the loose
-// constraint, one that's ever used as a source keeps the strict one, since
-// a single shared pin (see below) can only hold one direction value.
-// Corner ports and connections to a frame's boundary (frames have no
-// ShapeRef to pin to) fall back to a bare fixed point.
-//
-// One pin per (element, side, t) slot, shared by every connection that
-// lands on it, not one fresh pin per connection endpoint. `t` (src/ports.js's
-// autoAnchor - a side-relative 0..1 offset, not always the midpoint: it
-// slides toward whatever the connection is aiming at, to avoid a pointless
-// dogleg down to a fixed midpoint) means two connections through the same
-// side usually get distinct slots now, but can still coincide (aiming at
-// roughly the same place). Found by testing against a real multi-connection
-// diagram (examples/aws-reference.kaavandinho.json): when they do coincide,
-// giving each its own ShapeConnectionPin at the identical position makes
-// libavoid silently mishandle the second+ one - not a crash, but its
-// connector gets routed as if unpinned, starting from the shape's
-// bounding-box centre in a straight line through whatever obstacles happen
-// to be in the way, which is exactly the "arrows cut through boxes" symptom
-// this fixed. setExclusive(false) is what makes sharing one pin across
-// several ConnRefs valid in the first place (ShapeConnectionPin defaults to
-// exclusive - one connector only - which is what motivated the original,
-// now-replaced "fresh pin every time" workaround).
-
-const SIDE_DIR = { top: 1, right: 8, bottom: 2, left: 4 }; // Avoid::ConnDirFlag: Up=1 Down=2 Left=4 Right=8 (Y grows downward, like SVG)
-const CONN_DIR_ALL = 15;
-
-let avoidPromise;
-function loadAvoid() {
-  if (!avoidPromise) {
-    avoidPromise = import("libavoid-js").then(({ AvoidLib }) => AvoidLib.load().then(() => AvoidLib.getInstance()));
-  }
-  return avoidPromise;
-}
-
-function proportionalOffset(side, t) {
-  switch (side) {
-    case "top": return { x: t, y: 0 };
-    case "bottom": return { x: t, y: 1 };
-    case "left": return { x: 0, y: t };
-    case "right": return { x: 1, y: t };
-  }
-}
-
-// connections: [{ key, from: {element, port, point, t}, to: {...},
-//   checkpoints? }] - `port` is the side src/ports.js auto-picked for this
-//   endpoint, `point` its canvas-px position on that side and `t` that same
-//   position as a 0..1 side-relative offset (or a bare fixed point with no
-//   `t` for corners/frame boundaries, which have no ShapeRef to pin to).
-//   `checkpoints`, if present, is `[{x, y}, ...]` canvas-px points the route
-//   is forced through in order (src/corridors.js's assignCorridorTracks).
-// boxes: Map(id -> {x,y,width,height}) for every element/frame/overlay box
-// obstacleIds: Set(id) of the subset of `boxes` that should block routing
-// Returns Map(key -> [{x,y}, ...]) or throws if libavoid can't be loaded.
-async function routeConnections({ connections, boxes, obstacleIds }) {
-  const Avoid = await loadAvoid();
-  const router = new Avoid.Router(Avoid.RouterFlag.OrthogonalRouting.value);
-  // libavoid's shapeBufferDistance defaults to 0: a route hugging a shape's
-  // boundary exactly (not entering it) is a perfectly valid, sometimes even
-  // shortest, path - found via a real diagram where several connections ran
-  // flush along an unrelated box's edge instead of visibly clearing it. This
-  // gives every route a small clearance margin from every obstacle it
-  // doesn't actually connect to. Kept modest (2px, not e.g. 6-8px): tested
-  // against examples/aws-reference.kaavandinho.json's tightest corridor
-  // (elbApp squeezed between neighbouring subnets) and found that too large
-  // a buffer makes that corridor geometrically infeasible for orthogonal
-  // routing - libavoid then fails silently and falls back to a straight
-  // as-the-crow-flies line between the two shapes' centres, ignoring
-  // obstacles entirely (worse than the hugging this is meant to fix).
-  router.setRoutingParameter(Avoid.RoutingParameter.shapeBufferDistance, 2);
-
-  const shapes = new Map();
-  for (const id of obstacleIds) {
-    const box = boxes.get(id);
-    if (!box) continue;
-    const poly = new Avoid.Rectangle(new Avoid.Point(box.x, box.y), new Avoid.Point(box.x + box.width, box.y + box.height));
-    shapes.set(id, new Avoid.ShapeRef(router, poly));
-  }
-
-  // `t` (side-relative 0..1 offset, see src/ports.js's autoAnchor) is part
-  // of the slot key, not just element+side: two connections through the
-  // same side no longer necessarily share one midpoint slot, since each
-  // endpoint now slides toward whatever it's aiming at. Rounded so two
-  // connections that land on (near enough) the same spot still share one
-  // pin rather than creating separate coincident-position pins - the exact
-  // bug already found and fixed once for the old always-0.5 case.
-  const slotKeyFor = ref => `${ref.element}|${ref.port}|${(ref.t ?? 0.5).toFixed(3)}`;
-  const sourceSlotKeys = new Set(connections.map(c => slotKeyFor(c.from)));
-
-  // embind wrapper objects can be garbage-collected once nothing in JS
-  // references them, which (per real-world testing against this exact
-  // library) silently drops the pin's registration on the C++ side before
-  // routing runs. Keeping every created pin referenced here until the
-  // router is done avoids that.
-  const keepAlivePins = [];
-  const pinClassIdBySlot = new Map(); // "element|side|t" -> classId
-  let nextClassId = 1;
-
-  function connEndFor(ref) {
-    const shape = shapes.get(ref.element);
-    const dir = SIDE_DIR[ref.port];
-    if (shape && dir) {
-      const slotKey = slotKeyFor(ref);
-      let classId = pinClassIdBySlot.get(slotKey);
-      if (classId == null) {
-        classId = nextClassId++;
-        const { x, y } = proportionalOffset(ref.port, ref.t ?? 0.5);
-        const pinDir = sourceSlotKeys.has(slotKey) ? dir : CONN_DIR_ALL;
-        const pin = new Avoid.ShapeConnectionPin(shape, classId, x, y, true, 0, pinDir);
-        pin.setExclusive(false); // several connections may share this exact port slot
-        keepAlivePins.push(pin);
-        pinClassIdBySlot.set(slotKey, classId);
-      }
-      return new Avoid.ConnEnd(shape, classId);
-    }
-    return new Avoid.ConnEnd(new Avoid.Point(ref.point.x, ref.point.y));
-  }
-
-  const connRefs = connections.map(c => {
-    const connRef = new Avoid.ConnRef(router, connEndFor(c.from), connEndFor(c.to));
-    // Forces the route through a specific point instead of leaving the
-    // whole path to libavoid's own visibility-graph search - used by
-    // src/corridors.js's assignCorridorTracks to spread several
-    // connections sharing one corridor across distinct tracks, rather than
-    // each independently finding its own locally-valid but jointly messy
-    // path. libavoid still owns the actual fine-grained obstacle avoidance
-    // and nudging around each checkpoint.
-    if (c.checkpoints && c.checkpoints.length) {
-      const vector = new Avoid.CheckpointVector();
-      for (const point of c.checkpoints) vector.push_back(new Avoid.Checkpoint(new Avoid.Point(point.x, point.y)));
-      connRef.setRoutingCheckpoints(vector);
-    }
-    return { key: c.key, connRef };
-  });
-  router.processTransaction();
-
-  const routes = new Map();
-  for (const { key, connRef } of connRefs) {
-    const route = connRef.displayRoute();
-    const points = [];
-    for (let i = 0; i < route.ps.size(); i++) { const p = route.ps.get(i); points.push({ x: p.x, y: p.y }); }
-    routes.set(key, points);
-  }
-  router.delete();
-  return routes;
-}
-
-    Object.assign(module.exports, { routeConnections });
   });
   __define("src/ports.js", function (module) {
 // Automatic connection anchoring (v1, replacing the earlier author-declared

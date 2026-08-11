@@ -32,7 +32,7 @@ test("render prints a well-formed SVG document to stdout", () => {
   // gaps gets widened into a corridor for its crossing connections - see
   // src/corridors.js and docs/ROUTING.md's "Corridor widening" (canvas
   // size becomes a minimum, not an exact one, once that happens).
-  assert.match(out, /<svg[^>]*viewBox="0 0 1464 800"/);
+  assert.match(out, /<svg[^>]*viewBox="0 0 1485 800"/);
   assert.match(out, /<\/svg>/);
 });
 

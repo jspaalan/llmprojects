@@ -20,6 +20,8 @@
 // one, whenever widening actually happens (nothing to widen -> identical
 // output, byte-for-byte).
 
+import { SHAPE_BUFFER_DISTANCE } from "./avoidRouting.js";
+
 const isRelated = (a, b) => a === b || a.startsWith(`${b}/`) || b.startsWith(`${a}/`);
 
 function commonAncestorSplit(pathA, pathB) {
@@ -99,9 +101,22 @@ export function findCorridors(resolved) {
 
 const EPS = 1e-6;
 
-// How one insertion (an extra `delta` px at position `cut`) affects a box's
-// extent along one axis, `[start, start+size)`:
-// - entirely before the cut: untouched:
+// How one insertion (an extra `delta` px at position `cut`, relevant only
+// across `crossStart`..`crossEnd` on the OTHER axis - see below) affects a
+// box's extent along one axis, `[start, start+size)` - as a `{dx, dw}`
+// OFFSET to add, not a new absolute extent, and always judged against the
+// box's ORIGINAL (pre-any-insertion) position. That distinction matters
+// once two insertions land on the same axis: applying them one after
+// another to an already-shifted box let an earlier translation push a
+// box's far edge past a *later* insertion's cut, misclassifying a box that
+// never actually spanned that second gap as one that does, and growing it
+// instead of translating it - found via a real example with two widened
+// corridors on the same axis (an ELB between two widened AZ↔ELB gaps),
+// where the ELB column itself came out wrongly stretched. Judging every
+// insertion against the same original extent and summing the (independent)
+// results avoids that entirely.
+// - entirely before the cut, or outside crossStart..crossEnd on the other
+//   axis (not actually part of this corridor - see `adjustBox`): no effect.
 // - straddles it (an ancestor area containing the widened corridor, e.g.
 //   the AWS Cloud frame around a widened AZ↔ELB gap): its OWN start must
 //   stay exactly where the author put it (the whole point of this being a
@@ -110,17 +125,35 @@ const EPS = 1e-6;
 //   found by rendering a real nested example and seeing the outer frame's
 //   border end up drawn *inside* its child's, instead of around it.
 // - entirely at or after the cut: translate.
-function applyInsertion(start, size, cut, delta) {
-  if (start >= cut - EPS) return { start: start + delta, size };
-  if (start + size > cut + EPS) return { start, size: size + delta };
-  return { start, size };
+function insertionEffect(originalStart, originalSize, cut, delta) {
+  if (originalStart >= cut - EPS) return { dx: delta, dw: 0 };
+  if (originalStart + originalSize > cut + EPS) return { dx: 0, dw: delta };
+  return { dx: 0, dw: 0 };
 }
 
 function adjustBox(box, insertions) {
-  let { x, width } = box, { y, height } = box;
-  for (const ins of insertions.x) ({ start: x, size: width } = applyInsertion(x, width, ins.cut, ins.delta));
-  for (const ins of insertions.y) ({ start: y, size: height } = applyInsertion(y, height, ins.cut, ins.delta));
-  return { ...box, x, y, width, height };
+  let dx = 0, dw = 0, dy = 0, dh = 0;
+  // An insertion only applies to boxes that overlap its corridor's own
+  // cross-range on the OTHER axis - not every box at-or-after its cut,
+  // canvas-wide. Without this, two structurally unrelated corridors that
+  // happen to land on the exact same coordinate (found via a real
+  // mirrored layout: AZ1's app↔db gap and AZ2's app↔db gap sit at the
+  // identical y, since the two AZs are symmetric) would each apply to
+  // boxes that only the OTHER one actually concerns - AZ1's own insertion
+  // leaking into AZ2's box and vice versa, double-shifting anything below
+  // both. Scoping by cross-range keeps each insertion local to the boxes
+  // actually on one side or the other of that specific corridor.
+  for (const ins of insertions.x) {
+    if (box.y >= ins.crossEnd - EPS || box.y + box.height <= ins.crossStart + EPS) continue;
+    const e = insertionEffect(box.x, box.width, ins.cut, ins.delta);
+    dx += e.dx; dw += e.dw;
+  }
+  for (const ins of insertions.y) {
+    if (box.x >= ins.crossEnd - EPS || box.x + box.width <= ins.crossStart + EPS) continue;
+    const e = insertionEffect(box.y, box.height, ins.cut, ins.delta);
+    dy += e.dx; dh += e.dw;
+  }
+  return { ...box, x: box.x + dx, y: box.y + dy, width: box.width + dw, height: box.height + dh };
 }
 
 // Widens every corridor whose demand needs more room than it currently has,
@@ -129,15 +162,24 @@ function adjustBox(box, insertions) {
 // anything that contains the gap) rather than resizing any area the author
 // actually declared a size for. `trackPitch` is how much width one more
 // connection sharing a corridor is assumed to need; `margin` the clearance
-// kept on each side of the busiest point. Returns `resolved` unchanged
-// (same object) if no corridor needed widening.
-export function widenCorridors(resolved, { trackPitch = 14, margin = 6 } = {}) {
+// kept on each side of the busiest point. `bufferReserve` is *additional*
+// width reserved purely for avoidRouting.js's `shapeBufferDistance`
+// clearance - both edges of the gap eat into the routable width by that
+// same buffer amount, so without it a wider global buffer setting can
+// silently shrink an exactly-sized corridor back below what its own
+// connections need (found by testing: raising shapeBufferDistance without
+// a matching corridor reserve made libavoid fail silently and fall back to
+// straight lines through obstacles in the busiest corridor); defaults to
+// matching whatever avoidRouting.js actually uses, so the two settings
+// don't have to be kept in sync by hand at every call site. Returns
+// `resolved` unchanged (same object) if no corridor needed widening.
+export function widenCorridors(resolved, { trackPitch = 14, margin = 6, bufferReserve = SHAPE_BUFFER_DISTANCE * 2 } = {}) {
   const corridors = findCorridors(resolved);
   const insertions = { x: [], y: [] };
   for (const c of corridors) {
-    const needed = margin * 2 + c.demand * trackPitch;
+    const needed = margin * 2 + c.demand * trackPitch + bufferReserve;
     const have = c.gapEnd - c.gapStart;
-    if (needed > have) insertions[c.axis].push({ cut: c.gapEnd, delta: needed - have });
+    if (needed > have) insertions[c.axis].push({ cut: c.gapEnd, delta: needed - have, crossStart: c.crossStart, crossEnd: c.crossEnd });
   }
   if (!insertions.x.length && !insertions.y.length) return resolved;
 
@@ -172,35 +214,51 @@ function midpointAlong(box, axis) {
 }
 
 // For every corridor with more than one connection sharing it, spreads
-// them across evenly spaced "tracks" along the corridor's length
-// (crossStart..crossEnd) and returns Map(connection key -> {x, y}), a
-// single checkpoint per connection at its assigned track, centered on the
-// corridor's width (gapStart..gapEnd's midpoint). Call this on the SAME
-// (already widened) resolved geometry that will actually be rendered -
-// track positions are only meaningful relative to the final gap size.
-// Intended to be handed to avoidRouting.js as each connection's
+// them across evenly spaced "tracks" and returns Map(connection key ->
+// {x, y}), a single checkpoint per connection at its assigned track,
+// centered on the corridor's width (gapStart..gapEnd's midpoint). Call this
+// on the SAME (already widened) resolved geometry that will actually be
+// rendered - track positions are only meaningful relative to the final gap
+// size. Intended to be handed to avoidRouting.js as each connection's
 // `checkpoints` - libavoid still does the actual fine-grained obstacle
 // avoidance and nudging around the assigned track, this only decides which
 // track each connection should aim for.
-export function assignCorridorTracks(resolved) {
+export function assignCorridorTracks(resolved, { trackPitch = 14 } = {}) {
   const checkpoints = new Map();
   for (const corridor of findCorridors(resolved)) {
     if (corridor.connections.length < 2) continue; // nothing to separate
     const otherAxis = corridor.axis === "x" ? "y" : "x";
     const center = (corridor.gapStart + corridor.gapEnd) / 2;
-    const span = corridor.crossEnd - corridor.crossStart;
 
-    const ordered = [...corridor.connections].sort((p, q) => {
-      const posOf = ({ connection }) => {
-        const fromBox = resolved.boxes.get(connection.from.element);
-        const toBox = resolved.boxes.get(connection.to.element);
-        return (midpointAlong(fromBox, otherAxis) + midpointAlong(toBox, otherAxis)) / 2;
-      };
-      return posOf(p) - posOf(q);
-    });
+    const posOf = ({ connection }) => {
+      const fromBox = resolved.boxes.get(connection.from.element);
+      const toBox = resolved.boxes.get(connection.to.element);
+      return (midpointAlong(fromBox, otherAxis) + midpointAlong(toBox, otherAxis)) / 2;
+    };
+    const ordered = [...corridor.connections].sort((p, q) => posOf(p) - posOf(q));
+
+    // Tracks are spread across where these connections' own endpoints
+    // actually sit (clamped into the corridor's real length), NOT the full
+    // crossStart..crossEnd - that range is the whole overlap between the
+    // two AREAS, which is typically far bigger than the handful of small
+    // elements actually using this corridor. Using the full area range
+    // built a checkpoint for a connection between two small, closely
+    // spaced boxes that could land far outside either box's own extent,
+    // forcing a pointless loop out and back - found by rendering a real
+    // example (an ELB's connections looping far above the ELB itself to
+    // reach a checkpoint that had nothing to do with where anything
+    // actually was).
+    const positions = ordered.map(posOf);
+    const dataCenter = (positions[0] + positions.at(-1)) / 2;
+    const minSpan = (ordered.length - 1) * trackPitch;
+    const span = Math.max(positions.at(-1) - positions[0], minSpan);
+    const clampedStart = Math.max(corridor.crossStart, dataCenter - span / 2);
+    const clampedEnd = Math.min(corridor.crossEnd, dataCenter + span / 2);
 
     ordered.forEach(({ key }, index) => {
-      const track = corridor.crossStart + ((index + 0.5) / ordered.length) * span;
+      const track = ordered.length === 1
+        ? clampedStart
+        : clampedStart + (index / (ordered.length - 1)) * (clampedEnd - clampedStart);
       checkpoints.set(key, corridor.axis === "x" ? { x: center, y: track } : { x: track, y: center });
     });
   }

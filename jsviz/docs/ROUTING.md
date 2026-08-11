@@ -96,18 +96,31 @@ call (`src/avoidRouting.js`), covering the whole canvas at once:
   6-line reproduction against the raw libavoid-js API before fixing.
   Regression test: `test/avoidRouting.test.js` ("two connections sharing
   one undeclared port slot don't corrupt each other's route").
-- **A small (2px) `shapeBufferDistance`, not libavoid's default of 0.** A
-  route running exactly flush along an unrelated shape's boundary (not
-  through its interior) is a perfectly valid, sometimes even shortest,
-  orthogonal path with zero buffer - found via a real diagram where several
-  connections ran flush along shape edges instead of visibly clearing them.
-  Kept modest rather than generous (e.g. 6-8px): tested against
-  examples/aws-reference.kaavandinho.json's tightest corridor (an ELB
-  squeezed between neighbouring subnets) and found that too large a buffer
-  makes that corridor geometrically infeasible for orthogonal routing -
-  libavoid then fails *silently*, falling back to a straight
-  as-the-crow-flies line straight through obstacles between the two
-  shapes' centres, which is worse than the hugging this is meant to fix.
+- **A `shapeBufferDistance` of 3.5px, not libavoid's default of 0**
+  (`SHAPE_BUFFER_DISTANCE` in `src/avoidRouting.js`). A route running
+  exactly flush along an unrelated shape's boundary (not through its
+  interior) is a perfectly valid, sometimes even shortest, orthogonal path
+  with zero buffer - found via a real diagram where several connections ran
+  flush along shape edges instead of visibly clearing them. Not a rounder,
+  larger number: swept in 0.1px steps against examples/aws-reference.
+  kaavandinho.json (with corridor widening below already reserving room for
+  whatever this value is) and found libavoid's routing becomes infeasible
+  somewhere between 3.9 and 4 in a few spots unrelated to any corridor -
+  past that point it fails *silently*, falling back to a straight
+  as-the-crow-flies line through every obstacle between the two shapes'
+  centres, which is worse than the hugging this is meant to fix. 3.5 keeps
+  a small margin below the observed breaking point.
+- **Nudging enabled for shared/touching colinear segments between
+  *different* connectors** (`RoutingOption.nudgeOrthogonalTouchingColinear
+  Segments`, `...SegmentsConnectedToShapes`, `...SharedPathsWithCommon
+  EndPoint` - all off by default in libavoid-js). Two unrelated connections
+  can legitimately want the exact same straight path for a stretch (e.g.
+  two adjacent sources both heading into the same corridor -
+  assignCorridorTracks below only pins each one's position *at* the
+  corridor, not along their whole route); without nudging they render as
+  one visually merged line, and a reader can no longer tell which end
+  belongs to which. Found via a real diagram where two connections leaving
+  adjacent boxes shared one indistinguishable overlapping run.
 - **Graceful fallback**: if libavoid can't be loaded (WASM unavailable),
   rendering falls back to the plain per-connection stub-based router
   (`src/router.js`) for *all* connections in that render, never a mix of
@@ -164,7 +177,7 @@ just widens it, on demand, when several connections need to share it.
   than guessed at.
 - **`widenCorridors`** inserts extra space at the far side of any corridor
   whose demand (connection count) needs more room than it currently has.
-  Every box is adjusted along each axis independently via `applyInsertion`:
+  Every box is adjusted along each axis independently via `insertionEffect`:
   a box entirely before the cut is untouched; a box entirely at/after it is
   *translated*; a box that *spans* the cut (an ancestor area containing the
   widened gap, e.g. a VPC frame around a widened AZ↔ELB gap) has its size
@@ -174,12 +187,35 @@ just widens it, on demand, when several connections need to share it.
   added. No area's own declared size is ever shrunk or grown to make room
   for a sibling - only pushed further away, or (for an ancestor) grown to
   keep containing its children.
+  - **Every insertion is judged against each box's ORIGINAL position, and
+    its effects summed independently**, never applied one after another to
+    an already-shifted box. Found as a real bug: two widened corridors on
+    the same axis (an ELB sitting directly between AZ1↔ELB and AZ2↔ELB, two
+    separate corridors) let the first insertion's translation push the ELB
+    column's far edge past the *second* corridor's cut, misclassifying it
+    as spanning that gap and wrongly growing it instead of just translating
+    it along with everything else.
+  - **Each insertion only affects boxes that overlap its own corridor's
+    cross-range on the other axis** - not every box at-or-after its cut,
+    canvas-wide. Found as a second real bug in a mirrored layout: AZ1's
+    `app`↔`db` gap and AZ2's `app`↔`db` gap sit at the *exact same*
+    y-coordinate (the two AZs are symmetric), so treating either insertion
+    as a canvas-wide cut line let AZ1's own widening leak into AZ2's
+    identical-coordinate gap and vice versa, double-widening both from a
+    single corridor's demand.
 - **`canvas.width`/`height` become a minimum, not an exact size**, once
   widening actually happens (agreed explicitly with the user as an
   acceptable semantic change - nothing to widen still means byte-identical
   output). `renderResolvedDiagram` calls `widenCorridors` unconditionally;
   it's a no-op (same object back) for the common case of no crowded
   corridors.
+- **A `bufferReserve` matching `SHAPE_BUFFER_DISTANCE`** is folded into how
+  much room a corridor needs, on top of `margin` and the per-connection
+  `trackPitch` - both edges of a gap eat into its routable width by the
+  router's buffer amount, so without this, raising the global buffer
+  setting could silently shrink an exactly-sized corridor back below what
+  its own connections need. Defaults to matching `src/avoidRouting.js`'s
+  actual value so the two never drift out of sync by hand.
 - **Known v1 limitation**: a connection's explicit `waypoints` (SPEC §6,
   absolute canvas px) are not shifted by widening - they're a rarely-used
   authoring escape hatch, and combining hand-placed absolute points with
@@ -196,8 +232,16 @@ they can bunch up or cross each other pointlessly within the corridor
 that's now spacious enough to keep them apart.
 
 - **`assignCorridorTracks`** (`src/corridors.js`) spreads a corridor's
-  connections evenly across its length (`crossStart`..`crossEnd`, exposed
-  by `findCorridors` alongside its width), one connection per track.
+  connections evenly across a length centered on where they actually sit -
+  NOT the full `crossStart`..`crossEnd` overlap between the two areas
+  (exposed by `findCorridors` alongside the corridor's width), which is
+  typically far bigger than the handful of small elements actually using
+  it. Found as a real bug: using the full area-to-area overlap assigned an
+  ELB's own connections a checkpoint far outside the ELB's own box, forcing
+  a pointless loop out and back to reach it - the local span is derived
+  from the connections' own endpoints instead, only falling back to the
+  corridor's full length if that's needed to keep a minimum `trackPitch`
+  between tracks, and clamped to never exceed `crossStart`/`crossEnd`.
 - **Ordered by actual position, not declaration order**: each connection is
   sorted by the average position of its two endpoints along the corridor's
   length, so tracks end up in the same order the connections' real

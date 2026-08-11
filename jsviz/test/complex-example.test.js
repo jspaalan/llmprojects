@@ -54,7 +54,7 @@ test("renders to well-formed, non-trivial SVG", async () => {
   // into corridors for their crossing connections - see src/corridors.js.
   // canvas.width/height become a minimum, not an exact size, once that
   // happens (docs/ROUTING.md's "Corridor widening").
-  assert.match(svg, /^<svg viewBox="0 0 1724 1062"/);
+  assert.match(svg, /^<svg viewBox="0 0 1752 1083"/);
   assert.match(svg, /<\/svg>$/);
   assert.equal((svg.match(/<g /g) || []).length > 30, true, "expects dozens of element/frame/badge groups");
   assert.equal((svg.match(/<path /g) || []).length, 22 + 2, "22 connections plus 2 arrowhead marker paths");

@@ -86,22 +86,47 @@ function proportionalOffset(side, t) {
 // boxes: Map(id -> {x,y,width,height}) for every element/frame/overlay box
 // obstacleIds: Set(id) of the subset of `boxes` that should block routing
 // Returns Map(key -> [{x,y}, ...]) or throws if libavoid can't be loaded.
+// libavoid's shapeBufferDistance defaults to 0: a route hugging a shape's
+// boundary exactly (not entering it) is a perfectly valid, sometimes even
+// shortest, path - found via a real diagram where several connections ran
+// flush along an unrelated box's edge instead of visibly clearing it. A
+// larger value makes tightly-packed real corridors geometrically infeasible
+// for orthogonal routing - libavoid then fails *silently*, falling back to
+// a straight as-the-crow-flies line through every obstacle in between,
+// which is worse than the hugging this is meant to fix - see
+// src/corridors.js's `widenCorridors`, which is told this exact value
+// (`BUFFER_RESERVE` there) so a widened corridor always reserves enough
+// room for it up front, instead of the two settings silently fighting each
+// other. Exported so renderer.js can pass the same number to both.
+//
+// 3.5, not a rounder/larger number: even with corridors reserving room for
+// it, examples/aws-reference.kaavandinho.json has a few tight spots
+// (unrelated to any corridor - found to fail even with corridor widening
+// disabled entirely) where libavoid's own routing becomes infeasible
+// somewhere between 3.9 and 4 and it silently falls back to the same
+// straight-through-everything failure mode. Swept in 0.1 steps against
+// that real example to find the highest value that still produces zero
+// obstacle crossings, then kept a small margin below it.
+export const SHAPE_BUFFER_DISTANCE = 3.5;
+
 export async function routeConnections({ connections, boxes, obstacleIds }) {
   const Avoid = await loadAvoid();
   const router = new Avoid.Router(Avoid.RouterFlag.OrthogonalRouting.value);
-  // libavoid's shapeBufferDistance defaults to 0: a route hugging a shape's
-  // boundary exactly (not entering it) is a perfectly valid, sometimes even
-  // shortest, path - found via a real diagram where several connections ran
-  // flush along an unrelated box's edge instead of visibly clearing it. This
-  // gives every route a small clearance margin from every obstacle it
-  // doesn't actually connect to. Kept modest (2px, not e.g. 6-8px): tested
-  // against examples/aws-reference.kaavandinho.json's tightest corridor
-  // (elbApp squeezed between neighbouring subnets) and found that too large
-  // a buffer makes that corridor geometrically infeasible for orthogonal
-  // routing - libavoid then fails silently and falls back to a straight
-  // as-the-crow-flies line between the two shapes' centres, ignoring
-  // obstacles entirely (worse than the hugging this is meant to fix).
-  router.setRoutingParameter(Avoid.RoutingParameter.shapeBufferDistance, 2);
+  router.setRoutingParameter(Avoid.RoutingParameter.shapeBufferDistance, SHAPE_BUFFER_DISTANCE);
+  // Two unrelated connections can legitimately want the exact same
+  // straight-line path for a stretch (e.g. two adjacent sources both
+  // heading into the same shared corridor - src/corridors.js's
+  // assignCorridorTracks only pins each one's position *at* the corridor,
+  // not along their whole route) - without nudging they render as one
+  // indistinguishable overlapping line, and a reader can no longer tell
+  // which end belongs to which. These options ask libavoid to separate
+  // touching/shared colinear segments between *different* connectors
+  // instead of leaving them exactly overlapping - off by default in
+  // libavoid-js, found by testing a real diagram where two connections
+  // leaving adjacent boxes shared one visually-merged horizontal run.
+  router.setRoutingOption(Avoid.RoutingOption.nudgeOrthogonalTouchingColinearSegments, true);
+  router.setRoutingOption(Avoid.RoutingOption.nudgeOrthogonalSegmentsConnectedToShapes, true);
+  router.setRoutingOption(Avoid.RoutingOption.nudgeSharedPathsWithCommonEndPoint, true);
 
   const shapes = new Map();
   for (const id of obstacleIds) {
