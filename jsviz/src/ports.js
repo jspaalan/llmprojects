@@ -31,7 +31,7 @@ export function pickSide(fromBox, toBox) {
 // clear the corner left nothing to absorb that - found by rendering a real
 // diagram and measuring an arrow landing 10px from a corner whose radius is
 // 12px, visibly clipping the curve instead of hitting the flat edge.
-const CORNER_MARGIN = 20;
+export const CORNER_MARGIN = 20;
 
 // Where along a box's given side (0 = its start corner, 1 = its end corner)
 // a connection heading toward `otherBox` should attach - not always the

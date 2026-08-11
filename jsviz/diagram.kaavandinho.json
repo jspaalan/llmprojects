@@ -1,6 +1,7 @@
 {
   "language": "kaavandinho",
   "version": 1,
+  "_debug": { "revision": "2026-08-11", "note": "browser demo default diagram - used to test corridor widening on the demo file" },
   "title": "DM architecture (Kaavandinho nested-areas demo)",
   "canvas": { "width": 1400, "height": 800 },
   "area": {

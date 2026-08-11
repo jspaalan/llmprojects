@@ -4,6 +4,30 @@ import { renderDiagram, renderResolvedDiagram, renderElkComparisonDiagram, rende
 import { toDom } from "./src/vdom.js";
 import { parseDrawio } from "./src/importers/drawio.js";
 import { convertToKaavandinho } from "./src/importers/toKaavandinho.js";
+import { SHAPE_BUFFER_DISTANCE } from "./src/avoidRouting.js";
+import { CORNER_MARGIN } from "./src/ports.js";
+
+// Read directly from the actual live modules, never hand-copied, so this
+// can never itself be the stale thing when diagnosing "is my fix actually
+// loaded" (a real recurring problem testing the standalone file:// build,
+// which browsers can cache surprisingly aggressively - see docs/STANDALONE.
+// md). tools/build-bundle.js additionally logs a git commit stamp right
+// before this, since that's genuinely build-specific and not something a
+// runtime import can see.
+console.log(`[Kaavando] routing constants: SHAPE_BUFFER_DISTANCE=${SHAPE_BUFFER_DISTANCE} CORNER_MARGIN=${CORNER_MARGIN}`);
+
+// Logs whatever a loaded document's own `_debug` field says (an ad-hoc,
+// author-set marker - see e.g. examples/aws-reference.kaavandinho.json -
+// not a real Kaavandinho schema field, just a convention for telling loaded
+// example fixtures apart during manual testing) plus the File object's own
+// size/mtime, which needs no cooperation from the file's content at all and
+// so can't itself go stale - both printed after every "Browse…" import so
+// it's obvious which exact file version actually got loaded.
+function logLoadedFile(file, data) {
+  const stamp = file ? `${file.name} (${file.size}B, mtime ${new Date(file.lastModified).toISOString()})` : "(no file)";
+  const debug = data && typeof data === "object" ? data._debug : undefined;
+  console.log(`[Kaavando] loaded ${stamp}${debug ? ` _debug=${JSON.stringify(debug)}` : ""}`);
+}
 
 const host = document.querySelector("#diagram");
 const error = document.querySelector("#error");
@@ -144,6 +168,7 @@ importFile?.addEventListener("change", async () => {
     const parsed = parseDrawio(xml, file.name);
     const { document: doc, warnings: importWarnings } = convertToKaavandinho(parsed, { title: file.name });
     currentData = doc;
+    logLoadedFile(file, doc);
     engine = "libavoid";
     const result = await applyRender(currentData, engine);
     if (!result) return;
@@ -174,6 +199,7 @@ loadFile?.addEventListener("change", async () => {
   try {
     const text = await file.text();
     currentData = JSON.parse(text);
+    logLoadedFile(file, currentData);
     engine = "libavoid";
     const result = await applyRender(currentData, engine);
     if (!result) return;

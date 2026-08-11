@@ -8,6 +8,7 @@
     if (!__cache[id]) { const module = { exports: {} }; __cache[id] = module; __modules[id](module); }
     return __cache[id].exports;
   }
+  console.log("[Kaavando] bundle fingerprint 42022fc1de");
   __define("app.js", function (module) {
 const { validateModel } = __require("src/model.js");
 const { resolveDocument } = __require("src/areas.js");
@@ -15,6 +16,30 @@ const { renderDiagram, renderResolvedDiagram, renderElkComparisonDiagram, render
 const { toDom } = __require("src/vdom.js");
 const { parseDrawio } = __require("src/importers/drawio.js");
 const { convertToKaavandinho } = __require("src/importers/toKaavandinho.js");
+const { SHAPE_BUFFER_DISTANCE } = __require("src/avoidRouting.js");
+const { CORNER_MARGIN } = __require("src/ports.js");
+// Read directly from the actual live modules, never hand-copied, so this
+// can never itself be the stale thing when diagnosing "is my fix actually
+// loaded" (a real recurring problem testing the standalone file:// build,
+// which browsers can cache surprisingly aggressively - see docs/STANDALONE.
+// md). tools/build-bundle.js additionally logs a git commit stamp right
+// before this, since that's genuinely build-specific and not something a
+// runtime import can see.
+console.log(`[Kaavando] routing constants: SHAPE_BUFFER_DISTANCE=${SHAPE_BUFFER_DISTANCE} CORNER_MARGIN=${CORNER_MARGIN}`);
+
+// Logs whatever a loaded document's own `_debug` field says (an ad-hoc,
+// author-set marker - see e.g. examples/aws-reference.kaavandinho.json -
+// not a real Kaavandinho schema field, just a convention for telling loaded
+// example fixtures apart during manual testing) plus the File object's own
+// size/mtime, which needs no cooperation from the file's content at all and
+// so can't itself go stale - both printed after every "Browse…" import so
+// it's obvious which exact file version actually got loaded.
+function logLoadedFile(file, data) {
+  const stamp = file ? `${file.name} (${file.size}B, mtime ${new Date(file.lastModified).toISOString()})` : "(no file)";
+  const debug = data && typeof data === "object" ? data._debug : undefined;
+  console.log(`[Kaavando] loaded ${stamp}${debug ? ` _debug=${JSON.stringify(debug)}` : ""}`);
+}
+
 const host = document.querySelector("#diagram");
 const error = document.querySelector("#error");
 const toggle = document.querySelector("#grid-toggle");
@@ -154,6 +179,7 @@ importFile?.addEventListener("change", async () => {
     const parsed = parseDrawio(xml, file.name);
     const { document: doc, warnings: importWarnings } = convertToKaavandinho(parsed, { title: file.name });
     currentData = doc;
+    logLoadedFile(file, doc);
     engine = "libavoid";
     const result = await applyRender(currentData, engine);
     if (!result) return;
@@ -184,6 +210,7 @@ loadFile?.addEventListener("change", async () => {
   try {
     const text = await file.text();
     currentData = JSON.parse(text);
+    logLoadedFile(file, currentData);
     engine = "libavoid";
     const result = await applyRender(currentData, engine);
     if (!result) return;
@@ -198,6 +225,296 @@ loadFile?.addEventListener("change", async () => {
 
 start();
 
+  });
+  __define("src/ports.js", function (module) {
+// Automatic connection anchoring (v1, replacing the earlier author-declared
+// port model - see docs/SPEC.md's note on anchors and docs/ROADMAP.md's
+// "Partitioned ELK experiment"). Kaavandinho no longer lets a document
+// declare which side of a box, or which of several slots on a side, a
+// connection attaches to - a connection just names two element/frame ids,
+// and the renderer/router always picks a sensible attachment point on its
+// own, deliberately mirroring how ELK's own edge model has no per-edge
+// declared side either: `{ sources: [id], targets: [id] }` is all ELK ever
+// takes, and it decides the rest.
+//
+// The chosen side is whichever of the box's four sides most directly faces
+// the other endpoint (compare the vector between box centers against its
+// dominant axis) - the same simple heuristic a person sketching an
+// architecture diagram by hand would use without thinking about it.
+function pickSide(fromBox, toBox) {
+  const dx = (toBox.x + toBox.width / 2) - (fromBox.x + fromBox.width / 2);
+  const dy = (toBox.y + toBox.height / 2) - (fromBox.y + fromBox.height / 2);
+  if (Math.abs(dx) >= Math.abs(dy)) return dx >= 0 ? "right" : "left";
+  return dy >= 0 ? "bottom" : "top";
+}
+
+// How far a slid anchor is kept from a side's own corners, so it's never
+// mistaken for a corner attachment - capped at a third of the side's length
+// for small boxes, where a fixed px margin would otherwise leave no room to
+// slide at all. Bigger than the renderer's actual corner radius (12px for
+// `node`s, the largest kind uses - src/renderer.js's `drawElement`), not
+// equal to it: libavoid's nudging (src/avoidRouting.js, enabled so unrelated
+// overlapping connections stay visually distinguishable) can shift a
+// connector's final attachment point by a couple of px from the exact pin
+// position to make room for a neighbour, and a margin sized to only just
+// clear the corner left nothing to absorb that - found by rendering a real
+// diagram and measuring an arrow landing 10px from a corner whose radius is
+// 12px, visibly clipping the curve instead of hitting the flat edge.
+const CORNER_MARGIN = 20;
+
+// Where along a box's given side (0 = its start corner, 1 = its end corner)
+// a connection heading toward `otherBox` should attach - not always the
+// midpoint (t=0.5): sliding the point toward whichever end faces `otherBox`
+// removes the dogleg a fixed midpoint forces whenever the other endpoint
+// sits well off to one side, the same shortcut a person sketching this by
+// hand would take by eye. Falls back to the exact midpoint when there's no
+// `otherBox` to aim at (e.g. a bare fixed point with nothing to align to).
+function slideFraction(sideLength, ownStart, otherCenter) {
+  const margin = Math.min(CORNER_MARGIN, sideLength / 3);
+  const target = Math.min(Math.max(otherCenter, ownStart + margin), ownStart + sideLength - margin);
+  return (target - ownStart) / sideLength;
+}
+
+// The point on a box's given side, `t` (0..1) of the way along it - t=0.5 is
+// the midpoint `sidePoint` used to return unconditionally; see `autoAnchor`.
+function sidePointAt(box, side, t) {
+  switch (side) {
+    case "top": return { x: box.x + box.width * t, y: box.y };
+    case "bottom": return { x: box.x + box.width * t, y: box.y + box.height };
+    case "left": return { x: box.x, y: box.y + box.height * t };
+    case "right": return { x: box.x + box.width, y: box.y + box.height * t };
+  }
+}
+
+// The midpoint of a box's given side, in absolute canvas px.
+function sidePoint(box, side) {
+  return sidePointAt(box, side, 0.5);
+}
+
+// The side, point and side-relative offset (`t`, 0..1) a connection should
+// leave `fromBox` at, heading toward `toBox` - see `slideFraction` for why
+// this isn't always the side's exact midpoint. `t` is exposed alongside
+// `point` because avoidRouting.js's libavoid pins are addressed
+// proportionally, not by absolute px.
+function autoAnchor(fromBox, toBox) {
+  const side = pickSide(fromBox, toBox);
+  const horizontal = side === "top" || side === "bottom";
+  const t = horizontal
+    ? slideFraction(fromBox.width, fromBox.x, toBox.x + toBox.width / 2)
+    : slideFraction(fromBox.height, fromBox.y, toBox.y + toBox.height / 2);
+  return { side, point: sidePointAt(fromBox, side, t), t };
+}
+
+    Object.assign(module.exports, { pickSide, sidePoint, autoAnchor, CORNER_MARGIN });
+  });
+  __define("src/avoidRouting.js", function (module) {
+// Obstacle-avoiding connection routing via libavoid-js (WASM port of
+// Adaptagrams' libavoid - https://www.adaptagrams.org, algorithm published
+// in Wybrow/Marriott/Stuckey "Orthogonal Connector Routing", Graph Drawing
+// 2009). See docs/ROUTING.md for why this library and not ELK: libavoid's
+// whole purpose is routing connectors between FIXED shapes, unlike ELK
+// (or any real layout engine), which decides shape positions itself - a
+// non-starter given Kaavandinho's stability contract (areas/elements are
+// never algorithmically repositioned).
+//
+// One global Router per render call, covering the whole canvas: every real
+// element (not area frames - those are visual only, not obstacles) is
+// registered as a fixed-position obstacle. This is deliberately a single
+// flat graph rather than one per area, confirmed by experiment to need no
+// bespoke "boundary crossing point" algorithm of our own - a cross-area
+// connection's crossing point simply falls out of the same global
+// visibility-graph search that avoids every other obstacle, since a frame
+// (not being an obstacle) is transparent to it.
+//
+// A connection endpoint on a real element's declared port becomes a
+// proportional ShapeConnectionPin. Only *source* (the connection's "from")
+// pins get a single strict visibility direction matching their side
+// (top/right/bottom/left) - this is what makes the router exit a "bottom"
+// port heading straight down before routing, doing at the library level
+// what src/router.js's stub logic approximates by hand for the no-libavoid
+// fallback. Destination ("to") pins get ConnDirAll instead: found by
+// testing against a real diagram (a vertical chain of closely-stacked
+// elements, one hop apart) that constraining *both* ends produces short,
+// perfectly legal, but wildly non-minimal routes - libavoid's A* search
+// can loop a connector out and around neighbouring shapes to satisfy a
+// strict *entry* direction even when a near-straight line already
+// satisfies every obstacle constraint, and tight real-world spacing (not
+// the generously-spaced spike fixtures used earlier) makes this common,
+// not an edge case. Loosening only the entry side keeps the exit-side fix
+// this same mechanism was built for (see below) while eliminating the
+// loop; a slot that's only ever used as a destination gets the loose
+// constraint, one that's ever used as a source keeps the strict one, since
+// a single shared pin (see below) can only hold one direction value.
+// Corner ports and connections to a frame's boundary (frames have no
+// ShapeRef to pin to) fall back to a bare fixed point.
+//
+// One pin per (element, side, t) slot, shared by every connection that
+// lands on it, not one fresh pin per connection endpoint. `t` (src/ports.js's
+// autoAnchor - a side-relative 0..1 offset, not always the midpoint: it
+// slides toward whatever the connection is aiming at, to avoid a pointless
+// dogleg down to a fixed midpoint) means two connections through the same
+// side usually get distinct slots now, but can still coincide (aiming at
+// roughly the same place). Found by testing against a real multi-connection
+// diagram (examples/aws-reference.kaavandinho.json): when they do coincide,
+// giving each its own ShapeConnectionPin at the identical position makes
+// libavoid silently mishandle the second+ one - not a crash, but its
+// connector gets routed as if unpinned, starting from the shape's
+// bounding-box centre in a straight line through whatever obstacles happen
+// to be in the way, which is exactly the "arrows cut through boxes" symptom
+// this fixed. setExclusive(false) is what makes sharing one pin across
+// several ConnRefs valid in the first place (ShapeConnectionPin defaults to
+// exclusive - one connector only - which is what motivated the original,
+// now-replaced "fresh pin every time" workaround).
+
+const SIDE_DIR = { top: 1, right: 8, bottom: 2, left: 4 }; // Avoid::ConnDirFlag: Up=1 Down=2 Left=4 Right=8 (Y grows downward, like SVG)
+const CONN_DIR_ALL = 15;
+
+let avoidPromise;
+function loadAvoid() {
+  if (!avoidPromise) {
+    avoidPromise = import("libavoid-js").then(({ AvoidLib }) => AvoidLib.load().then(() => AvoidLib.getInstance()));
+  }
+  return avoidPromise;
+}
+
+function proportionalOffset(side, t) {
+  switch (side) {
+    case "top": return { x: t, y: 0 };
+    case "bottom": return { x: t, y: 1 };
+    case "left": return { x: 0, y: t };
+    case "right": return { x: 1, y: t };
+  }
+}
+
+// connections: [{ key, from: {element, port, point, t}, to: {...},
+//   checkpoints? }] - `port` is the side src/ports.js auto-picked for this
+//   endpoint, `point` its canvas-px position on that side and `t` that same
+//   position as a 0..1 side-relative offset (or a bare fixed point with no
+//   `t` for corners/frame boundaries, which have no ShapeRef to pin to).
+//   `checkpoints`, if present, is `[{x, y}, ...]` canvas-px points the route
+//   is forced through in order (src/corridors.js's assignCorridorTracks).
+// boxes: Map(id -> {x,y,width,height}) for every element/frame/overlay box
+// obstacleIds: Set(id) of the subset of `boxes` that should block routing
+// Returns Map(key -> [{x,y}, ...]) or throws if libavoid can't be loaded.
+// libavoid's shapeBufferDistance defaults to 0: a route hugging a shape's
+// boundary exactly (not entering it) is a perfectly valid, sometimes even
+// shortest, path - found via a real diagram where several connections ran
+// flush along an unrelated box's edge instead of visibly clearing it. A
+// larger value makes tightly-packed real corridors geometrically infeasible
+// for orthogonal routing - libavoid then fails *silently*, falling back to
+// a straight as-the-crow-flies line through every obstacle in between,
+// which is worse than the hugging this is meant to fix - see
+// src/corridors.js's `widenCorridors`, which is told this exact value
+// (`BUFFER_RESERVE` there) so a widened corridor always reserves enough
+// room for it up front, instead of the two settings silently fighting each
+// other. Exported so renderer.js can pass the same number to both.
+//
+// 3.5, not a rounder/larger number: even with corridors reserving room for
+// it, examples/aws-reference.kaavandinho.json has a few tight spots
+// (unrelated to any corridor - found to fail even with corridor widening
+// disabled entirely) where libavoid's own routing becomes infeasible
+// somewhere between 3.9 and 4 and it silently falls back to the same
+// straight-through-everything failure mode. Swept in 0.1 steps against
+// that real example to find the highest value that still produces zero
+// obstacle crossings, then kept a small margin below it.
+const SHAPE_BUFFER_DISTANCE = 3.5;
+
+async function routeConnections({ connections, boxes, obstacleIds }) {
+  const Avoid = await loadAvoid();
+  const router = new Avoid.Router(Avoid.RouterFlag.OrthogonalRouting.value);
+  router.setRoutingParameter(Avoid.RoutingParameter.shapeBufferDistance, SHAPE_BUFFER_DISTANCE);
+  // Two unrelated connections can legitimately want the exact same
+  // straight-line path for a stretch (e.g. two adjacent sources both
+  // heading into the same shared corridor - src/corridors.js's
+  // assignCorridorTracks only pins each one's position *at* the corridor,
+  // not along their whole route) - without nudging they render as one
+  // indistinguishable overlapping line, and a reader can no longer tell
+  // which end belongs to which. These options ask libavoid to separate
+  // touching/shared colinear segments between *different* connectors
+  // instead of leaving them exactly overlapping - off by default in
+  // libavoid-js, found by testing a real diagram where two connections
+  // leaving adjacent boxes shared one visually-merged horizontal run.
+  router.setRoutingOption(Avoid.RoutingOption.nudgeOrthogonalTouchingColinearSegments, true);
+  router.setRoutingOption(Avoid.RoutingOption.nudgeOrthogonalSegmentsConnectedToShapes, true);
+  router.setRoutingOption(Avoid.RoutingOption.nudgeSharedPathsWithCommonEndPoint, true);
+
+  const shapes = new Map();
+  for (const id of obstacleIds) {
+    const box = boxes.get(id);
+    if (!box) continue;
+    const poly = new Avoid.Rectangle(new Avoid.Point(box.x, box.y), new Avoid.Point(box.x + box.width, box.y + box.height));
+    shapes.set(id, new Avoid.ShapeRef(router, poly));
+  }
+
+  // `t` (side-relative 0..1 offset, see src/ports.js's autoAnchor) is part
+  // of the slot key, not just element+side: two connections through the
+  // same side no longer necessarily share one midpoint slot, since each
+  // endpoint now slides toward whatever it's aiming at. Rounded so two
+  // connections that land on (near enough) the same spot still share one
+  // pin rather than creating separate coincident-position pins - the exact
+  // bug already found and fixed once for the old always-0.5 case.
+  const slotKeyFor = ref => `${ref.element}|${ref.port}|${(ref.t ?? 0.5).toFixed(3)}`;
+  const sourceSlotKeys = new Set(connections.map(c => slotKeyFor(c.from)));
+
+  // embind wrapper objects can be garbage-collected once nothing in JS
+  // references them, which (per real-world testing against this exact
+  // library) silently drops the pin's registration on the C++ side before
+  // routing runs. Keeping every created pin referenced here until the
+  // router is done avoids that.
+  const keepAlivePins = [];
+  const pinClassIdBySlot = new Map(); // "element|side|t" -> classId
+  let nextClassId = 1;
+
+  function connEndFor(ref) {
+    const shape = shapes.get(ref.element);
+    const dir = SIDE_DIR[ref.port];
+    if (shape && dir) {
+      const slotKey = slotKeyFor(ref);
+      let classId = pinClassIdBySlot.get(slotKey);
+      if (classId == null) {
+        classId = nextClassId++;
+        const { x, y } = proportionalOffset(ref.port, ref.t ?? 0.5);
+        const pinDir = sourceSlotKeys.has(slotKey) ? dir : CONN_DIR_ALL;
+        const pin = new Avoid.ShapeConnectionPin(shape, classId, x, y, true, 0, pinDir);
+        pin.setExclusive(false); // several connections may share this exact port slot
+        keepAlivePins.push(pin);
+        pinClassIdBySlot.set(slotKey, classId);
+      }
+      return new Avoid.ConnEnd(shape, classId);
+    }
+    return new Avoid.ConnEnd(new Avoid.Point(ref.point.x, ref.point.y));
+  }
+
+  const connRefs = connections.map(c => {
+    const connRef = new Avoid.ConnRef(router, connEndFor(c.from), connEndFor(c.to));
+    // Forces the route through a specific point instead of leaving the
+    // whole path to libavoid's own visibility-graph search - used by
+    // src/corridors.js's assignCorridorTracks to spread several
+    // connections sharing one corridor across distinct tracks, rather than
+    // each independently finding its own locally-valid but jointly messy
+    // path. libavoid still owns the actual fine-grained obstacle avoidance
+    // and nudging around each checkpoint.
+    if (c.checkpoints && c.checkpoints.length) {
+      const vector = new Avoid.CheckpointVector();
+      for (const point of c.checkpoints) vector.push_back(new Avoid.Checkpoint(new Avoid.Point(point.x, point.y)));
+      connRef.setRoutingCheckpoints(vector);
+    }
+    return { key: c.key, connRef };
+  });
+  router.processTransaction();
+
+  const routes = new Map();
+  for (const { key, connRef } of connRefs) {
+    const route = connRef.displayRoute();
+    const points = [];
+    for (let i = 0; i < route.ps.size(); i++) { const p = route.ps.get(i); points.push({ x: p.x, y: p.y }); }
+    routes.set(key, points);
+  }
+  router.delete();
+  return routes;
+}
+
+    Object.assign(module.exports, { routeConnections, SHAPE_BUFFER_DISTANCE });
   });
   __define("src/importers/toKaavandinho.js", function (module) {
 // Converts the plain-data schema produced by parseDrawio() (src/importers/
@@ -1793,215 +2110,6 @@ function assignCorridorTracks(resolved, { trackPitch = 14 } = {}) {
 
     Object.assign(module.exports, { findCorridors, widenCorridors, assignCorridorTracks });
   });
-  __define("src/avoidRouting.js", function (module) {
-// Obstacle-avoiding connection routing via libavoid-js (WASM port of
-// Adaptagrams' libavoid - https://www.adaptagrams.org, algorithm published
-// in Wybrow/Marriott/Stuckey "Orthogonal Connector Routing", Graph Drawing
-// 2009). See docs/ROUTING.md for why this library and not ELK: libavoid's
-// whole purpose is routing connectors between FIXED shapes, unlike ELK
-// (or any real layout engine), which decides shape positions itself - a
-// non-starter given Kaavandinho's stability contract (areas/elements are
-// never algorithmically repositioned).
-//
-// One global Router per render call, covering the whole canvas: every real
-// element (not area frames - those are visual only, not obstacles) is
-// registered as a fixed-position obstacle. This is deliberately a single
-// flat graph rather than one per area, confirmed by experiment to need no
-// bespoke "boundary crossing point" algorithm of our own - a cross-area
-// connection's crossing point simply falls out of the same global
-// visibility-graph search that avoids every other obstacle, since a frame
-// (not being an obstacle) is transparent to it.
-//
-// A connection endpoint on a real element's declared port becomes a
-// proportional ShapeConnectionPin. Only *source* (the connection's "from")
-// pins get a single strict visibility direction matching their side
-// (top/right/bottom/left) - this is what makes the router exit a "bottom"
-// port heading straight down before routing, doing at the library level
-// what src/router.js's stub logic approximates by hand for the no-libavoid
-// fallback. Destination ("to") pins get ConnDirAll instead: found by
-// testing against a real diagram (a vertical chain of closely-stacked
-// elements, one hop apart) that constraining *both* ends produces short,
-// perfectly legal, but wildly non-minimal routes - libavoid's A* search
-// can loop a connector out and around neighbouring shapes to satisfy a
-// strict *entry* direction even when a near-straight line already
-// satisfies every obstacle constraint, and tight real-world spacing (not
-// the generously-spaced spike fixtures used earlier) makes this common,
-// not an edge case. Loosening only the entry side keeps the exit-side fix
-// this same mechanism was built for (see below) while eliminating the
-// loop; a slot that's only ever used as a destination gets the loose
-// constraint, one that's ever used as a source keeps the strict one, since
-// a single shared pin (see below) can only hold one direction value.
-// Corner ports and connections to a frame's boundary (frames have no
-// ShapeRef to pin to) fall back to a bare fixed point.
-//
-// One pin per (element, side, t) slot, shared by every connection that
-// lands on it, not one fresh pin per connection endpoint. `t` (src/ports.js's
-// autoAnchor - a side-relative 0..1 offset, not always the midpoint: it
-// slides toward whatever the connection is aiming at, to avoid a pointless
-// dogleg down to a fixed midpoint) means two connections through the same
-// side usually get distinct slots now, but can still coincide (aiming at
-// roughly the same place). Found by testing against a real multi-connection
-// diagram (examples/aws-reference.kaavandinho.json): when they do coincide,
-// giving each its own ShapeConnectionPin at the identical position makes
-// libavoid silently mishandle the second+ one - not a crash, but its
-// connector gets routed as if unpinned, starting from the shape's
-// bounding-box centre in a straight line through whatever obstacles happen
-// to be in the way, which is exactly the "arrows cut through boxes" symptom
-// this fixed. setExclusive(false) is what makes sharing one pin across
-// several ConnRefs valid in the first place (ShapeConnectionPin defaults to
-// exclusive - one connector only - which is what motivated the original,
-// now-replaced "fresh pin every time" workaround).
-
-const SIDE_DIR = { top: 1, right: 8, bottom: 2, left: 4 }; // Avoid::ConnDirFlag: Up=1 Down=2 Left=4 Right=8 (Y grows downward, like SVG)
-const CONN_DIR_ALL = 15;
-
-let avoidPromise;
-function loadAvoid() {
-  if (!avoidPromise) {
-    avoidPromise = import("libavoid-js").then(({ AvoidLib }) => AvoidLib.load().then(() => AvoidLib.getInstance()));
-  }
-  return avoidPromise;
-}
-
-function proportionalOffset(side, t) {
-  switch (side) {
-    case "top": return { x: t, y: 0 };
-    case "bottom": return { x: t, y: 1 };
-    case "left": return { x: 0, y: t };
-    case "right": return { x: 1, y: t };
-  }
-}
-
-// connections: [{ key, from: {element, port, point, t}, to: {...},
-//   checkpoints? }] - `port` is the side src/ports.js auto-picked for this
-//   endpoint, `point` its canvas-px position on that side and `t` that same
-//   position as a 0..1 side-relative offset (or a bare fixed point with no
-//   `t` for corners/frame boundaries, which have no ShapeRef to pin to).
-//   `checkpoints`, if present, is `[{x, y}, ...]` canvas-px points the route
-//   is forced through in order (src/corridors.js's assignCorridorTracks).
-// boxes: Map(id -> {x,y,width,height}) for every element/frame/overlay box
-// obstacleIds: Set(id) of the subset of `boxes` that should block routing
-// Returns Map(key -> [{x,y}, ...]) or throws if libavoid can't be loaded.
-// libavoid's shapeBufferDistance defaults to 0: a route hugging a shape's
-// boundary exactly (not entering it) is a perfectly valid, sometimes even
-// shortest, path - found via a real diagram where several connections ran
-// flush along an unrelated box's edge instead of visibly clearing it. A
-// larger value makes tightly-packed real corridors geometrically infeasible
-// for orthogonal routing - libavoid then fails *silently*, falling back to
-// a straight as-the-crow-flies line through every obstacle in between,
-// which is worse than the hugging this is meant to fix - see
-// src/corridors.js's `widenCorridors`, which is told this exact value
-// (`BUFFER_RESERVE` there) so a widened corridor always reserves enough
-// room for it up front, instead of the two settings silently fighting each
-// other. Exported so renderer.js can pass the same number to both.
-//
-// 3.5, not a rounder/larger number: even with corridors reserving room for
-// it, examples/aws-reference.kaavandinho.json has a few tight spots
-// (unrelated to any corridor - found to fail even with corridor widening
-// disabled entirely) where libavoid's own routing becomes infeasible
-// somewhere between 3.9 and 4 and it silently falls back to the same
-// straight-through-everything failure mode. Swept in 0.1 steps against
-// that real example to find the highest value that still produces zero
-// obstacle crossings, then kept a small margin below it.
-const SHAPE_BUFFER_DISTANCE = 3.5;
-
-async function routeConnections({ connections, boxes, obstacleIds }) {
-  const Avoid = await loadAvoid();
-  const router = new Avoid.Router(Avoid.RouterFlag.OrthogonalRouting.value);
-  router.setRoutingParameter(Avoid.RoutingParameter.shapeBufferDistance, SHAPE_BUFFER_DISTANCE);
-  // Two unrelated connections can legitimately want the exact same
-  // straight-line path for a stretch (e.g. two adjacent sources both
-  // heading into the same shared corridor - src/corridors.js's
-  // assignCorridorTracks only pins each one's position *at* the corridor,
-  // not along their whole route) - without nudging they render as one
-  // indistinguishable overlapping line, and a reader can no longer tell
-  // which end belongs to which. These options ask libavoid to separate
-  // touching/shared colinear segments between *different* connectors
-  // instead of leaving them exactly overlapping - off by default in
-  // libavoid-js, found by testing a real diagram where two connections
-  // leaving adjacent boxes shared one visually-merged horizontal run.
-  router.setRoutingOption(Avoid.RoutingOption.nudgeOrthogonalTouchingColinearSegments, true);
-  router.setRoutingOption(Avoid.RoutingOption.nudgeOrthogonalSegmentsConnectedToShapes, true);
-  router.setRoutingOption(Avoid.RoutingOption.nudgeSharedPathsWithCommonEndPoint, true);
-
-  const shapes = new Map();
-  for (const id of obstacleIds) {
-    const box = boxes.get(id);
-    if (!box) continue;
-    const poly = new Avoid.Rectangle(new Avoid.Point(box.x, box.y), new Avoid.Point(box.x + box.width, box.y + box.height));
-    shapes.set(id, new Avoid.ShapeRef(router, poly));
-  }
-
-  // `t` (side-relative 0..1 offset, see src/ports.js's autoAnchor) is part
-  // of the slot key, not just element+side: two connections through the
-  // same side no longer necessarily share one midpoint slot, since each
-  // endpoint now slides toward whatever it's aiming at. Rounded so two
-  // connections that land on (near enough) the same spot still share one
-  // pin rather than creating separate coincident-position pins - the exact
-  // bug already found and fixed once for the old always-0.5 case.
-  const slotKeyFor = ref => `${ref.element}|${ref.port}|${(ref.t ?? 0.5).toFixed(3)}`;
-  const sourceSlotKeys = new Set(connections.map(c => slotKeyFor(c.from)));
-
-  // embind wrapper objects can be garbage-collected once nothing in JS
-  // references them, which (per real-world testing against this exact
-  // library) silently drops the pin's registration on the C++ side before
-  // routing runs. Keeping every created pin referenced here until the
-  // router is done avoids that.
-  const keepAlivePins = [];
-  const pinClassIdBySlot = new Map(); // "element|side|t" -> classId
-  let nextClassId = 1;
-
-  function connEndFor(ref) {
-    const shape = shapes.get(ref.element);
-    const dir = SIDE_DIR[ref.port];
-    if (shape && dir) {
-      const slotKey = slotKeyFor(ref);
-      let classId = pinClassIdBySlot.get(slotKey);
-      if (classId == null) {
-        classId = nextClassId++;
-        const { x, y } = proportionalOffset(ref.port, ref.t ?? 0.5);
-        const pinDir = sourceSlotKeys.has(slotKey) ? dir : CONN_DIR_ALL;
-        const pin = new Avoid.ShapeConnectionPin(shape, classId, x, y, true, 0, pinDir);
-        pin.setExclusive(false); // several connections may share this exact port slot
-        keepAlivePins.push(pin);
-        pinClassIdBySlot.set(slotKey, classId);
-      }
-      return new Avoid.ConnEnd(shape, classId);
-    }
-    return new Avoid.ConnEnd(new Avoid.Point(ref.point.x, ref.point.y));
-  }
-
-  const connRefs = connections.map(c => {
-    const connRef = new Avoid.ConnRef(router, connEndFor(c.from), connEndFor(c.to));
-    // Forces the route through a specific point instead of leaving the
-    // whole path to libavoid's own visibility-graph search - used by
-    // src/corridors.js's assignCorridorTracks to spread several
-    // connections sharing one corridor across distinct tracks, rather than
-    // each independently finding its own locally-valid but jointly messy
-    // path. libavoid still owns the actual fine-grained obstacle avoidance
-    // and nudging around each checkpoint.
-    if (c.checkpoints && c.checkpoints.length) {
-      const vector = new Avoid.CheckpointVector();
-      for (const point of c.checkpoints) vector.push_back(new Avoid.Checkpoint(new Avoid.Point(point.x, point.y)));
-      connRef.setRoutingCheckpoints(vector);
-    }
-    return { key: c.key, connRef };
-  });
-  router.processTransaction();
-
-  const routes = new Map();
-  for (const { key, connRef } of connRefs) {
-    const route = connRef.displayRoute();
-    const points = [];
-    for (let i = 0; i < route.ps.size(); i++) { const p = route.ps.get(i); points.push({ x: p.x, y: p.y }); }
-    routes.set(key, points);
-  }
-  router.delete();
-  return routes;
-}
-
-    Object.assign(module.exports, { routeConnections, SHAPE_BUFFER_DISTANCE });
-  });
   __define("src/crossings.js", function (module) {
 // Crossing "bridges" - a small hop drawn where two *different* connections'
 // orthogonal routes cross, so a crossing never looks like a junction (the
@@ -2369,87 +2477,6 @@ async function layoutWithElkPartitions({ partitions, elementsByPartition, unassi
 }
 
     Object.assign(module.exports, { layoutWithElk, layoutWithElkHierarchy, layoutWithElkPartitions });
-  });
-  __define("src/ports.js", function (module) {
-// Automatic connection anchoring (v1, replacing the earlier author-declared
-// port model - see docs/SPEC.md's note on anchors and docs/ROADMAP.md's
-// "Partitioned ELK experiment"). Kaavandinho no longer lets a document
-// declare which side of a box, or which of several slots on a side, a
-// connection attaches to - a connection just names two element/frame ids,
-// and the renderer/router always picks a sensible attachment point on its
-// own, deliberately mirroring how ELK's own edge model has no per-edge
-// declared side either: `{ sources: [id], targets: [id] }` is all ELK ever
-// takes, and it decides the rest.
-//
-// The chosen side is whichever of the box's four sides most directly faces
-// the other endpoint (compare the vector between box centers against its
-// dominant axis) - the same simple heuristic a person sketching an
-// architecture diagram by hand would use without thinking about it.
-function pickSide(fromBox, toBox) {
-  const dx = (toBox.x + toBox.width / 2) - (fromBox.x + fromBox.width / 2);
-  const dy = (toBox.y + toBox.height / 2) - (fromBox.y + fromBox.height / 2);
-  if (Math.abs(dx) >= Math.abs(dy)) return dx >= 0 ? "right" : "left";
-  return dy >= 0 ? "bottom" : "top";
-}
-
-// How far a slid anchor is kept from a side's own corners, so it's never
-// mistaken for a corner attachment - capped at a third of the side's length
-// for small boxes, where a fixed px margin would otherwise leave no room to
-// slide at all. Bigger than the renderer's actual corner radius (12px for
-// `node`s, the largest kind uses - src/renderer.js's `drawElement`), not
-// equal to it: libavoid's nudging (src/avoidRouting.js, enabled so unrelated
-// overlapping connections stay visually distinguishable) can shift a
-// connector's final attachment point by a couple of px from the exact pin
-// position to make room for a neighbour, and a margin sized to only just
-// clear the corner left nothing to absorb that - found by rendering a real
-// diagram and measuring an arrow landing 10px from a corner whose radius is
-// 12px, visibly clipping the curve instead of hitting the flat edge.
-const CORNER_MARGIN = 20;
-
-// Where along a box's given side (0 = its start corner, 1 = its end corner)
-// a connection heading toward `otherBox` should attach - not always the
-// midpoint (t=0.5): sliding the point toward whichever end faces `otherBox`
-// removes the dogleg a fixed midpoint forces whenever the other endpoint
-// sits well off to one side, the same shortcut a person sketching this by
-// hand would take by eye. Falls back to the exact midpoint when there's no
-// `otherBox` to aim at (e.g. a bare fixed point with nothing to align to).
-function slideFraction(sideLength, ownStart, otherCenter) {
-  const margin = Math.min(CORNER_MARGIN, sideLength / 3);
-  const target = Math.min(Math.max(otherCenter, ownStart + margin), ownStart + sideLength - margin);
-  return (target - ownStart) / sideLength;
-}
-
-// The point on a box's given side, `t` (0..1) of the way along it - t=0.5 is
-// the midpoint `sidePoint` used to return unconditionally; see `autoAnchor`.
-function sidePointAt(box, side, t) {
-  switch (side) {
-    case "top": return { x: box.x + box.width * t, y: box.y };
-    case "bottom": return { x: box.x + box.width * t, y: box.y + box.height };
-    case "left": return { x: box.x, y: box.y + box.height * t };
-    case "right": return { x: box.x + box.width, y: box.y + box.height * t };
-  }
-}
-
-// The midpoint of a box's given side, in absolute canvas px.
-function sidePoint(box, side) {
-  return sidePointAt(box, side, 0.5);
-}
-
-// The side, point and side-relative offset (`t`, 0..1) a connection should
-// leave `fromBox` at, heading toward `toBox` - see `slideFraction` for why
-// this isn't always the side's exact midpoint. `t` is exposed alongside
-// `point` because avoidRouting.js's libavoid pins are addressed
-// proportionally, not by absolute px.
-function autoAnchor(fromBox, toBox) {
-  const side = pickSide(fromBox, toBox);
-  const horizontal = side === "top" || side === "bottom";
-  const t = horizontal
-    ? slideFraction(fromBox.width, fromBox.x, toBox.x + toBox.width / 2)
-    : slideFraction(fromBox.height, fromBox.y, toBox.y + toBox.height / 2);
-  return { side, point: sidePointAt(fromBox, side, t), t };
-}
-
-    Object.assign(module.exports, { pickSide, sidePoint, autoAnchor });
   });
   __define("src/router.js", function (module) {
 // The auto-picked side (src/ports.js) is the direction a connection is

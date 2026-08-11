@@ -20,12 +20,29 @@
 // repo-relative path at build time, so the runtime needs no path
 // resolution logic at all - just a lazy require() over a flat module map.
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
+import { createHash } from "node:crypto";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url))); // jsviz/
 const ENTRY = "app.js";
 const OUT = "dist/app.bundle.js";
+
+// A short fingerprint of the bundle's own content, logged to the console on
+// load (see app.js) - the actual, oft-recurring failure mode this is for is
+// testing the standalone file:// build after a fix and seeing the OLD
+// behavior, because the browser served a cached copy of this (large,
+// ~140KB+ WASM-embedding) script instead of reading it fresh off disk.
+// Deliberately a hash of THIS BUILD'S OWN generated content, not a git
+// commit hash: HEAD advances on every commit regardless of whether app.js/
+// src/** actually changed, which would make test/bundle.test.js's exact
+// byte-for-byte freshness comparison fail after any unrelated commit even
+// though the bundle is still perfectly fresh. A content hash only changes
+// when the thing it's fingerprinting does, matching that test's own
+// definition of "stale" exactly.
+function contentFingerprint(text) {
+  return createHash("sha256").update(text).digest("hex").slice(0, 10);
+}
 
 const IMPORT_RE = /^import\s*\{([^}]*)\}\s*from\s*["']([^"']+)["'];?\s*$/gm;
 
@@ -60,7 +77,7 @@ function collectModules(entry) {
 
 export function buildBundle() {
   const modules = collectModules(ENTRY);
-  const chunks = [
+  const header = [
     "// GENERATED FILE - do not edit by hand.",
     "// Regenerate with `npm run build:bundle` (tools/build-bundle.js) after changing app.js or src/**.",
     "(function () {",
@@ -72,13 +89,21 @@ export function buildBundle() {
     "    return __cache[id].exports;",
     "  }"
   ];
+  const moduleChunks = [];
   for (const [id, { body, exported }] of modules) {
-    chunks.push(`  __define(${JSON.stringify(id)}, function (module) {`, body);
-    if (exported.length) chunks.push(`    Object.assign(module.exports, { ${exported.join(", ")} });`);
-    chunks.push("  });");
+    moduleChunks.push(`  __define(${JSON.stringify(id)}, function (module) {`, body);
+    if (exported.length) moduleChunks.push(`    Object.assign(module.exports, { ${exported.join(", ")} });`);
+    moduleChunks.push("  });");
   }
-  chunks.push(`  __require(${JSON.stringify(ENTRY)});`, "})();");
-  return chunks.join("\n") + "\n";
+  const footer = [`  __require(${JSON.stringify(ENTRY)});`, "})();"];
+
+  // Fingerprints the actual module content (not this stamp line itself, and
+  // not header/footer, which never change) and logs it right after
+  // __require is defined, before any module runs.
+  const fingerprint = contentFingerprint(moduleChunks.join("\n"));
+  const stamp = `  console.log(${JSON.stringify(`[Kaavando] bundle fingerprint ${fingerprint}`)});`;
+
+  return [...header, stamp, ...moduleChunks, ...footer].join("\n") + "\n";
 }
 
 // libavoid-js embedding for the standalone (file://) build - see the

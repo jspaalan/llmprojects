@@ -1,6 +1,7 @@
 {
   "language": "kaavandinho",
   "version": 1,
+  "_debug": { "revision": "2026-08-11", "note": "canonical-chain routing regression fixture" },
   "title": "Routing quality regression: canonical entity chain",
   "canvas": { "width": 400, "height": 900 },
   "area": {
