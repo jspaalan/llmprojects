@@ -62,6 +62,51 @@ test("a declared port side forces the route to exit perpendicular, not hug the b
   assert.ok(points[1].y > 100, "must move further down before any horizontal bend");
 });
 
+test("a destination with no obstacles blocking a direct approach still arrives perpendicular, not by sliding along its own edge", async () => {
+  // Regression for a real bug: destination pins have no direction
+  // constraint (see avoidRouting.js's comment on ConnDirAll), so without
+  // an explicit destination-side stub, libavoid was free to approach by
+  // running flush along the entire length of a box's edge before stopping,
+  // instead of turning in from the side - found by measuring a route that
+  // rode a box's whole right edge top-to-bottom before terminating.
+  const boxes = new Map([
+    ["a", { x: 0, y: 0, width: 100, height: 100 }],
+    ["b", { x: 300, y: 200, width: 100, height: 400 }]
+  ]);
+  const connections = [{
+    key: "e1",
+    from: { element: "a", port: "right", point: { x: 100, y: 50 } },
+    to: { element: "b", port: "left", point: { x: 300, y: 390 } }
+  }];
+  const routes = await routeConnections({ connections, boxes, obstacleIds: new Set(["a", "b"]) });
+  const points = routes.get("e1");
+  const last = points.at(-1), secondLast = points.at(-2);
+  assert.equal(last.y, secondLast.y, "must arrive horizontally (same y as the port), not by dropping down b's own edge");
+  assert.ok(secondLast.x < last.x, "must turn in from b's left side, not slide down flush against it");
+});
+
+test("the destination approach stub stays clear of a tightly-packed neighbour (regression: 16px once exactly matched a real grid gap)", async () => {
+  // Regression for a real bug: the destination stub distance originally
+  // matched src/router.js's STUB (16px), which happened to exactly equal
+  // examples/aws-reference.kaavandinho.json's own leaf-grid element gap -
+  // the stub landed exactly on a neighbouring element's edge and forced a
+  // real crossing. Three same-row boxes with a 16px gap, exactly
+  // reproducing that geometry.
+  const boxes = new Map([
+    ["left", { x: 0, y: 0, width: 100, height: 100 }],
+    ["middle", { x: 116, y: 0, width: 100, height: 100 }],
+    ["right", { x: 232, y: 0, width: 100, height: 100 }]
+  ]);
+  const connections = [{
+    key: "e1",
+    from: { element: "left", port: "right", point: { x: 100, y: 50 } },
+    to: { element: "right", port: "left", point: { x: 232, y: 50 } }
+  }];
+  const routes = await routeConnections({ connections, boxes, obstacleIds: new Set(["left", "middle", "right"]) });
+  const points = routes.get("e1");
+  assert.equal(routeCrosses(points, boxes.get("middle")), false, "must not cut through the neighbour sitting in the gap");
+});
+
 test("two connections sharing one undeclared port slot don't corrupt each other's route", async () => {
   // Regression for a real bug found via examples/aws-reference.
   // kaavandinho.json: when a side has no declared port count (the default,

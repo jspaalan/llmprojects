@@ -121,6 +121,25 @@ call (`src/avoidRouting.js`), covering the whole canvas at once:
   one visually merged line, and a reader can no longer tell which end
   belongs to which. Found via a real diagram where two connections leaving
   adjacent boxes shared one indistinguishable overlapping run.
+- **A destination-side approach stub** (`destinationStub`, `DESTINATION_
+  STUB_DISTANCE = 8`): a source pin's strict direction constraint reliably
+  makes it *exit* perpendicular to its side, but a destination pin has no
+  direction constraint at all (`ConnDirAll` - see above), so nothing stopped
+  it from *arriving* by sliding flush along its own box's edge for a real
+  stretch before terminating, instead of turning to approach from the side -
+  found by measuring a route that ran the entire height of a box's right
+  edge before stopping, rather than turning in from the right like a
+  perpendicular entry should. Fixed the same way the pre-libavoid stub
+  router (`src/router.js`'s `STUB`) always has, just at the library level:
+  every destination gets an extra forced `Checkpoint` a few px straight out
+  from its pin along its own side's outward normal, so the final approach
+  is pinned to a straight perpendicular line regardless of which direction
+  the route arrives from further out. **8px, not the first value tried
+  (16px, matching `router.js`'s `STUB`)**: 16px happened to exactly match a
+  real diagram's own leaf-grid element gap, so the stub landed exactly on a
+  neighbouring element's edge and forced a real crossing - swept back down
+  and settled on 8px, comfortably clear of that fixture's tightest gaps
+  while still enough to force the turn.
 - **Graceful fallback**: if libavoid can't be loaded (WASM unavailable),
   rendering falls back to the plain per-connection stub-based router
   (`src/router.js`) for *all* connections in that render, never a mix of

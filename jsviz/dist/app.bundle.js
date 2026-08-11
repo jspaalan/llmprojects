@@ -8,7 +8,7 @@
     if (!__cache[id]) { const module = { exports: {} }; __cache[id] = module; __modules[id](module); }
     return __cache[id].exports;
   }
-  console.log("[Kaavando] bundle fingerprint 42022fc1de");
+  console.log("[Kaavando] bundle fingerprint d84f4367c8");
   __define("app.js", function (module) {
 const { validateModel } = __require("src/model.js");
 const { resolveDocument } = __require("src/areas.js");
@@ -369,6 +369,23 @@ function autoAnchor(fromBox, toBox) {
 const SIDE_DIR = { top: 1, right: 8, bottom: 2, left: 4 }; // Avoid::ConnDirFlag: Up=1 Down=2 Left=4 Right=8 (Y grows downward, like SVG)
 const CONN_DIR_ALL = 15;
 
+// Outward-facing unit normal for each side - same idea as src/router.js's
+// `SIDE_DIRECTION`, kept as its own copy here since the two modules have no
+// other reason to share code and a routing-direction vector is a tiny,
+// stable thing to duplicate.
+const SIDE_NORMAL = { top: { x: 0, y: -1 }, right: { x: 1, y: 0 }, bottom: { x: 0, y: 1 }, left: { x: -1, y: 0 } };
+const DESTINATION_STUB_DISTANCE = 8; // px - matches src/router.js's STUB order of magnitude
+
+// A forced waypoint just outside `ref`'s box, straight out from its pin
+// along its side's own normal - see the ConnRef construction below for why
+// every destination needs this. `null` for a bare fixed point (corners,
+// frame boundaries) which has no meaningful "outward" direction.
+function destinationStub(ref) {
+  const normal = SIDE_NORMAL[ref.port];
+  if (!normal || !ref.point) return null;
+  return { x: ref.point.x + normal.x * DESTINATION_STUB_DISTANCE, y: ref.point.y + normal.y * DESTINATION_STUB_DISTANCE };
+}
+
 let avoidPromise;
 function loadAvoid() {
   if (!avoidPromise) {
@@ -487,16 +504,30 @@ async function routeConnections({ connections, boxes, obstacleIds }) {
 
   const connRefs = connections.map(c => {
     const connRef = new Avoid.ConnRef(router, connEndFor(c.from), connEndFor(c.to));
-    // Forces the route through a specific point instead of leaving the
-    // whole path to libavoid's own visibility-graph search - used by
-    // src/corridors.js's assignCorridorTracks to spread several
-    // connections sharing one corridor across distinct tracks, rather than
-    // each independently finding its own locally-valid but jointly messy
-    // path. libavoid still owns the actual fine-grained obstacle avoidance
-    // and nudging around each checkpoint.
-    if (c.checkpoints && c.checkpoints.length) {
+    // Forces the route through specific points instead of leaving the whole
+    // path to libavoid's own visibility-graph search. Two independent
+    // sources, applied together in path order (corridor track first, since
+    // it's roughly mid-route, destination stub last, right before the pin):
+    // - src/corridors.js's assignCorridorTracks, to spread several
+    //   connections sharing one corridor across distinct tracks instead of
+    //   each independently finding its own locally-valid but jointly messy
+    //   path.
+    // - `destinationStub` (below), on every connection: the destination
+    //   pin has no direction constraint (see `pinDir` above - only a
+    //   source's is ever strict), so without this libavoid is free to
+    //   approach it running flush along the shape's own boundary for a
+    //   real stretch instead of turning perpendicular right before the pin
+    //   - found by rendering a real diagram and measuring a route that
+    //   slid down a box's entire right edge before terminating, instead of
+    //   arriving from the side like every source already reliably does.
+    //   Mirrors this project's own pre-libavoid stub router (`src/
+    //   router.js`'s `STUB`) at the library level, the same way the
+    //   source's strict direction already does.
+    const stub = destinationStub(c.to);
+    const checkpoints = [...(c.checkpoints || []), ...(stub ? [stub] : [])];
+    if (checkpoints.length) {
       const vector = new Avoid.CheckpointVector();
-      for (const point of c.checkpoints) vector.push_back(new Avoid.Checkpoint(new Avoid.Point(point.x, point.y)));
+      for (const point of checkpoints) vector.push_back(new Avoid.Checkpoint(new Avoid.Point(point.x, point.y)));
       connRef.setRoutingCheckpoints(vector);
     }
     return { key: c.key, connRef };
