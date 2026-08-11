@@ -277,14 +277,6 @@ export function convertToKaavandinho(parsed, options = {}) {
     };
   }
 
-  function sidePort(from, to) {
-    if (!from.bounds || !to.bounds) return "right";
-    const a = from.bounds, b = to.bounds;
-    const dx = (b.x + b.width / 2) - (a.x + a.width / 2);
-    const dy = (b.y + b.height / 2) - (a.y + a.height / 2);
-    return Math.abs(dx) >= Math.abs(dy) ? (dx >= 0 ? "right" : "left") : (dy >= 0 ? "bottom" : "top");
-  }
-
   function buildConnections() {
     const out = [];
     for (const edge of parsed.edges) {
@@ -299,8 +291,8 @@ export function convertToKaavandinho(parsed, options = {}) {
       if (edge.lineStyle === "dashed") style.dash = "6 4";
       const connection = {
         id: `${edge.id}_conn`,
-        from: { element: idFor.get(from.id), port: sidePort(from, to) },
-        to: { element: idFor.get(to.id), port: sidePort(to, from) }
+        from: { element: idFor.get(from.id) },
+        to: { element: idFor.get(to.id) }
       };
       if (Object.keys(style).length) connection.style = style;
       if (edge.labels.length) connection.label = edge.labels.join(" / ");

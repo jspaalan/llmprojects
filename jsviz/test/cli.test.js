@@ -28,7 +28,11 @@ test("validate reports a valid v0 diagram", () => {
 test("render prints a well-formed SVG document to stdout", () => {
   const out = run(["render", DEMO]);
   assert.match(out, /^<\?xml version="1.0" encoding="UTF-8"\?>/);
-  assert.match(out, /<svg[^>]*viewBox="0 0 1400 800"/);
+  // Wider than the declared 1400x800 canvas: one of this demo's sibling-area
+  // gaps gets widened into a corridor for its crossing connections - see
+  // src/corridors.js and docs/ROUTING.md's "Corridor widening" (canvas
+  // size becomes a minimum, not an exact one, once that happens).
+  assert.match(out, /<svg[^>]*viewBox="0 0 1464 800"/);
   assert.match(out, /<\/svg>/);
 });
 

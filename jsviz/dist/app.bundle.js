@@ -11,7 +11,7 @@
   __define("app.js", function (module) {
 const { validateModel } = __require("src/model.js");
 const { resolveDocument } = __require("src/areas.js");
-const { renderDiagram, renderResolvedDiagram, renderElkComparisonDiagram, renderElkHierarchyComparisonDiagram } = __require("src/renderer.js");
+const { renderDiagram, renderResolvedDiagram, renderElkComparisonDiagram, renderElkHierarchyComparisonDiagram, renderElkPartitionedComparisonDiagram } = __require("src/renderer.js");
 const { toDom } = __require("src/vdom.js");
 const { parseDrawio } = __require("src/importers/drawio.js");
 const { convertToKaavandinho } = __require("src/importers/toKaavandinho.js");
@@ -25,12 +25,13 @@ const importDownload = document.querySelector("#import-download");
 const tabLibavoid = document.querySelector("#tab-libavoid");
 const tabElkFlat = document.querySelector("#tab-elk-flat");
 const tabElkHierarchy = document.querySelector("#tab-elk-hierarchy");
-const elkTabs = [tabElkFlat, tabElkHierarchy].filter(Boolean);
+const tabElkPartitioned = document.querySelector("#tab-elk-partitioned");
+const elkTabs = [tabElkFlat, tabElkHierarchy, tabElkPartitioned].filter(Boolean);
 
 const SOURCES = ["./diagram.kaavandinho.json", "./diagram.json"];
 
 let currentData = null;
-let engine = "libavoid"; // or "elk-flat" | "elk-hierarchy" - see docs/ROUTING.md
+let engine = "libavoid"; // or "elk-flat" | "elk-hierarchy" | "elk-partitioned" - see docs/ROUTING.md
 let renderGeneration = 0;
 
 async function load() {
@@ -58,6 +59,9 @@ async function renderData(data, engineChoice) {
   if (engineChoice === "elk-hierarchy") {
     return { vnode: await renderElkHierarchyComparisonDiagram(resolved), warnings: resolved.warnings, supportsElk: true };
   }
+  if (engineChoice === "elk-partitioned") {
+    return { vnode: await renderElkPartitionedComparisonDiagram(resolved), warnings: resolved.warnings, supportsElk: true };
+  }
   return { vnode: await renderResolvedDiagram(resolved), warnings: resolved.warnings, supportsElk: true };
 }
 
@@ -80,7 +84,7 @@ function updateTabs(supportsElk) {
   tabLibavoid.classList.toggle("active", engine === "libavoid");
   tabLibavoid.setAttribute("aria-selected", String(engine === "libavoid"));
   for (const tab of elkTabs) {
-    const isThis = tab === tabElkFlat ? engine === "elk-flat" : engine === "elk-hierarchy";
+    const isThis = tab === tabElkFlat ? engine === "elk-flat" : tab === tabElkHierarchy ? engine === "elk-hierarchy" : engine === "elk-partitioned";
     tab.classList.toggle("active", isThis);
     tab.setAttribute("aria-selected", String(isThis));
     tab.disabled = !supportsElk;
@@ -118,6 +122,7 @@ async function renderCurrent() {
 tabLibavoid?.addEventListener("click", () => { engine = "libavoid"; renderCurrent(); });
 tabElkFlat?.addEventListener("click", () => { if (!tabElkFlat.disabled) { engine = "elk-flat"; renderCurrent(); } });
 tabElkHierarchy?.addEventListener("click", () => { if (!tabElkHierarchy.disabled) { engine = "elk-hierarchy"; renderCurrent(); } });
+tabElkPartitioned?.addEventListener("click", () => { if (!tabElkPartitioned.disabled) { engine = "elk-partitioned"; renderCurrent(); } });
 
 async function start() {
   // Opened via file:// (the standalone bundle's usual mode): fetch() of a
@@ -473,14 +478,6 @@ function convertToKaavandinho(parsed, options = {}) {
     };
   }
 
-  function sidePort(from, to) {
-    if (!from.bounds || !to.bounds) return "right";
-    const a = from.bounds, b = to.bounds;
-    const dx = (b.x + b.width / 2) - (a.x + a.width / 2);
-    const dy = (b.y + b.height / 2) - (a.y + a.height / 2);
-    return Math.abs(dx) >= Math.abs(dy) ? (dx >= 0 ? "right" : "left") : (dy >= 0 ? "bottom" : "top");
-  }
-
   function buildConnections() {
     const out = [];
     for (const edge of parsed.edges) {
@@ -495,8 +492,8 @@ function convertToKaavandinho(parsed, options = {}) {
       if (edge.lineStyle === "dashed") style.dash = "6 4";
       const connection = {
         id: `${edge.id}_conn`,
-        from: { element: idFor.get(from.id), port: sidePort(from, to) },
-        to: { element: idFor.get(to.id), port: sidePort(to, from) }
+        from: { element: idFor.get(from.id) },
+        to: { element: idFor.get(to.id) }
       };
       if (Object.keys(style).length) connection.style = style;
       if (edge.labels.length) connection.label = edge.labels.join(" / ");
@@ -1004,11 +1001,15 @@ const escapeText = value => String(value).replace(/&/g, "&amp;").replace(/</g, "
   __define("src/renderer.js", function (module) {
 const { createLayout } = __require("src/layout.js");
 const { orthogonalPath, round } = __require("src/router.js");
-const { portPoint } = __require("src/ports.js");
+const { autoAnchor } = __require("src/ports.js");
 const { h, text } = __require("src/vdom.js");
 const { wrapLines } = __require("src/textMetrics.js");
 const { routeConnections } = __require("src/avoidRouting.js");
-const { layoutWithElk, layoutWithElkHierarchy } = __require("src/elkLayout.js");
+const { layoutWithElk, layoutWithElkHierarchy, layoutWithElkPartitions } = __require("src/elkLayout.js");
+const { computeBridges, pathWithBridges } = __require("src/crossings.js");
+const { widenCorridors } = __require("src/corridors.js");
+const BRIDGE_RADIUS = 6;
+
 const style = (value, fallback) => value == null ? fallback : value;
 
 // Picks a readable label color against an arbitrary box fill (e.g. a custom
@@ -1058,17 +1059,22 @@ async function renderDiagram(model) {
     h("g", { "data-layer": layer.id || "", opacity: layer.opacity }, layer.elements.map(element => drawElement(element, boxes, layout)))
   );
 
-  const descriptors = model.connections.map((connection, index) => ({
-    key: connection.id ?? index, connection,
-    from: { element: connection.from.element, port: connection.from.port, point: layout.port(boxes.get(connection.from.element), connection.from.port) },
-    to: { element: connection.to.element, port: connection.to.port, point: layout.port(boxes.get(connection.to.element), connection.to.port) },
-    waypoints: (connection.waypoints || []).map(layout.point)
-  }));
-  const routes = await tryRouteConnections(descriptors, boxes, new Set(boxes.keys()), new Map());
+  const descriptors = model.connections.map((connection, index) => {
+    const fromBox = boxes.get(connection.from.element), toBox = boxes.get(connection.to.element);
+    const from = autoAnchor(fromBox, toBox), to = autoAnchor(toBox, fromBox);
+    return {
+      key: connection.id ?? index, connection,
+      from: { element: connection.from.element, port: from.side, point: from.point, t: from.t },
+      to: { element: connection.to.element, port: to.side, point: to.point, t: to.t },
+      waypoints: (connection.waypoints || []).map(layout.point)
+    };
+  });
+  const routes = await tryRouteConnections(descriptors, boxes, new Set(boxes.keys()));
 
-  const connections = h("g", { "data-layer": "connections" }, descriptors.map(d =>
-    drawConnection(d.connection, d.key, d.from.point, d.to.point, d.waypoints, routes?.get(d.key))
-  ));
+  const connections = h("g", { "data-layer": "connections" }, drawRoutedConnections(descriptors.map(d => ({
+    connection: d.connection, key: d.key, start: d.from.point, end: d.to.point, waypoints: d.waypoints,
+    routedPoints: routes?.get(d.key), fromSide: d.from.port, toSide: d.to.port
+  }))));
 
   return h("svg", { viewBox: `0 0 ${model.canvas.width} ${model.canvas.height}`, role: "img", "aria-label": model.title || "Architecture diagram" }, [
     MARKERS,
@@ -1080,7 +1086,13 @@ async function renderDiagram(model) {
 
 // Renders a Kaavandinho v1 document resolved by areas.js. Overlay badge
 // offsets and connection waypoints are canvas px in v1 (see SPEC §6).
-async function renderResolvedDiagram(resolved) {
+async function renderResolvedDiagram(rawResolved) {
+  // Widens the gap between two sibling areas when several connections need
+  // to share it as a corridor - see src/corridors.js and docs/ROUTING.md's
+  // "Corridor widening". A no-op (same object back) for the common case of
+  // no crowded corridors, so most diagrams are entirely unaffected; canvas
+  // size only ever grows, and only when it actually needs to.
+  const resolved = widenCorridors(rawResolved);
   const boxes = new Map(resolved.boxes);
   const frameIds = new Set(resolved.frames.map(f => f.id));
   const areas = h("g", { "data-layer": "areas" }, resolved.frames.map(frame => {
@@ -1096,17 +1108,22 @@ async function renderResolvedDiagram(resolved) {
   // deliberately on top of their target, so they're excluded too.
   const obstacleIds = new Set([...boxes.keys()].filter(id => !frameIds.has(id) && !badgeIds.has(id)));
 
-  const descriptors = resolved.connections.map((connection, index) => ({
-    key: connection.id ?? index, connection,
-    from: { element: connection.from.element, port: connection.from.port, index: connection.from.index, point: portPoint(boxes.get(connection.from.element), connection.from, resolved.ports.get(connection.from.element)) },
-    to: { element: connection.to.element, port: connection.to.port, index: connection.to.index, point: portPoint(boxes.get(connection.to.element), connection.to, resolved.ports.get(connection.to.element)) },
-    waypoints: connection.waypoints || []
-  }));
-  const routes = await tryRouteConnections(descriptors, boxes, obstacleIds, resolved.ports);
+  const descriptors = resolved.connections.map((connection, index) => {
+    const fromBox = boxes.get(connection.from.element), toBox = boxes.get(connection.to.element);
+    const from = autoAnchor(fromBox, toBox), to = autoAnchor(toBox, fromBox);
+    return {
+      key: connection.id ?? index, connection,
+      from: { element: connection.from.element, port: from.side, point: from.point, t: from.t },
+      to: { element: connection.to.element, port: to.side, point: to.point, t: to.t },
+      waypoints: connection.waypoints || []
+    };
+  });
+  const routes = await tryRouteConnections(descriptors, boxes, obstacleIds);
 
-  const connections = h("g", { "data-layer": "connections" }, descriptors.map(d =>
-    drawConnection(d.connection, d.key, d.from.point, d.to.point, d.waypoints, routes?.get(d.key))
-  ));
+  const connections = h("g", { "data-layer": "connections" }, drawRoutedConnections(descriptors.map(d => ({
+    connection: d.connection, key: d.key, start: d.from.point, end: d.to.point, waypoints: d.waypoints,
+    routedPoints: routes?.get(d.key), fromSide: d.from.port, toSide: d.to.port
+  }))));
 
   const overlays = resolved.overlays.map(overlay =>
     h("g", { "data-layer": overlay.id || "overlay", opacity: overlay.opacity }, (overlay.elements || []).map(el => drawElement(el, boxes, null)))
@@ -1137,12 +1154,12 @@ async function renderElkComparisonDiagram(resolved) {
   const { boxes, routes, canvas } = await layoutWithElk({ elements, connections });
 
   const content = h("g", { "data-layer": "content" }, [...boxes.keys()].map(id => drawElement(elementDefs.get(id), boxes, null)));
-  const connectionsGroup = h("g", { "data-layer": "connections" },
+  const connectionsGroup = h("g", { "data-layer": "connections" }, drawRoutedConnections(
     connectionDefs
       .map(d => ({ d, points: routes.get(String(d.key)) || [] }))
       .filter(({ points }) => points.length >= 2)
-      .map(({ d, points }) => drawConnection(d.connection, d.key, points[0], points.at(-1), [], points))
-  );
+      .map(({ d, points }) => ({ connection: d.connection, key: d.key, start: points[0], end: points.at(-1), routedPoints: points }))
+  ));
 
   return h("svg", { viewBox: `0 0 ${canvas.width} ${canvas.height}`, role: "img", "aria-label": (resolved.title || "Diagram") + " — ELK comparison" }, [
     MARKERS, content, connectionsGroup
@@ -1229,15 +1246,89 @@ async function renderElkHierarchyComparisonDiagram(resolved) {
     return drawElement(elementDefs.get(id), boxes, null);
   }));
 
-  const connectionsGroup = h("g", { "data-layer": "connections" },
+  const connectionsGroup = h("g", { "data-layer": "connections" }, drawRoutedConnections(
     connectionDefs
       .map(d => ({ d, points: routes.get(String(d.key)) || [] }))
       .filter(({ points }) => points.length >= 2)
-      .map(({ d, points }) => drawConnection(d.connection, d.key, points[0], points.at(-1), [], points))
-  );
+      .map(({ d, points }) => ({ connection: d.connection, key: d.key, start: points[0], end: points.at(-1), routedPoints: points }))
+  ));
 
   return h("svg", { viewBox: `0 0 ${canvas.width} ${canvas.height}`, role: "img", "aria-label": (resolved.title || "Diagram") + " — ELK hierarchy comparison" }, [
     MARKERS, content, connectionsGroup
+  ]);
+}
+
+// A third comparison mode, testing the relaxation in docs/SPEC.md §12
+// ("Partitions") and docs/ROADMAP.md's "Partitioned ELK experiment": ELK
+// freely arranges the elements tagged with each flat, non-overlapping
+// `doc.partitions` rectangle (see layoutWithElkPartitions for the
+// mechanism), untagged elements keep their normal Kaavandinho position,
+// and libavoid - not ELK - routes every connection over the result. Falls
+// back to plain layoutWithElk-style behavior when the document declares no
+// partitions at all (every element is "unassigned", so this just re-draws
+// Kaavandinho's own resolved positions with libavoid routing - the
+// degenerate case is intentionally identical to renderResolvedDiagram
+// minus the area frames, not an error).
+async function renderElkPartitionedComparisonDiagram(rawResolved) {
+  // Same corridor-widening as renderResolvedDiagram (src/corridors.js) -
+  // untagged elements keep their normal Kaavandinho position in this mode,
+  // so the same cross-area-corridor crowding applies to them identically;
+  // partition-tagged elements get overwritten by ELK below regardless, so
+  // widening never fights with that separate, incompatible non-overlapping-
+  // region mechanism.
+  const resolved = widenCorridors(rawResolved);
+  const realElements = [
+    ...resolved.elements,
+    ...resolved.overlays.flatMap(o => o.elements || []).filter(el => el.kind !== "badge")
+  ];
+  const elementDefs = new Map(realElements.map(el => [el.id, el]));
+
+  const elementsByPartition = new Map();
+  const unassignedElements = [];
+  for (const el of realElements) {
+    const box = resolved.boxes.get(el.id);
+    if (el.partition != null) {
+      if (!elementsByPartition.has(el.partition)) elementsByPartition.set(el.partition, []);
+      elementsByPartition.get(el.partition).push({ id: el.id, box });
+    } else {
+      unassignedElements.push({ id: el.id, box });
+    }
+  }
+
+  const { boxes: elkBoxes } = await layoutWithElkPartitions({ partitions: resolved.partitions, elementsByPartition, unassignedElements });
+  // Baseline includes area frame boxes too (unaffected by this experiment,
+  // but still needed so a connection referencing a frame id per SPEC.md
+  // §6b can resolve its point), then ELK's decided positions overwrite the
+  // real elements on top.
+  const boxes = new Map(resolved.boxes);
+  for (const [id, box] of elkBoxes) boxes.set(id, box);
+
+  const partitionFrames = h("g", { "data-layer": "partitions" }, [...resolved.partitions.values()].map(p =>
+    drawElement({ id: `__partition__${p.id}`, kind: "outline", label: p.label, style: { titleBarHeight: 0, dash: "6 5" } }, new Map([[`__partition__${p.id}`, p.box]]), null)
+  ));
+  const content = h("g", { "data-layer": "content" }, realElements.map(el => drawElement(el, boxes, null)));
+
+  // Only the real (tagged or unassigned) elements are routing obstacles -
+  // area frames (still present in `boxes` for §6b connections) and
+  // partition outlines are visual only, exactly like renderResolvedDiagram.
+  const obstacleIds = new Set(realElements.map(el => el.id));
+  const descriptors = resolved.connections.map((connection, index) => {
+    const fromBox = boxes.get(connection.from.element), toBox = boxes.get(connection.to.element);
+    const from = autoAnchor(fromBox, toBox), to = autoAnchor(toBox, fromBox);
+    return {
+      key: connection.id ?? index, connection,
+      from: { element: connection.from.element, port: from.side, point: from.point, t: from.t },
+      to: { element: connection.to.element, port: to.side, point: to.point, t: to.t }
+    };
+  });
+  const routes = await tryRouteConnections(descriptors, boxes, obstacleIds);
+  const connectionsGroup = h("g", { "data-layer": "connections" }, drawRoutedConnections(descriptors.map(d => ({
+    connection: d.connection, key: d.key, start: d.from.point, end: d.to.point,
+    routedPoints: routes?.get(d.key), fromSide: d.from.port, toSide: d.to.port
+  }))));
+
+  return h("svg", { viewBox: `0 0 ${resolved.canvas.width} ${resolved.canvas.height}`, role: "img", "aria-label": (resolved.title || "Diagram") + " — ELK partitioned comparison" }, [
+    MARKERS, partitionFrames, content, connectionsGroup
   ]);
 }
 
@@ -1248,12 +1339,12 @@ async function renderElkHierarchyComparisonDiagram(resolved) {
 // docs/STANDALONE.md), so callers fall back to the plain per-connection
 // stub-based router uniformly rather than mixing routing styles in one
 // diagram.
-async function tryRouteConnections(descriptors, boxes, obstacleIds, ports) {
+async function tryRouteConnections(descriptors, boxes, obstacleIds) {
   if (!descriptors.length) return new Map();
   try {
     return await routeConnections({
       connections: descriptors.map(d => ({ key: d.key, from: d.from, to: d.to })),
-      boxes, obstacleIds, ports
+      boxes, obstacleIds
     });
   } catch (cause) {
     console.warn(`avoidRouting unavailable, falling back to the stub-based router for all connections: ${cause.message}`);
@@ -1265,11 +1356,23 @@ function pathFromPoints(points) {
   return points.map((p, i) => `${i ? "L" : "M"} ${round(p.x)} ${round(p.y)}`).join(" ");
 }
 
-function drawConnection(connection, key, start, end, waypoints, routedPoints) {
+// Shared by every render*Diagram function: computes crossing bridges once
+// across the whole set of routed connections (document/z-order - later
+// entries are drawn on top and bridge over earlier ones, see
+// src/crossings.js), then draws every connection. `items[].routedPoints`
+// may be absent/empty (falls back to orthogonalPath, no bridges - the stub
+// router's paths aren't real polylines to cross-check against).
+function drawRoutedConnections(items) {
+  const polylines = items.filter(it => it.routedPoints && it.routedPoints.length >= 2).map(it => ({ key: it.key, points: it.routedPoints }));
+  const bridges = computeBridges(polylines);
+  return items.map(it => drawConnection(it.connection, it.key, it.start, it.end, it.waypoints || [], it.routedPoints, it.fromSide, it.toSide, bridges.get(it.key)));
+}
+
+function drawConnection(connection, key, start, end, waypoints, routedPoints, fromSide, toSide, bridgePoints) {
   const s = connection.style || {};
   const d = routedPoints && routedPoints.length
-    ? pathFromPoints(routedPoints)
-    : orthogonalPath(start, end, waypoints, { fromSide: connection.from?.port, toSide: connection.to?.port });
+    ? (bridgePoints && bridgePoints.length ? pathWithBridges(routedPoints, bridgePoints, BRIDGE_RADIUS, round) : pathFromPoints(routedPoints))
+    : orthogonalPath(start, end, waypoints, { fromSide, toSide });
   const path = h("path", {
     d, class: "connection",
     fill: "none", "stroke-linecap": "round", "stroke-linejoin": "round",
@@ -1411,7 +1514,256 @@ function drawBadge(element, boxes, layout) {
   ]);
 }
 
-    Object.assign(module.exports, { renderDiagram, renderResolvedDiagram, renderElkComparisonDiagram, renderElkHierarchyComparisonDiagram });
+    Object.assign(module.exports, { renderDiagram, renderResolvedDiagram, renderElkComparisonDiagram, renderElkHierarchyComparisonDiagram, renderElkPartitionedComparisonDiagram });
+  });
+  __define("src/corridors.js", function (module) {
+// Corridor widening (v1, direct-sibling-only - see docs/ROADMAP.md's
+// "Routing quality, round 2"). Leans entirely on an already-true structural
+// fact instead of inventing new machinery: because Kaavandinho's areas are
+// always non-overlapping, the gap between two sibling areas is *already* a
+// guaranteed node-free corridor. This module just widens that gap when
+// several connections need to share it, and never touches any area's own
+// declared size - only its position, via a "spreadsheet insert a column/
+// row" transform over already-resolved geometry (resolveDocument's output),
+// not a change to the recursive area-layout algorithm itself.
+//
+// v1 deliberately only handles two AREAS that are direct siblings and
+// geometrically adjacent along one axis with nothing else between them
+// (found by checking every other area's box against the gap rectangle, not
+// by inspecting the original split/map declaration - keeps this decoupled
+// from src/areas.js entirely). Deeper/multi-hop corridors, and layers'
+// "global" corridor (the union of every layer's own corridors), are
+// explicitly deferred - see the roadmap entry.
+//
+// This makes `canvas.width`/`height` a MINIMUM size, not an exact final
+// one, whenever widening actually happens (nothing to widen -> identical
+// output, byte-for-byte).
+
+const isRelated = (a, b) => a === b || a.startsWith(`${b}/`) || b.startsWith(`${a}/`);
+
+function commonAncestorSplit(pathA, pathB) {
+  const segA = pathA.split("/"), segB = pathB.split("/");
+  let common = 0;
+  while (common < segA.length - 1 && common < segB.length - 1 && segA[common] === segB[common]) common++;
+  return { childA: segA.slice(0, common + 1).join("/"), childB: segB.slice(0, common + 1).join("/") };
+}
+
+// Is the strip of space between `a` and `b` (assuming they sit side by side
+// along `axis`) clear of every other area? `areaBoxes` is checked
+// exhaustively (not just declared siblings) so this stays correct
+// regardless of how deep `a`/`b` are nested; ancestors/descendants of
+// either are excluded since they geometrically enclose them by definition
+// and would otherwise always spuriously "sit in the gap".
+function clearGapBetween(axis, a, b, areaBoxes, excludePaths) {
+  const [near, far] = a[axis] <= b[axis] ? [a, b] : [b, a];
+  const size = axis === "x" ? "width" : "height";
+  const gapStart = near[axis] + near[size], gapEnd = far[axis];
+  if (gapEnd <= gapStart) return null; // touching or overlapping - no gap to widen
+
+  const otherAxis = axis === "x" ? "y" : "x";
+  const otherSize = axis === "x" ? "height" : "width";
+  const crossStart = Math.max(a[otherAxis], b[otherAxis]);
+  const crossEnd = Math.min(a[otherAxis] + a[otherSize], b[otherAxis] + b[otherSize]);
+  if (crossEnd <= crossStart) return null; // don't actually run alongside each other on the other axis
+
+  for (const [path, box] of areaBoxes) {
+    if (path === "/" || excludePaths.has(path)) continue;
+    const overlapsGapAxis = box[axis] < gapEnd && box[axis] + box[size] > gapStart;
+    const overlapsCrossAxis = box[otherAxis] < crossEnd && box[otherAxis] + box[otherSize] > crossStart;
+    if (overlapsGapAxis && overlapsCrossAxis) return null; // something else sits between them - multi-hop, v1 skips
+  }
+  return { gapStart, gapEnd };
+}
+
+// One entry per (sibling pair) boundary that at least one connection
+// crosses: { axis, gapStart, gapEnd, demand }. Boundaries with no clear,
+// single-axis adjacency (multi-hop, diagonal placement, or one endpoint
+// with no `.area` - e.g. an overlay free element, or a connection to a
+// frame/whole area) are silently skipped, per v1's scope.
+function findCorridors(resolved) {
+  const areaOf = new Map(resolved.elements.map(el => [el.id, el.area]));
+  const demand = new Map(); // "childA|childB" (sorted) -> count
+
+  for (const connection of resolved.connections) {
+    const pathA = areaOf.get(connection.from.element);
+    const pathB = areaOf.get(connection.to.element);
+    if (!pathA || !pathB || pathA === pathB) continue;
+    const { childA, childB } = commonAncestorSplit(pathA, pathB);
+    if (childA === childB) continue; // one endpoint's area is an ancestor of the other's - not a sibling crossing
+    const key = [childA, childB].sort().join("|");
+    demand.set(key, (demand.get(key) || 0) + 1);
+  }
+
+  const corridors = [];
+  for (const [key, count] of demand) {
+    const [pathA, pathB] = key.split("|");
+    const boxA = resolved.areaBoxes.get(pathA), boxB = resolved.areaBoxes.get(pathB);
+    if (!boxA || !boxB) continue;
+    const exclude = new Set([...resolved.areaBoxes.keys()].filter(p => isRelated(p, pathA) || isRelated(p, pathB)));
+    const horizontal = clearGapBetween("x", boxA, boxB, resolved.areaBoxes, exclude);
+    const vertical = horizontal ? null : clearGapBetween("y", boxA, boxB, resolved.areaBoxes, exclude);
+    const found = horizontal ? { axis: "x", ...horizontal } : vertical ? { axis: "y", ...vertical } : null;
+    if (found) corridors.push({ ...found, demand: count, boundary: key });
+  }
+  return corridors;
+}
+
+const EPS = 1e-6;
+
+// How one insertion (an extra `delta` px at position `cut`) affects a box's
+// extent along one axis, `[start, start+size)`:
+// - entirely before the cut: untouched:
+// - straddles it (an ancestor area containing the widened corridor, e.g.
+//   the AWS Cloud frame around a widened AZ↔ELB gap): its OWN start must
+//   stay exactly where the author put it (the whole point of this being a
+//   translate, not a resize, everywhere else) but its size has to grow, or
+//   its far edge would stop short of its own now-more-spread-out children -
+//   found by rendering a real nested example and seeing the outer frame's
+//   border end up drawn *inside* its child's, instead of around it.
+// - entirely at or after the cut: translate.
+function applyInsertion(start, size, cut, delta) {
+  if (start >= cut - EPS) return { start: start + delta, size };
+  if (start + size > cut + EPS) return { start, size: size + delta };
+  return { start, size };
+}
+
+function adjustBox(box, insertions) {
+  let { x, width } = box, { y, height } = box;
+  for (const ins of insertions.x) ({ start: x, size: width } = applyInsertion(x, width, ins.cut, ins.delta));
+  for (const ins of insertions.y) ({ start: y, size: height } = applyInsertion(y, height, ins.cut, ins.delta));
+  return { ...box, x, y, width, height };
+}
+
+// Widens every corridor whose demand needs more room than it currently has,
+// by inserting extra space at the FAR side of its gap (pushing everything
+// purely after it outward, and growing - never moving the near edge of -
+// anything that contains the gap) rather than resizing any area the author
+// actually declared a size for. `trackPitch` is how much width one more
+// connection sharing a corridor is assumed to need; `margin` the clearance
+// kept on each side of the busiest point. Returns `resolved` unchanged
+// (same object) if no corridor needed widening.
+function widenCorridors(resolved, { trackPitch = 14, margin = 6 } = {}) {
+  const corridors = findCorridors(resolved);
+  const insertions = { x: [], y: [] };
+  for (const c of corridors) {
+    const needed = margin * 2 + c.demand * trackPitch;
+    const have = c.gapEnd - c.gapStart;
+    if (needed > have) insertions[c.axis].push({ cut: c.gapEnd, delta: needed - have });
+  }
+  if (!insertions.x.length && !insertions.y.length) return resolved;
+
+  // areas.js deliberately shares one box *object* between `boxes`,
+  // `areaBoxes` and a frame's own `.box` for the same area (renderer.js's
+  // buildAreaHierarchy matches a frame to its area by that object identity)
+  // - adjusting each of the three maps independently would silently break
+  // that sharing. A box is only ever adjusted once, keyed by the original
+  // object, and every place that pointed at the same original box gets the
+  // same new one back.
+  const adjusted = new Map();
+  const adjustOnce = box => {
+    if (!adjusted.has(box)) adjusted.set(box, adjustBox(box, insertions));
+    return adjusted.get(box);
+  };
+
+  const boxes = new Map([...resolved.boxes].map(([id, box]) => [id, adjustOnce(box)]));
+  const areaBoxes = new Map([...resolved.areaBoxes].map(([path, box]) => [path, adjustOnce(box)]));
+  const frames = resolved.frames.map(frame => ({ ...frame, box: adjustOnce(frame.box) }));
+  const { width, height } = adjustBox({ x: 0, y: 0, width: resolved.canvas.width, height: resolved.canvas.height }, insertions);
+  const canvas = { ...resolved.canvas, width, height };
+  return { ...resolved, boxes, areaBoxes, frames, canvas };
+}
+
+    Object.assign(module.exports, { findCorridors, widenCorridors });
+  });
+  __define("src/crossings.js", function (module) {
+// Crossing "bridges" - a small hop drawn where two *different* connections'
+// orthogonal routes cross, so a crossing never looks like a junction (the
+// same convention circuit/schematic diagrams use for wires that cross
+// without connecting). Only a proper interior crossing counts - two
+// segments merely touching at a shared endpoint (e.g. several connections
+// fanning into the same box corner) is a real junction, not a crossing, and
+// never gets a bridge.
+//
+// Which of the two connections hops is decided by document/z-order: the
+// one drawn later (on top) bridges over the one drawn earlier, exactly like
+// a piece of paper laid over another - deterministic and stable under
+// reordering only the connection that actually moved.
+
+const EPS = 0.01;
+
+// Both segments are axis-aligned (every router this project has only ever
+// produces orthogonal polylines): treat one as vertical, the other as
+// horizontal, and find where they'd cross - if that point lies strictly
+// inside both segments (not at an end), that's a real crossing.
+function segmentCrossing(a1, a2, b1, b2) {
+  const aVertical = Math.abs(a1.x - a2.x) < EPS;
+  const bVertical = Math.abs(b1.x - b2.x) < EPS;
+  if (aVertical === bVertical) return null; // parallel (or both degenerate) - never a crossing
+  const v = aVertical ? { x: a1.x, y0: Math.min(a1.y, a2.y), y1: Math.max(a1.y, a2.y) } : { x: b1.x, y0: Math.min(b1.y, b2.y), y1: Math.max(b1.y, b2.y) };
+  const h = aVertical ? { y: b1.y, x0: Math.min(b1.x, b2.x), x1: Math.max(b1.x, b2.x) } : { y: a1.y, x0: Math.min(a1.x, a2.x), x1: Math.max(a1.x, a2.x) };
+  if (v.x > h.x0 + EPS && v.x < h.x1 - EPS && h.y > v.y0 + EPS && h.y < v.y1 - EPS) return { x: v.x, y: h.y };
+  return null;
+}
+
+// polylines: [{ key, points }] in z-order (later entries drawn on top).
+// Returns Map(key -> [{ segmentIndex, point }]) for connections that need
+// at least one bridge - `segmentIndex` is the 1-based index into `points`
+// (the segment from points[segmentIndex-1] to points[segmentIndex]), so
+// callers can slot it straight into the same loop that builds the path.
+function computeBridges(polylines) {
+  const bridges = new Map();
+  for (let i = 0; i < polylines.length; i++) {
+    const onTop = polylines[i];
+    for (let j = 0; j < i; j++) {
+      const underneath = polylines[j];
+      if (onTop.key === underneath.key) continue;
+      for (let a = 1; a < onTop.points.length; a++) {
+        for (let b = 1; b < underneath.points.length; b++) {
+          const point = segmentCrossing(onTop.points[a - 1], onTop.points[a], underneath.points[b - 1], underneath.points[b]);
+          if (!point) continue;
+          if (!bridges.has(onTop.key)) bridges.set(onTop.key, []);
+          bridges.get(onTop.key).push({ segmentIndex: a, point });
+        }
+      }
+    }
+  }
+  return bridges;
+}
+
+// Builds an SVG path `d` for `points`, replacing a straight pass-through at
+// each of `bridgePoints` with a small semicircular hop. Segments too short
+// to fit a hop (rare - would need two crossings very close together, or one
+// very close to a bend) just skip that particular hop and pass straight
+// through, rather than emit a malformed arc.
+function pathWithBridges(points, bridgePoints, radius, round) {
+  const bySegment = new Map();
+  for (const b of bridgePoints) {
+    if (!bySegment.has(b.segmentIndex)) bySegment.set(b.segmentIndex, []);
+    bySegment.get(b.segmentIndex).push(b.point);
+  }
+
+  const cmds = [`M ${round(points[0].x)} ${round(points[0].y)}`];
+  for (let i = 1; i < points.length; i++) {
+    const start = points[i - 1], end = points[i];
+    const dx = end.x - start.x, dy = end.y - start.y;
+    const length = Math.hypot(dx, dy);
+    const ux = dx / length, uy = dy / length;
+
+    const hits = (bySegment.get(i) || [])
+      .map(({ x, y }) => ({ x, y, along: (x - start.x) * ux + (y - start.y) * uy }))
+      .filter(hit => hit.along > radius && hit.along < length - radius)
+      .sort((a, b) => a.along - b.along);
+
+    for (const hit of hits) {
+      cmds.push(`L ${round(hit.x - ux * radius)} ${round(hit.y - uy * radius)}`);
+      cmds.push(`A ${radius} ${radius} 0 0 1 ${round(hit.x + ux * radius)} ${round(hit.y + uy * radius)}`);
+    }
+    cmds.push(`L ${round(end.x)} ${round(end.y)}`);
+  }
+  return cmds.join(" ");
+}
+
+    Object.assign(module.exports, { computeBridges, pathWithBridges });
   });
   __define("src/elkLayout.js", function (module) {
 // Flat, no-hierarchy alternative layout+routing via elkjs, purely for
@@ -1600,7 +1952,96 @@ async function layoutWithElkHierarchy({ areaTree, elementsByArea, connections })
   return { boxes, areaIds, routes, canvas: { width: maxX + margin, height: maxY + margin } };
 }
 
-    Object.assign(module.exports, { layoutWithElk, layoutWithElkHierarchy });
+// A third comparison mode, testing a deliberately different relaxation of
+// the stability contract (see docs/SPEC.md §12 "Partitions" and docs/
+// ROADMAP.md's "Partitioned ELK experiment"): instead of asking ELK to
+// respect Kaavandinho's exact node positions (which it can't - see
+// layoutWithElk/layoutWithElkHierarchy), or asking it to respect area
+// *nesting* and sibling *order* (which its hierarchy support doesn't carry
+// a signal for either - see the "sibling order" finding in docs/
+// ROADMAP.md), this gives up on node position stability AND area
+// nesting/order entirely. What's left, and the only thing ELK is
+// constrained by here: `doc.partitions` is a flat, non-overlapping set of
+// rectangles (language-level, validated by src/areas.js - see
+// resolvePartitions), and an element tagged with a given partition id must
+// end up somewhere inside that partition's box - nowhere else. There is no
+// parent/child relationship between partitions, unlike the area tree; the
+// degenerate case of a single partition covering the whole canvas is
+// exactly plain flat layoutWithElk.
+//
+// Mechanism: run one independent, ordinary (non-hierarchical) elk.layout()
+// per partition, over only the elements tagged with it - identical in
+// spirit to layoutWithElk, just scoped to one partition's node subset.
+// ELK's natural result is then fitted (scaled, not cropped or distorted in
+// aspect - see below) into the partition's actual fixed box, so "the node
+// ends up inside its partition" is true by construction, not a constraint
+// ELK itself has to solve - sidesteps the "hard 2D placement constraint"
+// problem entirely (a real ELK fork, per docs/ROADMAP.md's fork
+// evaluation, would be needed to make ELK enforce this itself).
+// Untagged elements are left at their Kaavandinho-resolved position
+// unchanged, since there is no partition to give ELK freedom within.
+// Connections are NOT routed by ELK at all here - every connection, intra-
+// or cross-partition, goes through the same avoidRouting.js/libavoid pass
+// used by the main renderer, now that all node positions are fixed. This
+// is a genuine hybrid, not a pure-ELK mode: ELK only ever answers "how
+// should these nodes be arranged inside this one rectangle", the question
+// it's actually good at without areas fighting its own algorithm.
+//
+// partitions: Map(id -> {id, box: {x,y,width,height}, label?})
+// elementsByPartition: Map(id -> [{id, box:{width,height}}])
+// unassignedElements: [{id, box:{x,y,width,height}}] - kept at their given
+//   (already-absolute) position unchanged
+// Returns { boxes: Map(id -> {x,y,width,height}) } - absolute, canvas px.
+async function layoutWithElkPartitions({ partitions, elementsByPartition, unassignedElements }) {
+  const elk = await loadElk();
+  const boxes = new Map();
+
+  for (const el of unassignedElements) boxes.set(el.id, el.box);
+
+  for (const { id: partitionId, box: partitionBox } of partitions.values()) {
+    const elements = elementsByPartition.get(partitionId) || [];
+    if (!elements.length) continue;
+
+    const graph = {
+      id: partitionId,
+      layoutOptions: { ...COMPACT_SPACING, "elk.algorithm": "layered", "elk.direction": "DOWN" },
+      children: elements.map(el => ({ id: el.id, width: el.box.width, height: el.box.height })),
+      edges: []
+    };
+    const result = await elk.layout(graph);
+
+    const naturalWidth = Math.max(result.width || 0, ...(result.children || []).map(c => c.x + c.width));
+    const naturalHeight = Math.max(result.height || 0, ...(result.children || []).map(c => c.y + c.height));
+    // Fit, don't crop: ELK's natural layout for a handful of small nodes is
+    // usually far smaller than the partition's authored box (built for
+    // Kaavandinho's own, more spacious grid arithmetic), so scaling UP
+    // uniformly (never down, never distorting aspect ratio - stretching
+    // would make node rectangles look wrong) centres the result inside the
+    // available space instead of leaving it stranded in a corner. Genuine
+    // overflow (ELK's result bigger than the partition) is left as-is,
+    // offset only - matches the overflow philosophy layoutWithElkHierarchy's
+    // own sibling code already documents, rather than silently distorting
+    // node shapes to force a fit.
+    const scale = naturalWidth > 0 && naturalHeight > 0
+      ? Math.min(partitionBox.width / naturalWidth, partitionBox.height / naturalHeight, 1)
+      : 1;
+    const offsetX = partitionBox.x + (partitionBox.width - naturalWidth * scale) / 2;
+    const offsetY = partitionBox.y + (partitionBox.height - naturalHeight * scale) / 2;
+
+    for (const child of result.children || []) {
+      boxes.set(child.id, {
+        x: offsetX + child.x * scale,
+        y: offsetY + child.y * scale,
+        width: child.width * scale,
+        height: child.height * scale
+      });
+    }
+  }
+
+  return { boxes };
+}
+
+    Object.assign(module.exports, { layoutWithElk, layoutWithElkHierarchy, layoutWithElkPartitions });
   });
   __define("src/avoidRouting.js", function (module) {
 // Obstacle-avoiding connection routing via libavoid-js (WASM port of
@@ -1643,22 +2084,24 @@ async function layoutWithElkHierarchy({ areaTree, elementsByArea, connections })
 // Corner ports and connections to a frame's boundary (frames have no
 // ShapeRef to pin to) fall back to a bare fixed point.
 //
-// One pin per (element, side, index) slot, shared by every connection that
-// uses it, not one fresh pin per connection endpoint. Found by testing
-// against a real multi-connection diagram (examples/aws-reference.
-// kaavandinho.json): several connections legitimately share one slot
-// whenever a side has no declared port count (defaults to a single
-// midpoint slot), which used to mean two or more ShapeConnectionPins sat
-// at the exact same coincident position on one shape. libavoid silently
-// mishandles that - not a crash, but the second+ pin's connector gets
-// routed as if unpinned, starting from the shape's bounding-box centre in
-// a straight line through whatever obstacles happen to be in the way,
-// which is exactly the "arrows cut through boxes" symptom this fixed.
-// setExclusive(false) is what makes sharing one pin across several
-// ConnRefs valid in the first place (ShapeConnectionPin defaults to
+// One pin per (element, side, t) slot, shared by every connection that
+// lands on it, not one fresh pin per connection endpoint. `t` (src/ports.js's
+// autoAnchor - a side-relative 0..1 offset, not always the midpoint: it
+// slides toward whatever the connection is aiming at, to avoid a pointless
+// dogleg down to a fixed midpoint) means two connections through the same
+// side usually get distinct slots now, but can still coincide (aiming at
+// roughly the same place). Found by testing against a real multi-connection
+// diagram (examples/aws-reference.kaavandinho.json): when they do coincide,
+// giving each its own ShapeConnectionPin at the identical position makes
+// libavoid silently mishandle the second+ one - not a crash, but its
+// connector gets routed as if unpinned, starting from the shape's
+// bounding-box centre in a straight line through whatever obstacles happen
+// to be in the way, which is exactly the "arrows cut through boxes" symptom
+// this fixed. setExclusive(false) is what makes sharing one pin across
+// several ConnRefs valid in the first place (ShapeConnectionPin defaults to
 // exclusive - one connector only - which is what motivated the original,
 // now-replaced "fresh pin every time" workaround).
-const { portFraction } = __require("src/ports.js");
+
 const SIDE_DIR = { top: 1, right: 8, bottom: 2, left: 4 }; // Avoid::ConnDirFlag: Up=1 Down=2 Left=4 Right=8 (Y grows downward, like SVG)
 const CONN_DIR_ALL = 15;
 
@@ -1679,14 +2122,30 @@ function proportionalOffset(side, t) {
   }
 }
 
-// connections: [{ key, from: {element, port, index?, point}, to: {...} }]
+// connections: [{ key, from: {element, port, point, t}, to: {...} }] -
+//   `port` is the side src/ports.js auto-picked for this endpoint, `point`
+//   its canvas-px position on that side and `t` that same position as a
+//   0..1 side-relative offset (or a bare fixed point with no `t` for
+//   corners/frame boundaries, which have no ShapeRef to pin to).
 // boxes: Map(id -> {x,y,width,height}) for every element/frame/overlay box
 // obstacleIds: Set(id) of the subset of `boxes` that should block routing
-// ports: Map(elementId -> declared ports object, as produced by resolveDocument)
 // Returns Map(key -> [{x,y}, ...]) or throws if libavoid can't be loaded.
-async function routeConnections({ connections, boxes, obstacleIds, ports }) {
+async function routeConnections({ connections, boxes, obstacleIds }) {
   const Avoid = await loadAvoid();
   const router = new Avoid.Router(Avoid.RouterFlag.OrthogonalRouting.value);
+  // libavoid's shapeBufferDistance defaults to 0: a route hugging a shape's
+  // boundary exactly (not entering it) is a perfectly valid, sometimes even
+  // shortest, path - found via a real diagram where several connections ran
+  // flush along an unrelated box's edge instead of visibly clearing it. This
+  // gives every route a small clearance margin from every obstacle it
+  // doesn't actually connect to. Kept modest (2px, not e.g. 6-8px): tested
+  // against examples/aws-reference.kaavandinho.json's tightest corridor
+  // (elbApp squeezed between neighbouring subnets) and found that too large
+  // a buffer makes that corridor geometrically infeasible for orthogonal
+  // routing - libavoid then fails silently and falls back to a straight
+  // as-the-crow-flies line between the two shapes' centres, ignoring
+  // obstacles entirely (worse than the hugging this is meant to fix).
+  router.setRoutingParameter(Avoid.RoutingParameter.shapeBufferDistance, 2);
 
   const shapes = new Map();
   for (const id of obstacleIds) {
@@ -1696,7 +2155,15 @@ async function routeConnections({ connections, boxes, obstacleIds, ports }) {
     shapes.set(id, new Avoid.ShapeRef(router, poly));
   }
 
-  const sourceSlotKeys = new Set(connections.map(c => `${c.from.element}|${c.from.port}|${c.from.index ?? 1}`));
+  // `t` (side-relative 0..1 offset, see src/ports.js's autoAnchor) is part
+  // of the slot key, not just element+side: two connections through the
+  // same side no longer necessarily share one midpoint slot, since each
+  // endpoint now slides toward whatever it's aiming at. Rounded so two
+  // connections that land on (near enough) the same spot still share one
+  // pin rather than creating separate coincident-position pins - the exact
+  // bug already found and fixed once for the old always-0.5 case.
+  const slotKeyFor = ref => `${ref.element}|${ref.port}|${(ref.t ?? 0.5).toFixed(3)}`;
+  const sourceSlotKeys = new Set(connections.map(c => slotKeyFor(c.from)));
 
   // embind wrapper objects can be garbage-collected once nothing in JS
   // references them, which (per real-world testing against this exact
@@ -1704,19 +2171,18 @@ async function routeConnections({ connections, boxes, obstacleIds, ports }) {
   // routing runs. Keeping every created pin referenced here until the
   // router is done avoids that.
   const keepAlivePins = [];
-  const pinClassIdBySlot = new Map(); // "element|side|index" -> classId
+  const pinClassIdBySlot = new Map(); // "element|side|t" -> classId
   let nextClassId = 1;
 
   function connEndFor(ref) {
     const shape = shapes.get(ref.element);
     const dir = SIDE_DIR[ref.port];
     if (shape && dir) {
-      const slotKey = `${ref.element}|${ref.port}|${ref.index ?? 1}`;
+      const slotKey = slotKeyFor(ref);
       let classId = pinClassIdBySlot.get(slotKey);
       if (classId == null) {
         classId = nextClassId++;
-        const t = portFraction(ref, ports.get(ref.element));
-        const { x, y } = proportionalOffset(ref.port, t);
+        const { x, y } = proportionalOffset(ref.port, ref.t ?? 0.5);
         const pinDir = sourceSlotKeys.has(slotKey) ? dir : CONN_DIR_ALL;
         const pin = new Avoid.ShapeConnectionPin(shape, classId, x, y, true, 0, pinDir);
         pin.setExclusive(false); // several connections may share this exact port slot
@@ -1745,77 +2211,83 @@ async function routeConnections({ connections, boxes, obstacleIds, ports }) {
     Object.assign(module.exports, { routeConnections });
   });
   __define("src/ports.js", function (module) {
-// Port model (Kaavandinho v1 phase 3, see SPEC §6). Every element side may
-// declare an arbitrary, explicit number of ports (never inferred from usage,
-// so adding a 16th connection never re-spaces the existing 15 — stability
-// applies to ports exactly as it applies to areas). Corners are single
-// fixed anchors, unaffected by declared side counts.
-const SIDES = ["top", "right", "bottom", "left"];
-const CORNERS = ["top-left", "top-right", "bottom-left", "bottom-right"];
+// Automatic connection anchoring (v1, replacing the earlier author-declared
+// port model - see docs/SPEC.md's note on anchors and docs/ROADMAP.md's
+// "Partitioned ELK experiment"). Kaavandinho no longer lets a document
+// declare which side of a box, or which of several slots on a side, a
+// connection attaches to - a connection just names two element/frame ids,
+// and the renderer/router always picks a sensible attachment point on its
+// own, deliberately mirroring how ELK's own edge model has no per-edge
+// declared side either: `{ sources: [id], targets: [id] }` is all ELK ever
+// takes, and it decides the rest.
+//
+// The chosen side is whichever of the box's four sides most directly faces
+// the other endpoint (compare the vector between box centers against its
+// dominant axis) - the same simple heuristic a person sketching an
+// architecture diagram by hand would use without thinking about it.
+function pickSide(fromBox, toBox) {
+  const dx = (toBox.x + toBox.width / 2) - (fromBox.x + fromBox.width / 2);
+  const dy = (toBox.y + toBox.height / 2) - (fromBox.y + fromBox.height / 2);
+  if (Math.abs(dx) >= Math.abs(dy)) return dx >= 0 ? "right" : "left";
+  return dy >= 0 ? "bottom" : "top";
+}
 
-function validatePortsDeclaration(ports, label) {
-  if (ports == null) return;
-  if (typeof ports !== "object" || Array.isArray(ports)) throw new Error(`${label}.ports must be an object`);
-  for (const [side, count] of Object.entries(ports)) {
-    if (!SIDES.includes(side)) throw new Error(`${label}.ports has unknown side "${side}"`);
-    if (!Number.isInteger(count) || count < 1) throw new Error(`${label}.ports.${side} must be a positive integer`);
+// How far a slid anchor is kept from a side's own corners, so it's never
+// mistaken for a corner attachment - capped at a third of the side's length
+// for small boxes, where a fixed px margin would otherwise leave no room to
+// slide at all.
+const CORNER_MARGIN = 12;
+
+// Where along a box's given side (0 = its start corner, 1 = its end corner)
+// a connection heading toward `otherBox` should attach - not always the
+// midpoint (t=0.5): sliding the point toward whichever end faces `otherBox`
+// removes the dogleg a fixed midpoint forces whenever the other endpoint
+// sits well off to one side, the same shortcut a person sketching this by
+// hand would take by eye. Falls back to the exact midpoint when there's no
+// `otherBox` to aim at (e.g. a bare fixed point with nothing to align to).
+function slideFraction(sideLength, ownStart, otherCenter) {
+  const margin = Math.min(CORNER_MARGIN, sideLength / 3);
+  const target = Math.min(Math.max(otherCenter, ownStart + margin), ownStart + sideLength - margin);
+  return (target - ownStart) / sideLength;
+}
+
+// The point on a box's given side, `t` (0..1) of the way along it - t=0.5 is
+// the midpoint `sidePoint` used to return unconditionally; see `autoAnchor`.
+function sidePointAt(box, side, t) {
+  switch (side) {
+    case "top": return { x: box.x + box.width * t, y: box.y };
+    case "bottom": return { x: box.x + box.width * t, y: box.y + box.height };
+    case "left": return { x: box.x, y: box.y + box.height * t };
+    case "right": return { x: box.x + box.width, y: box.y + box.height * t };
   }
 }
 
-function validatePortRef(ref, declaredPorts, label) {
-  if (!SIDES.includes(ref.port) && !CORNERS.includes(ref.port)) throw new Error(`${label} has invalid port "${ref.port}"`);
-  if (CORNERS.includes(ref.port)) {
-    if (ref.index != null) throw new Error(`${label}: corner port "${ref.port}" does not take an index`);
-    return;
-  }
-  const count = declaredPorts?.[ref.port] ?? 1;
-  if (count > 1) {
-    if (!Number.isInteger(ref.index) || ref.index < 1 || ref.index > count) {
-      throw new Error(`${label}: side "${ref.port}" declares ${count} ports; index must be an integer 1..${count}`);
-    }
-  } else if (ref.index != null && ref.index !== 1) {
-    throw new Error(`${label}: side "${ref.port}" has only 1 port; index must be 1 or omitted`);
-  }
+// The midpoint of a box's given side, in absolute canvas px.
+function sidePoint(box, side) {
+  return sidePointAt(box, side, 0.5);
 }
 
-// Evenly distributes N ports along a side by splitting it into N equal
-// slots and anchoring each port at its slot's center — e.g. for N=15,
-// index 8 sits at 7.5/15 of the side length. N=1 (the default) resolves to
-// the exact midpoint, so untouched v1 connections keep their old geometry.
-// Exported separately from portPoint() because the obstacle-avoiding router
-// (src/avoidRouting.js) needs this same fraction to place a proportional
-// connection pin on a side, not just the absolute pixel point.
-function portFraction(ref, declaredPorts = {}) {
-  const count = declaredPorts[ref.port] ?? 1;
-  const index = ref.index ?? 1;
-  return (index - 0.5) / count;
+// The side, point and side-relative offset (`t`, 0..1) a connection should
+// leave `fromBox` at, heading toward `toBox` - see `slideFraction` for why
+// this isn't always the side's exact midpoint. `t` is exposed alongside
+// `point` because avoidRouting.js's libavoid pins are addressed
+// proportionally, not by absolute px.
+function autoAnchor(fromBox, toBox) {
+  const side = pickSide(fromBox, toBox);
+  const horizontal = side === "top" || side === "bottom";
+  const t = horizontal
+    ? slideFraction(fromBox.width, fromBox.x, toBox.x + toBox.width / 2)
+    : slideFraction(fromBox.height, fromBox.y, toBox.y + toBox.height / 2);
+  return { side, point: sidePointAt(fromBox, side, t), t };
 }
 
-function portPoint(box, ref, declaredPorts = {}) {
-  if (CORNERS.includes(ref.port)) {
-    return {
-      "top-left": { x: box.x, y: box.y },
-      "top-right": { x: box.x + box.width, y: box.y },
-      "bottom-left": { x: box.x, y: box.y + box.height },
-      "bottom-right": { x: box.x + box.width, y: box.y + box.height }
-    }[ref.port];
-  }
-  const t = portFraction(ref, declaredPorts);
-  switch (ref.port) {
-    case "top": return { x: box.x + t * box.width, y: box.y };
-    case "bottom": return { x: box.x + t * box.width, y: box.y + box.height };
-    case "left": return { x: box.x, y: box.y + t * box.height };
-    case "right": return { x: box.x + box.width, y: box.y + t * box.height };
-  }
-}
-
-    Object.assign(module.exports, { validatePortsDeclaration, validatePortRef, portFraction, portPoint, SIDES, CORNERS });
+    Object.assign(module.exports, { pickSide, sidePoint, autoAnchor });
   });
   __define("src/router.js", function (module) {
-// A port's declared side is the direction the connection is supposed to
-// leave/arrive from - a "bottom" port means the line must exit heading
-// straight down, not immediately jog sideways along the box's edge, which
-// is what a naive point-to-point orthogonal router does (and what made
+// The auto-picked side (src/ports.js) is the direction a connection is
+// supposed to leave/arrive from - a "bottom" side means the line must exit
+// heading straight down, not immediately jog sideways along the box's edge,
+// which is what a naive point-to-point orthogonal router does (and what made
 // side-hugging connections look broken - see docs/ROUTING.md). Corners have
 // no single exit direction and get no forced stub, falling back to the
 // plain point-to-point behavior.
@@ -1917,7 +2389,6 @@ function createGridSpace(frame, grid) {
 const { KINDS } = __require("src/model.js");
 const { createGridSpace } = __require("src/layout.js");
 const { resolveTracks } = __require("src/tracks.js");
-const { validatePortsDeclaration, validatePortRef } = __require("src/ports.js");
 const DEFAULT_TITLE_BAR = 28;
 
 function resolveDocument(doc) {
@@ -1935,9 +2406,8 @@ function resolveDocument(doc) {
   const elements = [];
   const boxes = new Map();
   const areaBoxes = new Map();
-  const ports = new Map();
 
-  walkArea(doc.area, { x: 0, y: 0, width: doc.canvas.width, height: doc.canvas.height }, "", { frames, elements, boxes, areaBoxes, ports, report });
+  walkArea(doc.area, { x: 0, y: 0, width: doc.canvas.width, height: doc.canvas.height }, "", { frames, elements, boxes, areaBoxes, report });
 
   // Overlays are z-ordered free-form layers, painted after the area tree, for
   // content that doesn't need (or doesn't fit) the grid's stability
@@ -1962,12 +2432,15 @@ function resolveDocument(doc) {
     }
   }
 
+  // A connection just names two element/frame ids - there is no declared
+  // port/side/index to validate any more (see docs/SPEC.md's note on
+  // anchors): the renderer always picks the attachment point itself,
+  // automatically, from the two boxes' geometry (src/ports.js).
   const connections = doc.connections || [];
   connections.forEach((connection, index) => {
     for (const end of ["from", "to"]) {
       const ref = connection[end];
       if (!ref || !boxes.has(ref.element)) throw new Error(`Connection ${index + 1} references missing element "${ref?.element}"`);
-      validatePortRef(ref, ports.get(ref.element), `Connection ${index + 1} (${end})`);
       for (const waypoint of connection.waypoints || []) {
         if (typeof waypoint.x !== "number" || typeof waypoint.y !== "number") {
           throw new Error(`Connection ${index + 1} waypoints must be {x, y} in canvas px`);
@@ -1976,7 +2449,9 @@ function resolveDocument(doc) {
     }
   });
 
-  return { canvas: doc.canvas, title: doc.title, frames, elements, boxes, areaBoxes, ports, overlays, connections, warnings };
+  const partitions = resolvePartitions(doc, elements);
+
+  return { canvas: doc.canvas, title: doc.title, frames, elements, boxes, areaBoxes, overlays, connections, partitions, warnings };
 }
 
 function walkArea(area, box, path, ctx) {
@@ -1988,9 +2463,7 @@ function walkArea(area, box, path, ctx) {
     if (!["container", "outline", "shape"].includes(area.frame.kind)) throw new Error(`${label} frame kind must be container, outline or shape`);
     const frameId = area.frame.id || `area:${path || "/"}`;
     if (ctx.boxes.has(frameId)) throw new Error(`Frame id "${frameId}" is not unique`);
-    validatePortsDeclaration(area.frame.ports, `Frame "${frameId}"`);
     ctx.boxes.set(frameId, box);
-    ctx.ports.set(frameId, area.frame.ports || {});
     ctx.frames.push({ ...area.frame, id: frameId, box });
     if (area.frame.label) {
       const titleBar = Number(area.frame.style?.titleBarHeight ?? DEFAULT_TITLE_BAR);
@@ -2074,7 +2547,6 @@ function walkLeaf(content, box, path, ctx, label) {
       if (!parentSpace) continue;
       const rect = parentSpace.box(element.position);
       ctx.boxes.set(element.id, rect);
-      ctx.ports.set(element.id, element.ports || {});
       ctx.elements.push({ ...element, area: path });
       if (element.grid) spaces.set(element.id, createGridSpace(rect, { gap: 0, padding: 0, ...element.grid }));
       unresolved.splice(i, 1);
@@ -2091,7 +2563,49 @@ function validateLeafElement(element, ctx, label) {
   for (const key of ["c", "r", "w", "h"]) {
     if (typeof element.position?.[key] !== "number") throw new Error(`position.${key} for "${element.id}" must be a number`);
   }
-  validatePortsDeclaration(element.ports, `Element "${element.id}"`);
+}
+
+// Partitions (v1, experimental - see docs/SPEC.md §12 and docs/ROADMAP.md's
+// "Partitioned ELK experiment"): a FLAT, non-overlapping set of named
+// rectangles, entirely separate from the area tree above. Unlike an area,
+// a partition carries no layout arithmetic of its own and positions
+// nothing - it is pure metadata an element may opt into via its own
+// `partition` field (already passed through unchanged by `{...element}` in
+// walkLeaf, since it's just another key on the author's element object).
+// The only consumer today is layoutWithElkPartitions (src/elkLayout.js):
+// every element tagged with a given partition id must end up somewhere
+// inside that partition's box, nowhere else - deliberately weaker than the
+// area tree's stability contract (§3), on purpose, as a separate
+// experiment in what ELK can be trusted to decide on its own.
+function resolvePartitions(doc, elements) {
+  const list = doc.partitions || [];
+  const partitions = new Map();
+  for (const p of list) {
+    if (!p.id || partitions.has(p.id)) throw new Error(`Partition ids must be present and unique (found "${p.id || ""}")`);
+    for (const key of ["x", "y", "width", "height"]) {
+      if (typeof p.box?.[key] !== "number") throw new Error(`Partition "${p.id}".box.${key} must be a number (absolute canvas px)`);
+    }
+    if (p.box.x < 0 || p.box.y < 0 || p.box.x + p.box.width > doc.canvas.width || p.box.y + p.box.height > doc.canvas.height) {
+      throw new Error(`Partition "${p.id}" box must lie within the canvas`);
+    }
+    partitions.set(p.id, { id: p.id, box: p.box, label: p.label });
+  }
+  const ids = [...partitions.values()];
+  for (let i = 0; i < ids.length; i++) {
+    for (let j = i + 1; j < ids.length; j++) {
+      if (boxesOverlap(ids[i].box, ids[j].box)) throw new Error(`Partitions "${ids[i].id}" and "${ids[j].id}" overlap - partitions must never overlap`);
+    }
+  }
+  for (const element of elements) {
+    if (element.partition != null && !partitions.has(element.partition)) {
+      throw new Error(`Element "${element.id}" references undeclared partition "${element.partition}"`);
+    }
+  }
+  return partitions;
+}
+
+function boxesOverlap(a, b) {
+  return a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y;
 }
 
 function inset(box, padding) {
@@ -2135,7 +2649,6 @@ function resolveTracks(tracks, available, gap, name, report) {
   });
   __define("src/model.js", function (module) {
 const KINDS = new Set(["container", "outline", "shape", "node", "badge", "text"]);
-const PORTS = new Set(["top", "right", "bottom", "left"]);
 
 function object(value, name) {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error(`${name} must be an object`);
@@ -2195,19 +2708,22 @@ function validateModel(model) {
     if (!ids.has(target)) throw new Error(`Badge "${e.id}" references missing target "${target}"`);
   });
 
+  // A connection just names two element ids - there is no declared
+  // port/side to validate any more (see docs/SPEC.md's note on anchors):
+  // the renderer always picks the attachment point itself, automatically,
+  // from the two elements' geometry (src/ports.js).
   const connections = model.connections || [];
   if (!Array.isArray(connections)) throw new Error("connections must be an array");
   connections.forEach((connection, index) => {
     for (const end of ["from", "to"]) {
       object(connection[end], `connections[${index}].${end}`);
       if (!ids.has(connection[end].element)) throw new Error(`Connection ${index + 1} references missing element "${connection[end].element}"`);
-      if (!PORTS.has(connection[end].port)) throw new Error(`Connection ${index + 1} has invalid ${end} port "${connection[end].port}"`);
     }
   });
   return { ...model, connections, elements, elementMap };
 }
 
-    Object.assign(module.exports, { validateModel, KINDS, PORTS });
+    Object.assign(module.exports, { validateModel, KINDS });
   });
   __require("app.js");
 })();

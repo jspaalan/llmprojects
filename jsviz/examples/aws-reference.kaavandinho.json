@@ -16,7 +16,7 @@
           "grid": { "columns": 6, "rows": 1, "gap": 16 },
           "elements": [
             { "id": "client", "kind": "node", "label": "Client", "icon": "PC", "position": { "c": 0, "r": 0, "w": 1, "h": 1 } },
-            { "id": "route53", "kind": "node", "label": "Route 53", "icon": "DNS", "position": { "c": 1, "r": 0, "w": 1, "h": 1 }, "ports": { "bottom": 2 } },
+            { "id": "route53", "kind": "node", "label": "Route 53", "icon": "DNS", "position": { "c": 1, "r": 0, "w": 1, "h": 1 } },
             { "id": "waf1", "kind": "node", "label": "AWS WAF\n(media)", "icon": "WAF", "position": { "c": 2, "r": 0, "w": 1, "h": 1 } },
             { "id": "cloudfront", "kind": "node", "label": "CloudFront", "icon": "CDN", "position": { "c": 3, "r": 0, "w": 1, "h": 1 } },
             { "id": "waf2", "kind": "node", "label": "AWS WAF\n(www)", "icon": "WAF", "position": { "c": 4, "r": 0, "w": 1, "h": 1 } },
@@ -37,7 +37,7 @@
               "layout": "grid",
               "grid": { "columns": 1, "rows": 1, "gap": 0 },
               "elements": [
-                { "id": "s3", "kind": "node", "label": "Amazon S3\nStatic storage", "icon": "S3", "position": { "c": 0, "r": 0, "w": 1, "h": 1 }, "ports": { "right": 2 } }
+                { "id": "s3", "kind": "node", "label": "Amazon S3\nStatic storage", "icon": "S3", "position": { "c": 0, "r": 0, "w": 1, "h": 1 } }
               ]
             }
           },
@@ -54,8 +54,8 @@
                   "layout": "grid",
                   "grid": { "columns": 1, "rows": 4, "gap": 12, "padding": 12 },
                   "elements": [
-                    { "id": "efs", "kind": "node", "label": "Amazon EFS\nShared storage", "icon": "EFS", "position": { "c": 0, "r": 1, "w": 1, "h": 1 }, "ports": { "right": 2 } },
-                    { "id": "elasticache", "kind": "node", "label": "ElastiCache\nCaching service", "icon": "CACHE", "position": { "c": 0, "r": 3, "w": 1, "h": 1 }, "ports": { "right": 2 } }
+                    { "id": "efs", "kind": "node", "label": "Amazon EFS\nShared storage", "icon": "EFS", "position": { "c": 0, "r": 1, "w": 1, "h": 1 } },
+                    { "id": "elasticache", "kind": "node", "label": "ElastiCache\nCaching service", "icon": "CACHE", "position": { "c": 0, "r": 3, "w": 1, "h": 1 } }
                   ]
                 }
               },
@@ -64,8 +64,8 @@
                   "layout": "grid",
                   "grid": { "columns": 1, "rows": 4, "gap": 12, "padding": 12 },
                   "elements": [
-                    { "id": "elbWeb", "kind": "node", "label": "Elastic Load\nBalancing (web)", "icon": "ELB", "position": { "c": 0, "r": 1, "w": 1, "h": 1 }, "ports": { "top": 2 } },
-                    { "id": "elbApp", "kind": "node", "label": "Elastic Load\nBalancing (app)", "icon": "ELB", "position": { "c": 0, "r": 2, "w": 1, "h": 1 }, "ports": { "top": 2 } }
+                    { "id": "elbWeb", "kind": "node", "label": "Elastic Load\nBalancing (web)", "icon": "ELB", "position": { "c": 0, "r": 1, "w": 1, "h": 1 } },
+                    { "id": "elbApp", "kind": "node", "label": "Elastic Load\nBalancing (app)", "icon": "ELB", "position": { "c": 0, "r": 2, "w": 1, "h": 1 } }
                   ]
                 }
               },
@@ -132,28 +132,28 @@
     }
   },
   "connections": [
-    { "id": "client-route53", "from": { "element": "client", "port": "right" }, "to": { "element": "route53", "port": "left" } },
-    { "id": "route53-waf1", "from": { "element": "route53", "port": "bottom", "index": 1 }, "to": { "element": "waf1", "port": "top" } },
-    { "id": "route53-cloudfront", "from": { "element": "route53", "port": "bottom", "index": 2 }, "to": { "element": "cloudfront", "port": "top" } },
-    { "id": "cloudfront-waf2", "from": { "element": "cloudfront", "port": "right" }, "to": { "element": "waf2", "port": "left" } },
-    { "id": "cloudfront-s3", "from": { "element": "cloudfront", "port": "bottom" }, "to": { "element": "s3", "port": "top" } },
-    { "id": "waf1-elbweb", "from": { "element": "waf1", "port": "bottom" }, "to": { "element": "elbWeb", "port": "top", "index": 1 } },
-    { "id": "waf2-elbweb", "from": { "element": "waf2", "port": "bottom" }, "to": { "element": "elbWeb", "port": "top", "index": 2 } },
-    { "id": "elbweb-web1b", "from": { "element": "elbWeb", "port": "left" }, "to": { "element": "web1b", "port": "right" } },
-    { "id": "elbweb-web2a", "from": { "element": "elbWeb", "port": "right" }, "to": { "element": "web2a", "port": "left" } },
-    { "id": "web1a-elbapp", "from": { "element": "web1a", "port": "bottom" }, "to": { "element": "elbApp", "port": "top", "index": 1 } },
-    { "id": "web2a-elbapp", "from": { "element": "web2a", "port": "bottom" }, "to": { "element": "elbApp", "port": "top", "index": 2 } },
-    { "id": "elbapp-app1b", "from": { "element": "elbApp", "port": "left" }, "to": { "element": "app1b", "port": "right" } },
-    { "id": "elbapp-app2a", "from": { "element": "elbApp", "port": "right" }, "to": { "element": "app2a", "port": "left" } },
-    { "id": "app1a-rds1", "from": { "element": "app1a", "port": "bottom" }, "to": { "element": "rds1", "port": "top" } },
-    { "id": "app2a-rds2", "from": { "element": "app2a", "port": "bottom" }, "to": { "element": "rds2", "port": "top" } },
-    { "id": "rds1-rds2", "from": { "element": "rds1", "port": "right" }, "to": { "element": "rds2", "port": "left" }, "style": { "arrow": "both", "stroke": "#34d399" } },
-    { "id": "web1a-s3", "from": { "element": "web1a", "port": "left" }, "to": { "element": "s3", "port": "right", "index": 1 } },
-    { "id": "web2a-s3", "from": { "element": "web2a", "port": "left" }, "to": { "element": "s3", "port": "right", "index": 2 } },
-    { "id": "app1a-efs", "from": { "element": "app1a", "port": "left" }, "to": { "element": "efs", "port": "right", "index": 1 } },
-    { "id": "app2a-efs", "from": { "element": "app2a", "port": "left" }, "to": { "element": "efs", "port": "right", "index": 2 } },
-    { "id": "app1b-cache", "from": { "element": "app1b", "port": "left" }, "to": { "element": "elasticache", "port": "right", "index": 1 } },
-    { "id": "app2b-cache", "from": { "element": "app2b", "port": "left" }, "to": { "element": "elasticache", "port": "right", "index": 2 } }
+    { "id": "client-route53", "from": { "element": "client" }, "to": { "element": "route53" } },
+    { "id": "route53-waf1", "from": { "element": "route53" }, "to": { "element": "waf1" } },
+    { "id": "route53-cloudfront", "from": { "element": "route53" }, "to": { "element": "cloudfront" } },
+    { "id": "cloudfront-waf2", "from": { "element": "cloudfront" }, "to": { "element": "waf2" } },
+    { "id": "cloudfront-s3", "from": { "element": "cloudfront" }, "to": { "element": "s3" } },
+    { "id": "waf1-elbweb", "from": { "element": "waf1" }, "to": { "element": "elbWeb" } },
+    { "id": "waf2-elbweb", "from": { "element": "waf2" }, "to": { "element": "elbWeb" } },
+    { "id": "elbweb-web1b", "from": { "element": "elbWeb" }, "to": { "element": "web1b" } },
+    { "id": "elbweb-web2a", "from": { "element": "elbWeb" }, "to": { "element": "web2a" } },
+    { "id": "web1a-elbapp", "from": { "element": "web1a" }, "to": { "element": "elbApp" } },
+    { "id": "web2a-elbapp", "from": { "element": "web2a" }, "to": { "element": "elbApp" } },
+    { "id": "elbapp-app1b", "from": { "element": "elbApp" }, "to": { "element": "app1b" } },
+    { "id": "elbapp-app2a", "from": { "element": "elbApp" }, "to": { "element": "app2a" } },
+    { "id": "app1a-rds1", "from": { "element": "app1a" }, "to": { "element": "rds1" } },
+    { "id": "app2a-rds2", "from": { "element": "app2a" }, "to": { "element": "rds2" } },
+    { "id": "rds1-rds2", "from": { "element": "rds1" }, "to": { "element": "rds2" }, "style": { "arrow": "both", "stroke": "#34d399" } },
+    { "id": "web1a-s3", "from": { "element": "web1a" }, "to": { "element": "s3" } },
+    { "id": "web2a-s3", "from": { "element": "web2a" }, "to": { "element": "s3" } },
+    { "id": "app1a-efs", "from": { "element": "app1a" }, "to": { "element": "efs" } },
+    { "id": "app2a-efs", "from": { "element": "app2a" }, "to": { "element": "efs" } },
+    { "id": "app1b-cache", "from": { "element": "app1b" }, "to": { "element": "elasticache" } },
+    { "id": "app2b-cache", "from": { "element": "app2b" }, "to": { "element": "elasticache" } }
   ],
   "overlays": [
     { "id": "refs", "elements": [

@@ -1,0 +1,291 @@
+{
+  "language": "kaavandinho",
+  "version": 1,
+  "title": "ELK partitioned layout experiment (see docs/SPEC.md §12, docs/ROADMAP.md)",
+  "canvas": {
+    "width": 500,
+    "height": 900
+  },
+  "area": {
+    "columns": [
+      "1fr"
+    ],
+    "rows": [
+      "1fr"
+    ],
+    "map": [
+      [
+        "root"
+      ]
+    ],
+    "areas": {
+      "root": {
+        "content": {
+          "layout": "grid",
+          "grid": {
+            "columns": 1,
+            "rows": 1
+          },
+          "elements": []
+        }
+      }
+    }
+  },
+  "partitions": [
+    {
+      "id": "top",
+      "box": {
+        "x": 0,
+        "y": 0,
+        "width": 500,
+        "height": 440
+      },
+      "label": "Top partition"
+    },
+    {
+      "id": "bottom",
+      "box": {
+        "x": 0,
+        "y": 460,
+        "width": 500,
+        "height": 440
+      },
+      "label": "Bottom partition"
+    }
+  ],
+  "overlays": [
+    {
+      "id": "free",
+      "elements": [
+        {
+          "id": "changeEvent",
+          "kind": "node",
+          "label": "Planning Change Event",
+          "partition": "top",
+          "box": {
+            "x": 20,
+            "y": 20,
+            "width": 110,
+            "height": 90
+          },
+          "style": {
+            "fill": "#8b3fd6"
+          }
+        },
+        {
+          "id": "planningState",
+          "kind": "node",
+          "label": "Planning State",
+          "partition": "top",
+          "box": {
+            "x": 20,
+            "y": 170,
+            "width": 110,
+            "height": 110
+          },
+          "style": {
+            "fill": "#8b3fd6"
+          }
+        },
+        {
+          "id": "railService",
+          "kind": "node",
+          "label": "Rail service",
+          "partition": "top",
+          "box": {
+            "x": 100,
+            "y": 300,
+            "width": 80,
+            "height": 40
+          },
+          "style": {
+            "fill": "#8b3fd6"
+          }
+        },
+        {
+          "id": "train",
+          "kind": "node",
+          "label": "Train",
+          "partition": "top",
+          "box": {
+            "x": 60,
+            "y": 360,
+            "width": 90,
+            "height": 90
+          },
+          "style": {
+            "fill": "#8b3fd6"
+          }
+        },
+        {
+          "id": "trainSegment",
+          "kind": "node",
+          "label": "Train Segment",
+          "partition": "top",
+          "box": {
+            "x": 220,
+            "y": 360,
+            "width": 100,
+            "height": 90
+          },
+          "style": {
+            "fill": "#8b3fd6"
+          }
+        },
+        {
+          "id": "task",
+          "kind": "node",
+          "label": "Task",
+          "partition": "bottom",
+          "box": {
+            "x": 60,
+            "y": 500,
+            "width": 90,
+            "height": 70
+          },
+          "style": {
+            "fill": "#8b3fd6"
+          }
+        },
+        {
+          "id": "location",
+          "kind": "node",
+          "label": "Location",
+          "partition": "bottom",
+          "box": {
+            "x": 220,
+            "y": 500,
+            "width": 90,
+            "height": 70
+          },
+          "style": {
+            "fill": "#8b3fd6"
+          }
+        },
+        {
+          "id": "planningResource",
+          "kind": "node",
+          "label": "Planning Resource",
+          "partition": "bottom",
+          "box": {
+            "x": 60,
+            "y": 620,
+            "width": 100,
+            "height": 70
+          },
+          "style": {
+            "fill": "#8b3fd6"
+          }
+        },
+        {
+          "id": "planningConstraint",
+          "kind": "node",
+          "label": "Planning Constraint",
+          "partition": "bottom",
+          "box": {
+            "x": 20,
+            "y": 740,
+            "width": 100,
+            "height": 130
+          },
+          "style": {
+            "fill": "#8b3fd6"
+          }
+        },
+        {
+          "id": "notes",
+          "kind": "node",
+          "label": "Unassigned note",
+          "box": {
+            "x": 350,
+            "y": 20,
+            "width": 120,
+            "height": 60
+          },
+          "style": {
+            "fill": "#334155"
+          }
+        }
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "id": "change-state",
+      "from": {
+        "element": "changeEvent"
+      },
+      "to": {
+        "element": "planningState"
+      },
+      "label": "affects"
+    },
+    {
+      "id": "state-rail",
+      "from": {
+        "element": "planningState"
+      },
+      "to": {
+        "element": "railService"
+      },
+      "label": "covers"
+    },
+    {
+      "id": "state-train",
+      "from": {
+        "element": "planningState"
+      },
+      "to": {
+        "element": "train"
+      }
+    },
+    {
+      "id": "train-segment",
+      "from": {
+        "element": "train"
+      },
+      "to": {
+        "element": "trainSegment"
+      },
+      "label": "has"
+    },
+    {
+      "id": "train-task",
+      "from": {
+        "element": "train"
+      },
+      "to": {
+        "element": "task"
+      }
+    },
+    {
+      "id": "task-location",
+      "from": {
+        "element": "task"
+      },
+      "to": {
+        "element": "location"
+      },
+      "label": "happens in"
+    },
+    {
+      "id": "task-resource",
+      "from": {
+        "element": "task"
+      },
+      "to": {
+        "element": "planningResource"
+      }
+    },
+    {
+      "id": "constraint-resource",
+      "from": {
+        "element": "planningConstraint"
+      },
+      "to": {
+        "element": "planningResource"
+      },
+      "label": "restricts the use of"
+    }
+  ]
+}

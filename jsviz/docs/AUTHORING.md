@@ -19,7 +19,9 @@ stored in `.kaavandinho.json` files (e.g. `architecture.kaavandinho.json`). You
    exactly where their definition says; no algorithm ever moves them.
 2. **Content** — elements inside leaf areas, placed on the area's local grid.
    Never use pixel coordinates anywhere.
-3. **Connections** — arrows between element ids, attached to ports.
+3. **Connections** — arrows between element ids. Just name the two ids; the
+   renderer always picks a sensible attachment point on each box itself —
+   there is no port/side/index to declare (mirrors ELK's own edge model).
 4. **Overlays** — badges anchored to element corners, drawn on top.
 
 ## Golden rules
@@ -54,11 +56,23 @@ stored in `.kaavandinho.json` files (e.g. `architecture.kaavandinho.json`). You
     }
   },
   "connections": [
-    { "id": "a-b", "from": { "element": "a", "port": "right" },
-                   "to":   { "element": "b", "port": "left" } }
+    { "id": "a-b", "from": { "element": "a" }, "to": { "element": "b" } }
   ]
 }
 ```
+
+## Partitions (experimental — skip this unless asked to test ELK layout)
+
+Normal diagrams never need this section — areas (above) are the only thing
+that positions content, and they always do so exactly where you say. A
+document may *additionally* declare top-level `partitions` (flat,
+non-overlapping named rectangles, never nested) and tag individual leaf
+elements with `"partition": "<id>"`. This is inert metadata for the main
+renderer; it only matters to `kaavando`'s experimental ELK-partitioned
+comparison mode, which is allowed to move a tagged element anywhere inside
+its partition's rectangle instead of the exact position you gave it. See
+SPEC.md §12 before using this — do not add `partitions` to a diagram unless
+specifically asked to.
 
 ## TODO (filled in as v1 lands)
 

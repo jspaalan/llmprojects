@@ -1,5 +1,4 @@
 export const KINDS = new Set(["container", "outline", "shape", "node", "badge", "text"]);
-export const PORTS = new Set(["top", "right", "bottom", "left"]);
 
 function object(value, name) {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error(`${name} must be an object`);
@@ -59,13 +58,16 @@ export function validateModel(model) {
     if (!ids.has(target)) throw new Error(`Badge "${e.id}" references missing target "${target}"`);
   });
 
+  // A connection just names two element ids - there is no declared
+  // port/side to validate any more (see docs/SPEC.md's note on anchors):
+  // the renderer always picks the attachment point itself, automatically,
+  // from the two elements' geometry (src/ports.js).
   const connections = model.connections || [];
   if (!Array.isArray(connections)) throw new Error("connections must be an array");
   connections.forEach((connection, index) => {
     for (const end of ["from", "to"]) {
       object(connection[end], `connections[${index}].${end}`);
       if (!ids.has(connection[end].element)) throw new Error(`Connection ${index + 1} references missing element "${connection[end].element}"`);
-      if (!PORTS.has(connection[end].port)) throw new Error(`Connection ${index + 1} has invalid ${end} port "${connection[end].port}"`);
     }
   });
   return { ...model, connections, elements, elementMap };

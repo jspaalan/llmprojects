@@ -28,13 +28,13 @@
     }
   ],
   "connections": [
-    { "id": "change-state", "from": { "element": "changeEvent", "port": "bottom" }, "to": { "element": "planningState", "port": "top" }, "label": "affects" },
-    { "id": "state-rail", "from": { "element": "planningState", "port": "bottom" }, "to": { "element": "railService", "port": "top" }, "label": "covers" },
-    { "id": "state-train", "from": { "element": "planningState", "port": "bottom" }, "to": { "element": "train", "port": "top" } },
-    { "id": "train-segment", "from": { "element": "train", "port": "right" }, "to": { "element": "trainSegment", "port": "left" }, "label": "has" },
-    { "id": "train-task", "from": { "element": "train", "port": "bottom" }, "to": { "element": "task", "port": "top" } },
-    { "id": "task-location", "from": { "element": "task", "port": "right" }, "to": { "element": "location", "port": "left" }, "label": "happens in" },
-    { "id": "task-resource", "from": { "element": "task", "port": "bottom" }, "to": { "element": "planningResource", "port": "top" } },
-    { "id": "constraint-resource", "from": { "element": "planningConstraint", "port": "top" }, "to": { "element": "planningResource", "port": "bottom" }, "label": "restricts the use of" }
+    { "id": "change-state", "from": { "element": "changeEvent" }, "to": { "element": "planningState" }, "label": "affects" },
+    { "id": "state-rail", "from": { "element": "planningState" }, "to": { "element": "railService" }, "label": "covers" },
+    { "id": "state-train", "from": { "element": "planningState" }, "to": { "element": "train" } },
+    { "id": "train-segment", "from": { "element": "train" }, "to": { "element": "trainSegment" }, "label": "has" },
+    { "id": "train-task", "from": { "element": "train" }, "to": { "element": "task" } },
+    { "id": "task-location", "from": { "element": "task" }, "to": { "element": "location" }, "label": "happens in" },
+    { "id": "task-resource", "from": { "element": "task" }, "to": { "element": "planningResource" } },
+    { "id": "constraint-resource", "from": { "element": "planningConstraint" }, "to": { "element": "planningResource" }, "label": "restricts the use of" }
   ]
 }

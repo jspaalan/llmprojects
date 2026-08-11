@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 import path from "node:path";
 import { routeConnections } from "../src/avoidRouting.js";
 import { resolveDocument } from "../src/areas.js";
-import { portPoint } from "../src/ports.js";
+import { autoAnchor } from "../src/ports.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
@@ -34,7 +34,7 @@ test("routes around a real obstacle sitting on the straight line between two ele
     from: { element: "a", port: "right", point: { x: 100, y: 30 } },
     to: { element: "b", port: "left", point: { x: 300, y: 30 } }
   }];
-  const routes = await routeConnections({ connections, boxes, obstacleIds: new Set(["a", "b", "obstacle"]), ports: new Map() });
+  const routes = await routeConnections({ connections, boxes, obstacleIds: new Set(["a", "b", "obstacle"]) });
   const points = routes.get("e1");
   assert.ok(points.length >= 2);
   assert.equal(routeCrosses(points, { x: 130, y: 0, width: 80, height: 60 }), false);
@@ -53,7 +53,7 @@ test("a declared port side forces the route to exit perpendicular, not hug the b
     from: { element: "a", port: "bottom", point: { x: 50, y: 100 } },
     to: { element: "b", port: "left", point: { x: 200, y: 180 } }
   }];
-  const routes = await routeConnections({ connections, boxes, obstacleIds: new Set(["a", "b"]), ports: new Map() });
+  const routes = await routeConnections({ connections, boxes, obstacleIds: new Set(["a", "b"]) });
   const points = routes.get("e1");
   // First segment must be a straight drop (same x) below a's bottom edge,
   // not an immediate horizontal jog along y=100.
@@ -95,7 +95,7 @@ test("two connections sharing one undeclared port slot don't corrupt each other'
       to: { element: "left2", port: "right", point: { x: 150, y: 550 } }
     }
   ];
-  const routes = await routeConnections({ connections, boxes, obstacleIds: new Set(["hub", "left1", "left2"]), ports: new Map() });
+  const routes = await routeConnections({ connections, boxes, obstacleIds: new Set(["hub", "left1", "left2"]) });
 
   const outOfHub = routes.get("out-of-hub");
   // The bug's signature: the route starts at the shape's horizontal centre
@@ -119,7 +119,7 @@ test("frames (excluded from obstacleIds) don't block routing through their own b
   }];
   // Only the real elements are obstacles - "frameA"/"frameB" boxes are
   // deliberately omitted from obstacleIds, exactly as renderer.js does.
-  const routes = await routeConnections({ connections, boxes, obstacleIds: new Set(["elemA", "elemB"]), ports: new Map() });
+  const routes = await routeConnections({ connections, boxes, obstacleIds: new Set(["elemA", "elemB"]) });
   const points = routes.get("cross");
   assert.ok(points.length >= 2);
   assert.equal(points.at(-1).x, 400);
@@ -146,9 +146,13 @@ test("a strict entry direction on the destination can force a wildly non-minimal
     from: { element: "task", port: "bottom", point: { x: 105, y: 570 } },
     to: { element: "resource", port: "top", point: { x: 110, y: 620 } }
   }];
-  const routes = await routeConnections({ connections, boxes, obstacleIds: new Set(["task", "resource"]), ports: new Map() });
+  const routes = await routeConnections({ connections, boxes, obstacleIds: new Set(["task", "resource"]) });
   const points = routes.get("task-resource");
-  assert.ok(points.length <= 3, `expected a near-direct route, got a ${points.length}-point detour: ${JSON.stringify(points)}`);
+  // <=4, not <=3: shapeBufferDistance (see src/avoidRouting.js) legitimately
+  // adds one small jog here, to keep the route clear of the two shapes'
+  // boundaries instead of hugging them - still nothing like the 8-point
+  // loop this test guards against.
+  assert.ok(points.length <= 4, `expected a near-direct route, got a ${points.length}-point detour: ${JSON.stringify(points)}`);
 });
 
 test("real complex diagram: no connection cuts through an unrelated element (examples/aws-reference.kaavandinho.json)", async () => {
@@ -170,12 +174,18 @@ async function assertNoCrossings(file) {
   const badgeIds = new Set(resolved.overlays.flatMap(o => o.elements || []).filter(el => el.kind === "badge").map(el => el.id));
   const obstacleIds = new Set([...boxes.keys()].filter(id => !frameIds.has(id) && !badgeIds.has(id)));
 
-  const descriptors = resolved.connections.map((connection, index) => ({
-    key: connection.id ?? index, connection,
-    from: { element: connection.from.element, port: connection.from.port, index: connection.from.index, point: portPoint(boxes.get(connection.from.element), connection.from, resolved.ports.get(connection.from.element)) },
-    to: { element: connection.to.element, port: connection.to.port, index: connection.to.index, point: portPoint(boxes.get(connection.to.element), connection.to, resolved.ports.get(connection.to.element)) }
-  }));
-  const routes = await routeConnections({ connections: descriptors, boxes, obstacleIds, ports: resolved.ports });
+  const descriptors = resolved.connections.map((connection, index) => {
+    const fromBox = boxes.get(connection.from.element);
+    const toBox = boxes.get(connection.to.element);
+    const from = autoAnchor(fromBox, toBox);
+    const to = autoAnchor(toBox, fromBox);
+    return {
+      key: connection.id ?? index, connection,
+      from: { element: connection.from.element, port: from.side, point: from.point, t: from.t },
+      to: { element: connection.to.element, port: to.side, point: to.point, t: to.t }
+    };
+  });
+  const routes = await routeConnections({ connections: descriptors, boxes, obstacleIds });
 
   for (const d of descriptors) {
     const points = routes.get(d.key);

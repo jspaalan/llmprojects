@@ -7,10 +7,11 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
-import { buildBundle } from "../tools/build-bundle.js";
+import { buildBundle, buildLibavoidImportMap, injectLibavoidImportMap } from "../tools/build-bundle.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const COMMITTED = path.join(here, "..", "dist", "app.bundle.js");
+const STANDALONE = path.join(here, "..", "standalone.html");
 
 test("dist/app.bundle.js is up to date with app.js and src/**", () => {
   const fresh = buildBundle();
@@ -23,4 +24,10 @@ test("the bundle is syntactically valid, self-contained classic-script JS", () =
   assert.doesNotThrow(() => new Function(bundle), "bundle must parse as a plain (non-module) script");
   assert.doesNotMatch(bundle, /^\s*import /m);
   assert.doesNotMatch(bundle, /^\s*export /m);
+});
+
+test("standalone.html's generated libavoid-js importmap is up to date with node_modules/libavoid-js", () => {
+  const committed = readFileSync(STANDALONE, "utf8");
+  const fresh = injectLibavoidImportMap(committed, buildLibavoidImportMap());
+  assert.equal(committed, fresh, "standalone.html's libavoid-js importmap is stale — run `npm run build:bundle`");
 });

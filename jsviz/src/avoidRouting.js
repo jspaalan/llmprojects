@@ -38,22 +38,23 @@
 // Corner ports and connections to a frame's boundary (frames have no
 // ShapeRef to pin to) fall back to a bare fixed point.
 //
-// One pin per (element, side, index) slot, shared by every connection that
-// uses it, not one fresh pin per connection endpoint. Found by testing
-// against a real multi-connection diagram (examples/aws-reference.
-// kaavandinho.json): several connections legitimately share one slot
-// whenever a side has no declared port count (defaults to a single
-// midpoint slot), which used to mean two or more ShapeConnectionPins sat
-// at the exact same coincident position on one shape. libavoid silently
-// mishandles that - not a crash, but the second+ pin's connector gets
-// routed as if unpinned, starting from the shape's bounding-box centre in
-// a straight line through whatever obstacles happen to be in the way,
-// which is exactly the "arrows cut through boxes" symptom this fixed.
-// setExclusive(false) is what makes sharing one pin across several
-// ConnRefs valid in the first place (ShapeConnectionPin defaults to
+// One pin per (element, side, t) slot, shared by every connection that
+// lands on it, not one fresh pin per connection endpoint. `t` (src/ports.js's
+// autoAnchor - a side-relative 0..1 offset, not always the midpoint: it
+// slides toward whatever the connection is aiming at, to avoid a pointless
+// dogleg down to a fixed midpoint) means two connections through the same
+// side usually get distinct slots now, but can still coincide (aiming at
+// roughly the same place). Found by testing against a real multi-connection
+// diagram (examples/aws-reference.kaavandinho.json): when they do coincide,
+// giving each its own ShapeConnectionPin at the identical position makes
+// libavoid silently mishandle the second+ one - not a crash, but its
+// connector gets routed as if unpinned, starting from the shape's
+// bounding-box centre in a straight line through whatever obstacles happen
+// to be in the way, which is exactly the "arrows cut through boxes" symptom
+// this fixed. setExclusive(false) is what makes sharing one pin across
+// several ConnRefs valid in the first place (ShapeConnectionPin defaults to
 // exclusive - one connector only - which is what motivated the original,
 // now-replaced "fresh pin every time" workaround).
-import { portFraction } from "./ports.js";
 
 const SIDE_DIR = { top: 1, right: 8, bottom: 2, left: 4 }; // Avoid::ConnDirFlag: Up=1 Down=2 Left=4 Right=8 (Y grows downward, like SVG)
 const CONN_DIR_ALL = 15;
@@ -75,14 +76,30 @@ function proportionalOffset(side, t) {
   }
 }
 
-// connections: [{ key, from: {element, port, index?, point}, to: {...} }]
+// connections: [{ key, from: {element, port, point, t}, to: {...} }] -
+//   `port` is the side src/ports.js auto-picked for this endpoint, `point`
+//   its canvas-px position on that side and `t` that same position as a
+//   0..1 side-relative offset (or a bare fixed point with no `t` for
+//   corners/frame boundaries, which have no ShapeRef to pin to).
 // boxes: Map(id -> {x,y,width,height}) for every element/frame/overlay box
 // obstacleIds: Set(id) of the subset of `boxes` that should block routing
-// ports: Map(elementId -> declared ports object, as produced by resolveDocument)
 // Returns Map(key -> [{x,y}, ...]) or throws if libavoid can't be loaded.
-export async function routeConnections({ connections, boxes, obstacleIds, ports }) {
+export async function routeConnections({ connections, boxes, obstacleIds }) {
   const Avoid = await loadAvoid();
   const router = new Avoid.Router(Avoid.RouterFlag.OrthogonalRouting.value);
+  // libavoid's shapeBufferDistance defaults to 0: a route hugging a shape's
+  // boundary exactly (not entering it) is a perfectly valid, sometimes even
+  // shortest, path - found via a real diagram where several connections ran
+  // flush along an unrelated box's edge instead of visibly clearing it. This
+  // gives every route a small clearance margin from every obstacle it
+  // doesn't actually connect to. Kept modest (2px, not e.g. 6-8px): tested
+  // against examples/aws-reference.kaavandinho.json's tightest corridor
+  // (elbApp squeezed between neighbouring subnets) and found that too large
+  // a buffer makes that corridor geometrically infeasible for orthogonal
+  // routing - libavoid then fails silently and falls back to a straight
+  // as-the-crow-flies line between the two shapes' centres, ignoring
+  // obstacles entirely (worse than the hugging this is meant to fix).
+  router.setRoutingParameter(Avoid.RoutingParameter.shapeBufferDistance, 2);
 
   const shapes = new Map();
   for (const id of obstacleIds) {
@@ -92,7 +109,15 @@ export async function routeConnections({ connections, boxes, obstacleIds, ports 
     shapes.set(id, new Avoid.ShapeRef(router, poly));
   }
 
-  const sourceSlotKeys = new Set(connections.map(c => `${c.from.element}|${c.from.port}|${c.from.index ?? 1}`));
+  // `t` (side-relative 0..1 offset, see src/ports.js's autoAnchor) is part
+  // of the slot key, not just element+side: two connections through the
+  // same side no longer necessarily share one midpoint slot, since each
+  // endpoint now slides toward whatever it's aiming at. Rounded so two
+  // connections that land on (near enough) the same spot still share one
+  // pin rather than creating separate coincident-position pins - the exact
+  // bug already found and fixed once for the old always-0.5 case.
+  const slotKeyFor = ref => `${ref.element}|${ref.port}|${(ref.t ?? 0.5).toFixed(3)}`;
+  const sourceSlotKeys = new Set(connections.map(c => slotKeyFor(c.from)));
 
   // embind wrapper objects can be garbage-collected once nothing in JS
   // references them, which (per real-world testing against this exact
@@ -100,19 +125,18 @@ export async function routeConnections({ connections, boxes, obstacleIds, ports 
   // routing runs. Keeping every created pin referenced here until the
   // router is done avoids that.
   const keepAlivePins = [];
-  const pinClassIdBySlot = new Map(); // "element|side|index" -> classId
+  const pinClassIdBySlot = new Map(); // "element|side|t" -> classId
   let nextClassId = 1;
 
   function connEndFor(ref) {
     const shape = shapes.get(ref.element);
     const dir = SIDE_DIR[ref.port];
     if (shape && dir) {
-      const slotKey = `${ref.element}|${ref.port}|${ref.index ?? 1}`;
+      const slotKey = slotKeyFor(ref);
       let classId = pinClassIdBySlot.get(slotKey);
       if (classId == null) {
         classId = nextClassId++;
-        const t = portFraction(ref, ports.get(ref.element));
-        const { x, y } = proportionalOffset(ref.port, t);
+        const { x, y } = proportionalOffset(ref.port, ref.t ?? 0.5);
         const pinDir = sourceSlotKeys.has(slotKey) ? dir : CONN_DIR_ALL;
         const pin = new Avoid.ShapeConnectionPin(shape, classId, x, y, true, 0, pinDir);
         pin.setExclusive(false); // several connections may share this exact port slot

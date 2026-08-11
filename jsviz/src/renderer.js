@@ -1,10 +1,14 @@
 import { createLayout } from "./layout.js";
 import { orthogonalPath, round } from "./router.js";
-import { portPoint } from "./ports.js";
+import { autoAnchor } from "./ports.js";
 import { h, text } from "./vdom.js";
 import { wrapLines } from "./textMetrics.js";
 import { routeConnections } from "./avoidRouting.js";
-import { layoutWithElk, layoutWithElkHierarchy } from "./elkLayout.js";
+import { layoutWithElk, layoutWithElkHierarchy, layoutWithElkPartitions } from "./elkLayout.js";
+import { computeBridges, pathWithBridges } from "./crossings.js";
+import { widenCorridors } from "./corridors.js";
+
+const BRIDGE_RADIUS = 6;
 
 const style = (value, fallback) => value == null ? fallback : value;
 
@@ -55,17 +59,22 @@ export async function renderDiagram(model) {
     h("g", { "data-layer": layer.id || "", opacity: layer.opacity }, layer.elements.map(element => drawElement(element, boxes, layout)))
   );
 
-  const descriptors = model.connections.map((connection, index) => ({
-    key: connection.id ?? index, connection,
-    from: { element: connection.from.element, port: connection.from.port, point: layout.port(boxes.get(connection.from.element), connection.from.port) },
-    to: { element: connection.to.element, port: connection.to.port, point: layout.port(boxes.get(connection.to.element), connection.to.port) },
-    waypoints: (connection.waypoints || []).map(layout.point)
-  }));
-  const routes = await tryRouteConnections(descriptors, boxes, new Set(boxes.keys()), new Map());
+  const descriptors = model.connections.map((connection, index) => {
+    const fromBox = boxes.get(connection.from.element), toBox = boxes.get(connection.to.element);
+    const from = autoAnchor(fromBox, toBox), to = autoAnchor(toBox, fromBox);
+    return {
+      key: connection.id ?? index, connection,
+      from: { element: connection.from.element, port: from.side, point: from.point, t: from.t },
+      to: { element: connection.to.element, port: to.side, point: to.point, t: to.t },
+      waypoints: (connection.waypoints || []).map(layout.point)
+    };
+  });
+  const routes = await tryRouteConnections(descriptors, boxes, new Set(boxes.keys()));
 
-  const connections = h("g", { "data-layer": "connections" }, descriptors.map(d =>
-    drawConnection(d.connection, d.key, d.from.point, d.to.point, d.waypoints, routes?.get(d.key))
-  ));
+  const connections = h("g", { "data-layer": "connections" }, drawRoutedConnections(descriptors.map(d => ({
+    connection: d.connection, key: d.key, start: d.from.point, end: d.to.point, waypoints: d.waypoints,
+    routedPoints: routes?.get(d.key), fromSide: d.from.port, toSide: d.to.port
+  }))));
 
   return h("svg", { viewBox: `0 0 ${model.canvas.width} ${model.canvas.height}`, role: "img", "aria-label": model.title || "Architecture diagram" }, [
     MARKERS,
@@ -77,7 +86,13 @@ export async function renderDiagram(model) {
 
 // Renders a Kaavandinho v1 document resolved by areas.js. Overlay badge
 // offsets and connection waypoints are canvas px in v1 (see SPEC §6).
-export async function renderResolvedDiagram(resolved) {
+export async function renderResolvedDiagram(rawResolved) {
+  // Widens the gap between two sibling areas when several connections need
+  // to share it as a corridor - see src/corridors.js and docs/ROUTING.md's
+  // "Corridor widening". A no-op (same object back) for the common case of
+  // no crowded corridors, so most diagrams are entirely unaffected; canvas
+  // size only ever grows, and only when it actually needs to.
+  const resolved = widenCorridors(rawResolved);
   const boxes = new Map(resolved.boxes);
   const frameIds = new Set(resolved.frames.map(f => f.id));
   const areas = h("g", { "data-layer": "areas" }, resolved.frames.map(frame => {
@@ -93,17 +108,22 @@ export async function renderResolvedDiagram(resolved) {
   // deliberately on top of their target, so they're excluded too.
   const obstacleIds = new Set([...boxes.keys()].filter(id => !frameIds.has(id) && !badgeIds.has(id)));
 
-  const descriptors = resolved.connections.map((connection, index) => ({
-    key: connection.id ?? index, connection,
-    from: { element: connection.from.element, port: connection.from.port, index: connection.from.index, point: portPoint(boxes.get(connection.from.element), connection.from, resolved.ports.get(connection.from.element)) },
-    to: { element: connection.to.element, port: connection.to.port, index: connection.to.index, point: portPoint(boxes.get(connection.to.element), connection.to, resolved.ports.get(connection.to.element)) },
-    waypoints: connection.waypoints || []
-  }));
-  const routes = await tryRouteConnections(descriptors, boxes, obstacleIds, resolved.ports);
+  const descriptors = resolved.connections.map((connection, index) => {
+    const fromBox = boxes.get(connection.from.element), toBox = boxes.get(connection.to.element);
+    const from = autoAnchor(fromBox, toBox), to = autoAnchor(toBox, fromBox);
+    return {
+      key: connection.id ?? index, connection,
+      from: { element: connection.from.element, port: from.side, point: from.point, t: from.t },
+      to: { element: connection.to.element, port: to.side, point: to.point, t: to.t },
+      waypoints: connection.waypoints || []
+    };
+  });
+  const routes = await tryRouteConnections(descriptors, boxes, obstacleIds);
 
-  const connections = h("g", { "data-layer": "connections" }, descriptors.map(d =>
-    drawConnection(d.connection, d.key, d.from.point, d.to.point, d.waypoints, routes?.get(d.key))
-  ));
+  const connections = h("g", { "data-layer": "connections" }, drawRoutedConnections(descriptors.map(d => ({
+    connection: d.connection, key: d.key, start: d.from.point, end: d.to.point, waypoints: d.waypoints,
+    routedPoints: routes?.get(d.key), fromSide: d.from.port, toSide: d.to.port
+  }))));
 
   const overlays = resolved.overlays.map(overlay =>
     h("g", { "data-layer": overlay.id || "overlay", opacity: overlay.opacity }, (overlay.elements || []).map(el => drawElement(el, boxes, null)))
@@ -134,12 +154,12 @@ export async function renderElkComparisonDiagram(resolved) {
   const { boxes, routes, canvas } = await layoutWithElk({ elements, connections });
 
   const content = h("g", { "data-layer": "content" }, [...boxes.keys()].map(id => drawElement(elementDefs.get(id), boxes, null)));
-  const connectionsGroup = h("g", { "data-layer": "connections" },
+  const connectionsGroup = h("g", { "data-layer": "connections" }, drawRoutedConnections(
     connectionDefs
       .map(d => ({ d, points: routes.get(String(d.key)) || [] }))
       .filter(({ points }) => points.length >= 2)
-      .map(({ d, points }) => drawConnection(d.connection, d.key, points[0], points.at(-1), [], points))
-  );
+      .map(({ d, points }) => ({ connection: d.connection, key: d.key, start: points[0], end: points.at(-1), routedPoints: points }))
+  ));
 
   return h("svg", { viewBox: `0 0 ${canvas.width} ${canvas.height}`, role: "img", "aria-label": (resolved.title || "Diagram") + " — ELK comparison" }, [
     MARKERS, content, connectionsGroup
@@ -226,15 +246,89 @@ export async function renderElkHierarchyComparisonDiagram(resolved) {
     return drawElement(elementDefs.get(id), boxes, null);
   }));
 
-  const connectionsGroup = h("g", { "data-layer": "connections" },
+  const connectionsGroup = h("g", { "data-layer": "connections" }, drawRoutedConnections(
     connectionDefs
       .map(d => ({ d, points: routes.get(String(d.key)) || [] }))
       .filter(({ points }) => points.length >= 2)
-      .map(({ d, points }) => drawConnection(d.connection, d.key, points[0], points.at(-1), [], points))
-  );
+      .map(({ d, points }) => ({ connection: d.connection, key: d.key, start: points[0], end: points.at(-1), routedPoints: points }))
+  ));
 
   return h("svg", { viewBox: `0 0 ${canvas.width} ${canvas.height}`, role: "img", "aria-label": (resolved.title || "Diagram") + " — ELK hierarchy comparison" }, [
     MARKERS, content, connectionsGroup
+  ]);
+}
+
+// A third comparison mode, testing the relaxation in docs/SPEC.md §12
+// ("Partitions") and docs/ROADMAP.md's "Partitioned ELK experiment": ELK
+// freely arranges the elements tagged with each flat, non-overlapping
+// `doc.partitions` rectangle (see layoutWithElkPartitions for the
+// mechanism), untagged elements keep their normal Kaavandinho position,
+// and libavoid - not ELK - routes every connection over the result. Falls
+// back to plain layoutWithElk-style behavior when the document declares no
+// partitions at all (every element is "unassigned", so this just re-draws
+// Kaavandinho's own resolved positions with libavoid routing - the
+// degenerate case is intentionally identical to renderResolvedDiagram
+// minus the area frames, not an error).
+export async function renderElkPartitionedComparisonDiagram(rawResolved) {
+  // Same corridor-widening as renderResolvedDiagram (src/corridors.js) -
+  // untagged elements keep their normal Kaavandinho position in this mode,
+  // so the same cross-area-corridor crowding applies to them identically;
+  // partition-tagged elements get overwritten by ELK below regardless, so
+  // widening never fights with that separate, incompatible non-overlapping-
+  // region mechanism.
+  const resolved = widenCorridors(rawResolved);
+  const realElements = [
+    ...resolved.elements,
+    ...resolved.overlays.flatMap(o => o.elements || []).filter(el => el.kind !== "badge")
+  ];
+  const elementDefs = new Map(realElements.map(el => [el.id, el]));
+
+  const elementsByPartition = new Map();
+  const unassignedElements = [];
+  for (const el of realElements) {
+    const box = resolved.boxes.get(el.id);
+    if (el.partition != null) {
+      if (!elementsByPartition.has(el.partition)) elementsByPartition.set(el.partition, []);
+      elementsByPartition.get(el.partition).push({ id: el.id, box });
+    } else {
+      unassignedElements.push({ id: el.id, box });
+    }
+  }
+
+  const { boxes: elkBoxes } = await layoutWithElkPartitions({ partitions: resolved.partitions, elementsByPartition, unassignedElements });
+  // Baseline includes area frame boxes too (unaffected by this experiment,
+  // but still needed so a connection referencing a frame id per SPEC.md
+  // §6b can resolve its point), then ELK's decided positions overwrite the
+  // real elements on top.
+  const boxes = new Map(resolved.boxes);
+  for (const [id, box] of elkBoxes) boxes.set(id, box);
+
+  const partitionFrames = h("g", { "data-layer": "partitions" }, [...resolved.partitions.values()].map(p =>
+    drawElement({ id: `__partition__${p.id}`, kind: "outline", label: p.label, style: { titleBarHeight: 0, dash: "6 5" } }, new Map([[`__partition__${p.id}`, p.box]]), null)
+  ));
+  const content = h("g", { "data-layer": "content" }, realElements.map(el => drawElement(el, boxes, null)));
+
+  // Only the real (tagged or unassigned) elements are routing obstacles -
+  // area frames (still present in `boxes` for §6b connections) and
+  // partition outlines are visual only, exactly like renderResolvedDiagram.
+  const obstacleIds = new Set(realElements.map(el => el.id));
+  const descriptors = resolved.connections.map((connection, index) => {
+    const fromBox = boxes.get(connection.from.element), toBox = boxes.get(connection.to.element);
+    const from = autoAnchor(fromBox, toBox), to = autoAnchor(toBox, fromBox);
+    return {
+      key: connection.id ?? index, connection,
+      from: { element: connection.from.element, port: from.side, point: from.point, t: from.t },
+      to: { element: connection.to.element, port: to.side, point: to.point, t: to.t }
+    };
+  });
+  const routes = await tryRouteConnections(descriptors, boxes, obstacleIds);
+  const connectionsGroup = h("g", { "data-layer": "connections" }, drawRoutedConnections(descriptors.map(d => ({
+    connection: d.connection, key: d.key, start: d.from.point, end: d.to.point,
+    routedPoints: routes?.get(d.key), fromSide: d.from.port, toSide: d.to.port
+  }))));
+
+  return h("svg", { viewBox: `0 0 ${resolved.canvas.width} ${resolved.canvas.height}`, role: "img", "aria-label": (resolved.title || "Diagram") + " — ELK partitioned comparison" }, [
+    MARKERS, partitionFrames, content, connectionsGroup
   ]);
 }
 
@@ -245,12 +339,12 @@ export async function renderElkHierarchyComparisonDiagram(resolved) {
 // docs/STANDALONE.md), so callers fall back to the plain per-connection
 // stub-based router uniformly rather than mixing routing styles in one
 // diagram.
-async function tryRouteConnections(descriptors, boxes, obstacleIds, ports) {
+async function tryRouteConnections(descriptors, boxes, obstacleIds) {
   if (!descriptors.length) return new Map();
   try {
     return await routeConnections({
       connections: descriptors.map(d => ({ key: d.key, from: d.from, to: d.to })),
-      boxes, obstacleIds, ports
+      boxes, obstacleIds
     });
   } catch (cause) {
     console.warn(`avoidRouting unavailable, falling back to the stub-based router for all connections: ${cause.message}`);
@@ -262,11 +356,23 @@ function pathFromPoints(points) {
   return points.map((p, i) => `${i ? "L" : "M"} ${round(p.x)} ${round(p.y)}`).join(" ");
 }
 
-function drawConnection(connection, key, start, end, waypoints, routedPoints) {
+// Shared by every render*Diagram function: computes crossing bridges once
+// across the whole set of routed connections (document/z-order - later
+// entries are drawn on top and bridge over earlier ones, see
+// src/crossings.js), then draws every connection. `items[].routedPoints`
+// may be absent/empty (falls back to orthogonalPath, no bridges - the stub
+// router's paths aren't real polylines to cross-check against).
+function drawRoutedConnections(items) {
+  const polylines = items.filter(it => it.routedPoints && it.routedPoints.length >= 2).map(it => ({ key: it.key, points: it.routedPoints }));
+  const bridges = computeBridges(polylines);
+  return items.map(it => drawConnection(it.connection, it.key, it.start, it.end, it.waypoints || [], it.routedPoints, it.fromSide, it.toSide, bridges.get(it.key)));
+}
+
+function drawConnection(connection, key, start, end, waypoints, routedPoints, fromSide, toSide, bridgePoints) {
   const s = connection.style || {};
   const d = routedPoints && routedPoints.length
-    ? pathFromPoints(routedPoints)
-    : orthogonalPath(start, end, waypoints, { fromSide: connection.from?.port, toSide: connection.to?.port });
+    ? (bridgePoints && bridgePoints.length ? pathWithBridges(routedPoints, bridgePoints, BRIDGE_RADIUS, round) : pathFromPoints(routedPoints))
+    : orthogonalPath(start, end, waypoints, { fromSide, toSide });
   const path = h("path", {
     d, class: "connection",
     fill: "none", "stroke-linecap": "round", "stroke-linejoin": "round",

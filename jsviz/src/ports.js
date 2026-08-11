@@ -1,63 +1,69 @@
-// Port model (Kaavandinho v1 phase 3, see SPEC §6). Every element side may
-// declare an arbitrary, explicit number of ports (never inferred from usage,
-// so adding a 16th connection never re-spaces the existing 15 — stability
-// applies to ports exactly as it applies to areas). Corners are single
-// fixed anchors, unaffected by declared side counts.
-export const SIDES = ["top", "right", "bottom", "left"];
-export const CORNERS = ["top-left", "top-right", "bottom-left", "bottom-right"];
+// Automatic connection anchoring (v1, replacing the earlier author-declared
+// port model - see docs/SPEC.md's note on anchors and docs/ROADMAP.md's
+// "Partitioned ELK experiment"). Kaavandinho no longer lets a document
+// declare which side of a box, or which of several slots on a side, a
+// connection attaches to - a connection just names two element/frame ids,
+// and the renderer/router always picks a sensible attachment point on its
+// own, deliberately mirroring how ELK's own edge model has no per-edge
+// declared side either: `{ sources: [id], targets: [id] }` is all ELK ever
+// takes, and it decides the rest.
+//
+// The chosen side is whichever of the box's four sides most directly faces
+// the other endpoint (compare the vector between box centers against its
+// dominant axis) - the same simple heuristic a person sketching an
+// architecture diagram by hand would use without thinking about it.
+export function pickSide(fromBox, toBox) {
+  const dx = (toBox.x + toBox.width / 2) - (fromBox.x + fromBox.width / 2);
+  const dy = (toBox.y + toBox.height / 2) - (fromBox.y + fromBox.height / 2);
+  if (Math.abs(dx) >= Math.abs(dy)) return dx >= 0 ? "right" : "left";
+  return dy >= 0 ? "bottom" : "top";
+}
 
-export function validatePortsDeclaration(ports, label) {
-  if (ports == null) return;
-  if (typeof ports !== "object" || Array.isArray(ports)) throw new Error(`${label}.ports must be an object`);
-  for (const [side, count] of Object.entries(ports)) {
-    if (!SIDES.includes(side)) throw new Error(`${label}.ports has unknown side "${side}"`);
-    if (!Number.isInteger(count) || count < 1) throw new Error(`${label}.ports.${side} must be a positive integer`);
+// How far a slid anchor is kept from a side's own corners, so it's never
+// mistaken for a corner attachment - capped at a third of the side's length
+// for small boxes, where a fixed px margin would otherwise leave no room to
+// slide at all.
+const CORNER_MARGIN = 12;
+
+// Where along a box's given side (0 = its start corner, 1 = its end corner)
+// a connection heading toward `otherBox` should attach - not always the
+// midpoint (t=0.5): sliding the point toward whichever end faces `otherBox`
+// removes the dogleg a fixed midpoint forces whenever the other endpoint
+// sits well off to one side, the same shortcut a person sketching this by
+// hand would take by eye. Falls back to the exact midpoint when there's no
+// `otherBox` to aim at (e.g. a bare fixed point with nothing to align to).
+function slideFraction(sideLength, ownStart, otherCenter) {
+  const margin = Math.min(CORNER_MARGIN, sideLength / 3);
+  const target = Math.min(Math.max(otherCenter, ownStart + margin), ownStart + sideLength - margin);
+  return (target - ownStart) / sideLength;
+}
+
+// The point on a box's given side, `t` (0..1) of the way along it - t=0.5 is
+// the midpoint `sidePoint` used to return unconditionally; see `autoAnchor`.
+function sidePointAt(box, side, t) {
+  switch (side) {
+    case "top": return { x: box.x + box.width * t, y: box.y };
+    case "bottom": return { x: box.x + box.width * t, y: box.y + box.height };
+    case "left": return { x: box.x, y: box.y + box.height * t };
+    case "right": return { x: box.x + box.width, y: box.y + box.height * t };
   }
 }
 
-export function validatePortRef(ref, declaredPorts, label) {
-  if (!SIDES.includes(ref.port) && !CORNERS.includes(ref.port)) throw new Error(`${label} has invalid port "${ref.port}"`);
-  if (CORNERS.includes(ref.port)) {
-    if (ref.index != null) throw new Error(`${label}: corner port "${ref.port}" does not take an index`);
-    return;
-  }
-  const count = declaredPorts?.[ref.port] ?? 1;
-  if (count > 1) {
-    if (!Number.isInteger(ref.index) || ref.index < 1 || ref.index > count) {
-      throw new Error(`${label}: side "${ref.port}" declares ${count} ports; index must be an integer 1..${count}`);
-    }
-  } else if (ref.index != null && ref.index !== 1) {
-    throw new Error(`${label}: side "${ref.port}" has only 1 port; index must be 1 or omitted`);
-  }
+// The midpoint of a box's given side, in absolute canvas px.
+export function sidePoint(box, side) {
+  return sidePointAt(box, side, 0.5);
 }
 
-// Evenly distributes N ports along a side by splitting it into N equal
-// slots and anchoring each port at its slot's center — e.g. for N=15,
-// index 8 sits at 7.5/15 of the side length. N=1 (the default) resolves to
-// the exact midpoint, so untouched v1 connections keep their old geometry.
-// Exported separately from portPoint() because the obstacle-avoiding router
-// (src/avoidRouting.js) needs this same fraction to place a proportional
-// connection pin on a side, not just the absolute pixel point.
-export function portFraction(ref, declaredPorts = {}) {
-  const count = declaredPorts[ref.port] ?? 1;
-  const index = ref.index ?? 1;
-  return (index - 0.5) / count;
-}
-
-export function portPoint(box, ref, declaredPorts = {}) {
-  if (CORNERS.includes(ref.port)) {
-    return {
-      "top-left": { x: box.x, y: box.y },
-      "top-right": { x: box.x + box.width, y: box.y },
-      "bottom-left": { x: box.x, y: box.y + box.height },
-      "bottom-right": { x: box.x + box.width, y: box.y + box.height }
-    }[ref.port];
-  }
-  const t = portFraction(ref, declaredPorts);
-  switch (ref.port) {
-    case "top": return { x: box.x + t * box.width, y: box.y };
-    case "bottom": return { x: box.x + t * box.width, y: box.y + box.height };
-    case "left": return { x: box.x, y: box.y + t * box.height };
-    case "right": return { x: box.x + box.width, y: box.y + t * box.height };
-  }
+// The side, point and side-relative offset (`t`, 0..1) a connection should
+// leave `fromBox` at, heading toward `toBox` - see `slideFraction` for why
+// this isn't always the side's exact midpoint. `t` is exposed alongside
+// `point` because avoidRouting.js's libavoid pins are addressed
+// proportionally, not by absolute px.
+export function autoAnchor(fromBox, toBox) {
+  const side = pickSide(fromBox, toBox);
+  const horizontal = side === "top" || side === "bottom";
+  const t = horizontal
+    ? slideFraction(fromBox.width, fromBox.x, toBox.x + toBox.width / 2)
+    : slideFraction(fromBox.height, fromBox.y, toBox.y + toBox.height / 2);
+  return { side, point: sidePointAt(fromBox, side, t), t };
 }

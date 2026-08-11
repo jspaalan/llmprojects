@@ -81,9 +81,61 @@ export function buildBundle() {
   return chunks.join("\n") + "\n";
 }
 
+// libavoid-js embedding for the standalone (file://) build - see the
+// comment above the generated <script type="importmap"> in standalone.html
+// for why this is needed (in short: it's a real ES module, and its glue
+// code refuses to fetch its .wasm companion from a file:// URL - both
+// restrictions are sidestepped by using a `data:` URI instead of a path).
+const LIBAVOID_DIST = "node_modules/libavoid-js/dist";
+const LIBAVOID_EXPORT_MARKER = "export{Br as AvoidLib};";
+const STANDALONE = "standalone.html";
+const IMPORTMAP_START = "<!-- BEGIN GENERATED libavoid-js importmap (npm run build:bundle) -->";
+const IMPORTMAP_END = "<!-- END GENERATED libavoid-js importmap -->";
+
+export function buildLibavoidImportMap() {
+  const wasm = readFileSync(path.join(ROOT, LIBAVOID_DIST, "libavoid.wasm"));
+  const wasmDataUri = `data:application/wasm;base64,${wasm.toString("base64")}`;
+
+  let glue = readFileSync(path.join(ROOT, LIBAVOID_DIST, "index.js"), "utf8");
+  // Only ever used (inside the glue) as a fallback when no locateFile/wasm
+  // source override is given - dead code here since we always provide one
+  // below, but `import.meta` is a syntax error outside a real module unless
+  // this file stays loaded as one (which the data: URI approach still does;
+  // this replacement is just defensive against a future glue rewrite of
+  // this fallback path, not strictly required today).
+  glue = glue.replaceAll("import.meta.url", JSON.stringify(""));
+  if (!glue.includes(LIBAVOID_EXPORT_MARKER)) {
+    throw new Error(`${LIBAVOID_DIST}/index.js no longer ends with ${JSON.stringify(LIBAVOID_EXPORT_MARKER)} - update this embedding transform (likely a libavoid-js version bump changed its generated glue shape)`);
+  }
+  glue = glue.replace(LIBAVOID_EXPORT_MARKER, [
+    `const __wasmDataUri = ${JSON.stringify(wasmDataUri)};`,
+    "const __origLoad = Br.load.bind(Br);",
+    "Br.load = (v) => __origLoad(v ?? __wasmDataUri); // default to the embedded wasm, but let a caller still override it",
+    LIBAVOID_EXPORT_MARKER
+  ].join("\n"));
+
+  const moduleDataUri = `data:text/javascript;base64,${Buffer.from(glue, "utf8").toString("base64")}`;
+  return JSON.stringify({ imports: { "libavoid-js": moduleDataUri } });
+}
+
+export function injectLibavoidImportMap(html, importMapJson) {
+  const start = html.indexOf(IMPORTMAP_START);
+  const end = html.indexOf(IMPORTMAP_END);
+  if (start === -1 || end === -1) throw new Error(`${STANDALONE} is missing the ${IMPORTMAP_START} / ${IMPORTMAP_END} markers`);
+  return html.slice(0, start + IMPORTMAP_START.length) +
+    `\n  <script type="importmap">${importMapJson}</script>\n  ` +
+    html.slice(end);
+}
+
 if (import.meta.url === `file://${process.argv[1]}`) {
   const bundle = buildBundle();
   mkdirSync(path.join(ROOT, "dist"), { recursive: true });
   writeFileSync(path.join(ROOT, OUT), bundle);
+
+  const standalonePath = path.join(ROOT, STANDALONE);
+  const updatedStandalone = injectLibavoidImportMap(readFileSync(standalonePath, "utf8"), buildLibavoidImportMap());
+  writeFileSync(standalonePath, updatedStandalone);
+
   console.log(`Wrote ${OUT} (${bundle.length} bytes, ${collectModules(ENTRY).size} modules)`);
+  console.log(`Updated ${STANDALONE}'s libavoid-js importmap (${updatedStandalone.length} bytes)`);
 }

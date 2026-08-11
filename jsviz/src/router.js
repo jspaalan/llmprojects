@@ -1,7 +1,7 @@
-// A port's declared side is the direction the connection is supposed to
-// leave/arrive from - a "bottom" port means the line must exit heading
-// straight down, not immediately jog sideways along the box's edge, which
-// is what a naive point-to-point orthogonal router does (and what made
+// The auto-picked side (src/ports.js) is the direction a connection is
+// supposed to leave/arrive from - a "bottom" side means the line must exit
+// heading straight down, not immediately jog sideways along the box's edge,
+// which is what a naive point-to-point orthogonal router does (and what made
 // side-hugging connections look broken - see docs/ROUTING.md). Corners have
 // no single exit direction and get no forced stub, falling back to the
 // plain point-to-point behavior.

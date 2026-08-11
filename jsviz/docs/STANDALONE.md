@@ -17,11 +17,28 @@ double-click, `standalone.html` + `dist/app.bundle.js` avoid that:
   npm specifiers (e.g. `"libavoid-js"`) at all — those only ever appear
   behind a **dynamic** `import()` (see `src/avoidRouting.js`), which the
   bundler's regex-based rewriter never touches, since it only matches
-  static `import {...} from "./x.js"` lines. In the bundled/standalone
-  context there's no module registered under that bare name, so the
-  dynamic import rejects and obstacle-avoiding routing falls back to the
-  plain stub-based router (`docs/ROUTING.md`) — a known, accepted
-  limitation of the file:// build specifically.
+  static `import {...} from "./x.js"` lines.
+- **libavoid-js works in the standalone build too**, via a second thing
+  `tools/build-bundle.js` generates: a `<script type="importmap">` in
+  `standalone.html` (between `<!-- BEGIN/END GENERATED libavoid-js importmap
+  -->` markers) mapping the bare specifier `"libavoid-js"` to a `data:`
+  URI containing the *entire* module - its Emscripten glue code and its
+  `.wasm` binary, both inlined as base64 - instead of a real path. This
+  needs the `data:` URI specifically, not a relative path: libavoid-js is a
+  real ES module (unlike `elkjs`'s classic-script UMD bundle, loaded
+  directly above it in the same file), and its own glue code additionally
+  refuses outright to fetch its `.wasm` companion from a `file://` URL
+  (`readAsync does not work with file:// URLs`, an assertion baked into the
+  Emscripten output, not a browser restriction that could vary). Neither
+  restriction is about `data:` URIs specifically, so pointing the import
+  map at one sidesteps both at once - confirmed end-to-end (WASM actually
+  initializing, a `Router`/`ShapeRef` actually usable) in headless Chromium
+  under real `file://` before this was trusted to ship. Dynamic `import()`
+  honors import maps regardless of whether the *calling* script is a module
+  or (as here) classic - only the imported module's own loading is
+  affected by the `file://` restriction, and a `data:` URI never triggers
+  it. `test/bundle.test.js` covers this block's freshness the same way it
+  covers `dist/app.bundle.js`.
 - `dist/app.bundle.js` is the **generated, committed** output — regenerate
   it with `npm run build:bundle` after changing `app.js` or anything under
   `src/`. `test/bundle.test.js` rebuilds it in-memory and fails the suite if

@@ -1,5 +1,5 @@
 // Stress test: a full 5-level-deep AWS reference architecture (root → cloud
-// → vpc → availability-zone → subnet), exercising multi-port fan-in/fan-out
+// → vpc → availability-zone → subnet), exercising heavy fan-in/fan-out
 // (Route 53, ELBs, S3, EFS, ElastiCache), an addressable area frame (the
 // VPC boundary), mixed element kinds and 22 connections — the kind of
 // "complex and diverse data" the language needs to prove it can render.
@@ -41,13 +41,6 @@ test("mirrored availability zones produce identically aligned subnet rows", () =
   }
 });
 
-test("multi-port fan-in spacing: S3's two incoming ports are distinct and ordered", () => {
-  const resolved = resolveDocument(load());
-  const s3 = resolved.boxes.get("s3");
-  const declared = resolved.ports.get("s3");
-  assert.deepEqual(declared, { right: 2 });
-});
-
 test("VPC is addressable as a connection endpoint via its frame id", () => {
   const resolved = resolveDocument(load());
   assert.ok(resolved.boxes.get("vpc"), "the VPC frame must have resolved a box under its declared id");
@@ -56,7 +49,12 @@ test("VPC is addressable as a connection endpoint via its frame id", () => {
 test("renders to well-formed, non-trivial SVG", async () => {
   const resolved = resolveDocument(load());
   const svg = serialize(await renderResolvedDiagram(resolved));
-  assert.match(svg, /^<svg viewBox="0 0 1600 1000"/);
+  // Wider/taller than the declared 1600x1000 canvas: several of this
+  // example's sibling-area gaps (AZ<->ELB, S3col<->VPC, ...) get widened
+  // into corridors for their crossing connections - see src/corridors.js.
+  // canvas.width/height become a minimum, not an exact size, once that
+  // happens (docs/ROUTING.md's "Corridor widening").
+  assert.match(svg, /^<svg viewBox="0 0 1724 1062"/);
   assert.match(svg, /<\/svg>$/);
   assert.equal((svg.match(/<g /g) || []).length > 30, true, "expects dozens of element/frame/badge groups");
   assert.equal((svg.match(/<path /g) || []).length, 22 + 2, "22 connections plus 2 arrowhead marker paths");

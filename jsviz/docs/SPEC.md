@@ -70,7 +70,11 @@ templates and exports — not from hand-writing the language.)
 
 ## 2. Concepts
 
-- **Canvas** — fixed `width`/`height`; the box of the root area.
+- **Canvas** — fixed `width`/`height`; the box of the root area. Exact for
+  the area tree itself; `kaavando render`'s libavoid pipeline may still grow
+  the *rendered* SVG a little larger to fit a widened connection corridor
+  (docs/ROUTING.md's "Corridor widening") — declared `canvas.width`/`height`
+  are a minimum in that case, not always the exact final size.
 - **Area** — a rectangle. Exactly one of:
   - **Split area** — partitioned into named child areas by tracks and a map.
   - **Leaf area** — holds content (elements) placed by a local layout engine.
@@ -187,41 +191,38 @@ overridable per area):
   is no root grid to reference anymore) — a stopgap until a future
   relative-waypoint mechanism. Badge offsets are likewise px.
 
-### 6a. Ports (implemented)
+### 6a. Anchors (automatic, not declared)
 
-Any element, or any area's `frame`, may declare how many ports each of its
-four sides has:
+A connection just names two element/frame ids:
 
 ```jsonc
-{ "id": "s3", "kind": "node", "label": "S3", "ports": { "left": 4 } }
+{ "from": { "element": "hub" }, "to": { "element": "s3" } }
 ```
 
-- Declared counts are **explicit in the source, never inferred from how many
-  connections currently use that side** — exactly like area geometry. Adding
-  a 16th connection to a side never re-spaces the existing 15; the author (or
-  agent) must first declare enough ports.
-- Default is 1 port per side (the side's midpoint) — every v1 document
-  written before ports existed keeps its original geometry unchanged.
-- A connection endpoint addresses a side port by 1-based `index`:
-  `{ "element": "s3", "port": "left", "index": 3 }`. `index` is **required**
-  once a side declares more than 1 port, and forbidden/must-be-1 otherwise —
-  the validator rejects ambiguity rather than guessing.
-- Ports are spaced evenly by splitting the side into N equal slots and
-  anchoring each port at its slot's center (so N=15 places index 8 at
-  7.5⁄15 of the side length); ports never sit exactly on a corner.
-- Four **corner anchors** (`top-left`, `top-right`, `bottom-left`,
-  `bottom-right`) are always available as single fixed points, independent
-  of declared side counts, and never take an `index`.
+There is no author-declarable port, side, or index any more — the language
+carries no per-endpoint attachment metadata at all, deliberately mirroring
+how ELK's own edge model works (`{ sources: [id], targets: [id] }` is all ELK
+ever takes; it decides the rest itself). The renderer/router always picks
+which side of each box a connection leaves from, automatically, from the two
+boxes' geometry: whichever side most directly faces the other endpoint (see
+`src/ports.js`).
+
+This followed directly from dropping the old nested-area stability
+contract's positional guarantees (§12): once a box is no longer guaranteed to
+sit in the same place across renders, an author-declared "leaves from the
+3rd slot on the left side" anchor is meaningless — only the router, deciding
+at render time from the boxes' actual final positions, can pick a sensible
+attachment point.
 
 ### 6b. Connecting to whole areas
 
 An area's `frame` may declare its own `id` (defaults to `area:<path>`, e.g.
-`area:dm/modulith`, if omitted) and its own `ports`. This lets a connection
-attach to an area's outer boundary — e.g. an arrow crossing into a VPC or
-subnet border — rather than to one specific element inside it:
+`area:dm/modulith`, if omitted). This lets a connection attach to an area's
+outer boundary — e.g. an arrow crossing into a VPC or subnet border — rather
+than to one specific element inside it:
 
 ```jsonc
-{ "frame": { "id": "vpc", "kind": "outline", "label": "VPC", "ports": { "top": 2 } } }
+{ "frame": { "id": "vpc", "kind": "outline", "label": "VPC" } }
 ```
 
 Frame ids share the same global uniqueness space as element ids.
@@ -340,3 +341,44 @@ Notes:
 - How do connections that cross area boundaries interact with future per-area
   auto-layout? (Does the engine, e.g. ELK/Graphviz, receive inter-area edges
   as constraints/hints for port-side selection, or ignore them?)
+
+## 12. Partitions (experimental — ELK-comparison only, not the main pipeline)
+
+A **partition** is a flat, non-overlapping named rectangle, declared
+top-level and entirely separate from the area tree (§2–§5):
+
+```jsonc
+{
+  "partitions": [
+    { "id": "left", "box": { "x": 0, "y": 0, "width": 400, "height": 600 }, "label": "Left group" },
+    { "id": "right", "box": { "x": 420, "y": 0, "width": 400, "height": 600 } }
+  ]
+}
+```
+
+Any leaf element may optionally carry `"partition": "left"`, tagging it as
+belonging to that rectangle. This exists for one purpose: `kaavando`'s ELK
+comparison tooling (`renderElkPartitionedComparisonDiagram`, see
+docs/ROADMAP.md's "Partitioned ELK experiment") uses it to test a
+deliberately weaker constraint than the area tree's stability contract
+(§3) — instead of *"this element's pixel position never moves"*, only
+*"this element ends up somewhere inside its partition's rectangle, and
+never inside another partition's rectangle"*. A document with no
+partitions, or with elements that reference none, is unaffected — this is
+additive metadata, not a replacement for `area`/`map`/`columns`/`rows`,
+which remain the only way to actually *position* anything. `resolveDocument`
+still computes every element's real, deterministic pixel position exactly
+as before (§3's arithmetic is unconditional); a partitioned ELK render
+discards and recomputes those positions for tagged elements only, exactly
+like the (non-experimental) `elk-flat`/`elk-hierarchy` comparison tabs
+already discard them entirely.
+
+Rules, enforced by `resolveDocument`:
+- Partition ids are unique; each `box` must lie within the canvas.
+- **Partitions must never overlap** (touching edges are fine — that's how
+  adjacent regions tile the canvas). The simplest possible case, one
+  partition covering the whole canvas, is equivalent to no partitions at
+  all (every element behaves as untagged/unconstrained).
+- Partitions are **flat, never nested** — there is no partition tree, and
+  no requirement that a document's partitions tile 100% of the canvas.
+  An element's `partition` (if any) must reference a declared id.

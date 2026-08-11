@@ -74,16 +74,16 @@
     }
   },
   "connections": [
-    { "id": "radalla-apim", "from": { "element": "radalla", "port": "bottom" }, "to": { "element": "apim", "port": "top" }, "style": { "arrow": "none", "opacity": 0.5 } },
-    { "id": "vrfi-apim", "from": { "element": "vrfi", "port": "bottom" }, "to": { "element": "apim", "port": "top" }, "style": { "arrow": "none", "opacity": 0.5 } },
-    { "id": "akseli-apim", "from": { "element": "akseli", "port": "bottom" }, "to": { "element": "apim", "port": "top" }, "style": { "arrow": "none", "opacity": 0.5 } },
-    { "id": "apim-apis", "from": { "element": "apim", "port": "right" }, "to": { "element": "apis", "port": "left" } },
-    { "id": "announcements-bus", "from": { "element": "announcements", "port": "right" }, "to": { "element": "lambda1", "port": "left" } },
-    { "id": "disruptions-bus", "from": { "element": "disruptions", "port": "right" }, "to": { "element": "lambda2", "port": "left" } },
-    { "id": "lambda1-bus", "from": { "element": "lambda1", "port": "right" }, "to": { "element": "bus", "port": "left" } },
-    { "id": "lambda2-bus", "from": { "element": "lambda2", "port": "right" }, "to": { "element": "bus", "port": "left" } },
-    { "id": "bus-messagehub", "from": { "element": "bus", "port": "right" }, "to": { "element": "messagehub", "port": "left" }, "style": { "stroke": "#f472b6" } },
-    { "id": "bus-dataplatform", "from": { "element": "bus", "port": "top" }, "to": { "element": "dataplatform", "port": "left" }, "style": { "stroke": "#f472b6" } }
+    { "id": "radalla-apim", "from": { "element": "radalla" }, "to": { "element": "apim" }, "style": { "arrow": "none", "opacity": 0.5 } },
+    { "id": "vrfi-apim", "from": { "element": "vrfi" }, "to": { "element": "apim" }, "style": { "arrow": "none", "opacity": 0.5 } },
+    { "id": "akseli-apim", "from": { "element": "akseli" }, "to": { "element": "apim" }, "style": { "arrow": "none", "opacity": 0.5 } },
+    { "id": "apim-apis", "from": { "element": "apim" }, "to": { "element": "apis" } },
+    { "id": "announcements-bus", "from": { "element": "announcements" }, "to": { "element": "lambda1" } },
+    { "id": "disruptions-bus", "from": { "element": "disruptions" }, "to": { "element": "lambda2" } },
+    { "id": "lambda1-bus", "from": { "element": "lambda1" }, "to": { "element": "bus" } },
+    { "id": "lambda2-bus", "from": { "element": "lambda2" }, "to": { "element": "bus" } },
+    { "id": "bus-messagehub", "from": { "element": "bus" }, "to": { "element": "messagehub" }, "style": { "stroke": "#f472b6" } },
+    { "id": "bus-dataplatform", "from": { "element": "bus" }, "to": { "element": "dataplatform" }, "style": { "stroke": "#f472b6" } }
   ],
   "overlays": [
     { "id": "refs", "elements": [

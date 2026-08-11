@@ -155,13 +155,141 @@ automated SVG-position parsing, not eyeballing:
   which remains unimplemented and, per the recommended alternative above,
   probably not worth implementing given ELK isn't used for real routing.
 
-## Phases
+### Partitioned ELK experiment (2026-08-10)
 
-### Phase 0 — Docs & tests (foundation)
+A deliberately different relaxation from the sibling-order work above,
+proposed to test what changes if node position *stability* (§3's contract)
+is given up entirely rather than partially. Constraints, as specified:
+the whole canvas is always a rectangle; it is always divided into
+partitions (the trivial case being one partition = the whole canvas,
+identical to plain unconstrained ELK); partitions never overlap; an
+element may belong to one partition or none; and there is no nesting
+concept for partitions at all (unlike areas, a flat set only). See
+docs/SPEC.md §12 for the language addition this needed (`partitions` +
+per-element `partition`) and `layoutWithElkPartitions`
+(src/elkLayout.js) / `renderElkPartitionedComparisonDiagram`
+(src/renderer.js) for the implementation, and
+`examples/elk-partitions-demo.kaavandinho.json` / `test/elk-
+partitions.test.js` for the fixture and automated verification (SVG-
+parsed, not eyeballed, per this project's standing rule).
+
+**Mechanism, and why it needed no ELK fork**: giving ELK a genuine "keep
+this node inside this rectangle, and only this rectangle" constraint is a
+real 2D placement problem ELK has no built-in support for (`elk.
+partitioning` is a 1D *ordering* constraint - columns/layers - not
+arbitrary rectangles). Solved without touching ELK's internals by turning
+the constraint into a boundary instead of a rule ELK has to satisfy: run
+one independent, ordinary `elk.layout()` call per partition, over only the
+elements tagged with it, then fit (scale down only if needed, never
+distort aspect) that self-contained result into the partition's actual
+box. "Never ends up in another partition" is then true by construction -
+each partition's layout literally cannot see any other partition's
+elements to begin with.
+
+**Why libavoid, not ELK, for the actual edge routing** — a fair question
+since ELK does have its own orthogonal edge router (already used by
+`layoutWithElk`/`layoutWithElkHierarchy`), so a *pure* ELK mode (both
+layout and routing) is possible and would be simpler. Not used here,
+deliberately: ELK's routing quality was the original, specific reason
+libavoid was adopted at all (see "Why libavoid-js and not ELK" in docs/
+ROUTING.md) - reintroducing it here would confound the one thing this
+experiment is actually testing (does relaxing position stability improve
+ELK's node *arrangement*) with a second, already-answered question (is
+ELK's own routing good enough). Once each partition's ELK layout fixes
+every node's final position, routing becomes exactly the problem
+avoidRouting.js already solves well (see the two real bugs found and
+fixed this session) - reusing it isolates the variable under test instead
+of re-litigating a settled one. A pure-ELK-routing variant would be cheap
+to add later if the comparison itself becomes interesting.
+
+**Result on `examples/elk-partitions-demo.kaavandinho.json`** (a two-
+partition split of the same canonical-chain topology used for the routing
+bug-fixes above, plus one deliberately untagged element): every tagged
+element stayed inside its own partition and never entered the other's,
+libavoid produced zero obstacle-crossing connections including the one
+edge crossing between partitions, and the untagged element kept its
+normal Kaavandinho position unchanged, all confirmed by automated SVG
+parsing. Not yet tested against real complex import data (this session's
+own lesson about trivial fixtures hiding bugs applies here too) or
+against a case with many more elements per partition, where ELK's within-
+partition arrangement choices (and how much it deviates visually from the
+author's intent) matter more.
+
+**Follow-on: ports/anchors removed from the whole language (2026-08-10)**.
+Once position stability stopped being guaranteed under this experiment, an
+author-declared anchor (which side/slot of a box a connection leaves from)
+became meaningless — the router only knows the box's real position at
+render time, so it, not the document, has to pick the attachment point.
+Applied across the *entire* language, not just this experimental track,
+since the same argument holds for the stable nested-area+libavoid pipeline
+too (a box's position is stable across renders of the *same* document, but
+ports/index addressing was never actually needed to make that work — it was
+authoring machinery for spacing multiple connections on one side, now
+replaced by automatic side-picking; see SPEC.md §6a). `src/ports.js`
+replaced its `validatePortsDeclaration`/`portPoint`/index-slot machinery
+with `pickSide`/`sidePoint`/`autoAnchor` (nearest-facing-side heuristic from
+box-center vectors); `connections` now only ever carry `{element}`, no
+`port`/`index`; `ports`/`index` fields were stripped from all example
+fixtures.
 - README + `docs/SPEC.md` documenting the current JSON language (v0).
 - `docs/AUTHORING.md` — the RAG-injectable guide teaching LLM agents to write
   diagrams in our language (kept in lockstep with SPEC from day one).
 - `node --test` suite for model validation and layout math (pure logic, no DOM).
+
+### Routing quality, round 2 (2026-08-11)
+
+Prompted by visually inspecting `examples/aws-reference.kaavandinho.json`
+again after the port-removal work above, once real (non-toy) data made the
+remaining rough edges obvious:
+
+- **Sliding anchors** (done): `autoAnchor` (`src/ports.js`) no longer always
+  attaches at a side's exact midpoint - it slides toward whichever point on
+  that side is closest to the other endpoint (clamped away from the
+  corners), removing pointless doglegs down to a fixed midpoint. See
+  docs/ROUTING.md.
+- **`shapeBufferDistance` clearance** (done): a small (2px) libavoid routing
+  parameter so routes visibly clear obstacles instead of running flush along
+  their boundary. Kept deliberately small - testing found a larger, more
+  "generous-looking" value (6-8px) makes tightly-packed real corridors
+  geometrically infeasible, and libavoid fails *silently* in that case,
+  falling back to a straight line through every obstacle in between (worse
+  than the hugging it was meant to fix). See docs/ROUTING.md.
+- **Crossing bridges** (done): a small hop where two unrelated connections'
+  routes cross, so a crossing is never mistaken for a junction. See
+  docs/ROUTING.md's "Crossing bridges".
+- **Corridor widening** (done): even with the above, connections that all
+  happen to pass through the same gap between areas were still competing
+  for space independently of each other - libavoid found each one a locally
+  valid route, but the *set* of routes through a shared gap wasn't jointly
+  planned, so they could still bunch up messily. Fixed by leaning entirely
+  on an already-true structural fact instead of inventing new machinery:
+  because Kaavandinho's areas are always non-overlapping, the gap between
+  sibling areas is *already* a guaranteed node-free corridor -
+  `src/corridors.js` just widens it, on demand, when several connections
+  need to share it, as a post-processing pass over already-resolved
+  geometry (an "insert a column/row" transform - no existing area's own
+  declared size is ever changed, only its position, or - for an ancestor
+  area containing the widened gap - its size grown to keep containing its
+  now-more-spread-out children). `canvas.width`/`height` become a *minimum*
+  size, not an exact one, once widening actually happens - agreed
+  explicitly with the user (2026-08-11) as an acceptable semantic change.
+  **v1 scope: direct sibling-area boundaries only** (e.g. two areas
+  side-by-side in the same split, like the AWS example's AZ1|AZ2); deeper/
+  multi-hop corridors are deferred until real data needs them, and a
+  layer-aware "global" corridor (the union of every layer's own corridors -
+  layers deliberately allow visual overlap between themselves while keeping
+  non-overlap *within* each one, which complicates this) is deferred too.
+  See docs/ROUTING.md's "Corridor widening" for the implementation.
+- **Track assignment within a corridor (planned, not yet built)**: widening
+  makes room for several connections to share a corridor cleanly, but
+  doesn't yet order them within it - greedy/left-edge assignment, handed to
+  libavoid as `ConnRef.setRoutingCheckpoints(...)` (already-available,
+  previously unused API) so libavoid still owns the actual fine-grained
+  obstacle avoidance and nudging around the assigned track. Deliberately no
+  bespoke MIP/CP-SAT solver planned for this - libavoid's own A* + nudging
+  can very likely carry the rest once the topological choice (which
+  corridor, which track within it) is decided for it. Revisit only if real
+  complex data shows the greedy assignment isn't good enough.
 
 ### Phase 1 — Language v1: areas & non-uniform tracks
 - Track lists (`fr`/px) for any grid.
@@ -177,14 +305,16 @@ automated SVG-position parsing, not eyeballing:
   `kaavando export …` (file convention `.kaavandinho.json`, see SPEC).
 
 ### Phase 3 — Ports & relative routing
-- **Done**: per-side, explicitly-declared port counts (never inferred from
-  usage — stability applies to ports as it does to areas), 1-based indexed
-  addressing, even distribution, 4 fixed corner anchors, area frames
-  addressable as connection endpoints (`frame.id`, `frame.ports`). See SPEC
-  §6a/§6b, `src/ports.js`.
+- **Superseded (2026-08-10)**: originally shipped per-side, explicitly-
+  declared port counts, 1-based indexed addressing, even distribution, and 4
+  fixed corner anchors. Removed language-wide once the "Partitioned ELK
+  experiment" below made position stability no longer guaranteed in general
+  — see that section's "Follow-on" note. Anchor sides are now always
+  auto-picked (`src/ports.js`'s `pickSide`/`autoAnchor`); area frames remain
+  addressable as connection endpoints via `frame.id` (SPEC §6b), just without
+  `frame.ports`.
 - **Deferred**: mid-path waypoints are still absolute canvas px (SPEC §6);
-  making them relative to elements/areas remains open, lower priority now
-  that ports solve the concrete "many arrows on one side" case.
+  making them relative to elements/areas remains open.
 
 ### Phase 3.5 — Import from draw.io / LeanIX (done, 2026-08-09)
 - `src/importers/xml.js` — dependency-free isomorphic XML parser.

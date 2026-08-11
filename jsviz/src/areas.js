@@ -1,7 +1,6 @@
 import { KINDS } from "./model.js";
 import { createGridSpace } from "./layout.js";
 import { resolveTracks } from "./tracks.js";
-import { validatePortsDeclaration, validatePortRef } from "./ports.js";
 
 const DEFAULT_TITLE_BAR = 28;
 
@@ -20,9 +19,8 @@ export function resolveDocument(doc) {
   const elements = [];
   const boxes = new Map();
   const areaBoxes = new Map();
-  const ports = new Map();
 
-  walkArea(doc.area, { x: 0, y: 0, width: doc.canvas.width, height: doc.canvas.height }, "", { frames, elements, boxes, areaBoxes, ports, report });
+  walkArea(doc.area, { x: 0, y: 0, width: doc.canvas.width, height: doc.canvas.height }, "", { frames, elements, boxes, areaBoxes, report });
 
   // Overlays are z-ordered free-form layers, painted after the area tree, for
   // content that doesn't need (or doesn't fit) the grid's stability
@@ -47,12 +45,15 @@ export function resolveDocument(doc) {
     }
   }
 
+  // A connection just names two element/frame ids - there is no declared
+  // port/side/index to validate any more (see docs/SPEC.md's note on
+  // anchors): the renderer always picks the attachment point itself,
+  // automatically, from the two boxes' geometry (src/ports.js).
   const connections = doc.connections || [];
   connections.forEach((connection, index) => {
     for (const end of ["from", "to"]) {
       const ref = connection[end];
       if (!ref || !boxes.has(ref.element)) throw new Error(`Connection ${index + 1} references missing element "${ref?.element}"`);
-      validatePortRef(ref, ports.get(ref.element), `Connection ${index + 1} (${end})`);
       for (const waypoint of connection.waypoints || []) {
         if (typeof waypoint.x !== "number" || typeof waypoint.y !== "number") {
           throw new Error(`Connection ${index + 1} waypoints must be {x, y} in canvas px`);
@@ -61,7 +62,9 @@ export function resolveDocument(doc) {
     }
   });
 
-  return { canvas: doc.canvas, title: doc.title, frames, elements, boxes, areaBoxes, ports, overlays, connections, warnings };
+  const partitions = resolvePartitions(doc, elements);
+
+  return { canvas: doc.canvas, title: doc.title, frames, elements, boxes, areaBoxes, overlays, connections, partitions, warnings };
 }
 
 function walkArea(area, box, path, ctx) {
@@ -73,9 +76,7 @@ function walkArea(area, box, path, ctx) {
     if (!["container", "outline", "shape"].includes(area.frame.kind)) throw new Error(`${label} frame kind must be container, outline or shape`);
     const frameId = area.frame.id || `area:${path || "/"}`;
     if (ctx.boxes.has(frameId)) throw new Error(`Frame id "${frameId}" is not unique`);
-    validatePortsDeclaration(area.frame.ports, `Frame "${frameId}"`);
     ctx.boxes.set(frameId, box);
-    ctx.ports.set(frameId, area.frame.ports || {});
     ctx.frames.push({ ...area.frame, id: frameId, box });
     if (area.frame.label) {
       const titleBar = Number(area.frame.style?.titleBarHeight ?? DEFAULT_TITLE_BAR);
@@ -159,7 +160,6 @@ function walkLeaf(content, box, path, ctx, label) {
       if (!parentSpace) continue;
       const rect = parentSpace.box(element.position);
       ctx.boxes.set(element.id, rect);
-      ctx.ports.set(element.id, element.ports || {});
       ctx.elements.push({ ...element, area: path });
       if (element.grid) spaces.set(element.id, createGridSpace(rect, { gap: 0, padding: 0, ...element.grid }));
       unresolved.splice(i, 1);
@@ -176,7 +176,49 @@ function validateLeafElement(element, ctx, label) {
   for (const key of ["c", "r", "w", "h"]) {
     if (typeof element.position?.[key] !== "number") throw new Error(`position.${key} for "${element.id}" must be a number`);
   }
-  validatePortsDeclaration(element.ports, `Element "${element.id}"`);
+}
+
+// Partitions (v1, experimental - see docs/SPEC.md §12 and docs/ROADMAP.md's
+// "Partitioned ELK experiment"): a FLAT, non-overlapping set of named
+// rectangles, entirely separate from the area tree above. Unlike an area,
+// a partition carries no layout arithmetic of its own and positions
+// nothing - it is pure metadata an element may opt into via its own
+// `partition` field (already passed through unchanged by `{...element}` in
+// walkLeaf, since it's just another key on the author's element object).
+// The only consumer today is layoutWithElkPartitions (src/elkLayout.js):
+// every element tagged with a given partition id must end up somewhere
+// inside that partition's box, nowhere else - deliberately weaker than the
+// area tree's stability contract (§3), on purpose, as a separate
+// experiment in what ELK can be trusted to decide on its own.
+function resolvePartitions(doc, elements) {
+  const list = doc.partitions || [];
+  const partitions = new Map();
+  for (const p of list) {
+    if (!p.id || partitions.has(p.id)) throw new Error(`Partition ids must be present and unique (found "${p.id || ""}")`);
+    for (const key of ["x", "y", "width", "height"]) {
+      if (typeof p.box?.[key] !== "number") throw new Error(`Partition "${p.id}".box.${key} must be a number (absolute canvas px)`);
+    }
+    if (p.box.x < 0 || p.box.y < 0 || p.box.x + p.box.width > doc.canvas.width || p.box.y + p.box.height > doc.canvas.height) {
+      throw new Error(`Partition "${p.id}" box must lie within the canvas`);
+    }
+    partitions.set(p.id, { id: p.id, box: p.box, label: p.label });
+  }
+  const ids = [...partitions.values()];
+  for (let i = 0; i < ids.length; i++) {
+    for (let j = i + 1; j < ids.length; j++) {
+      if (boxesOverlap(ids[i].box, ids[j].box)) throw new Error(`Partitions "${ids[i].id}" and "${ids[j].id}" overlap - partitions must never overlap`);
+    }
+  }
+  for (const element of elements) {
+    if (element.partition != null && !partitions.has(element.partition)) {
+      throw new Error(`Element "${element.id}" references undeclared partition "${element.partition}"`);
+    }
+  }
+  return partitions;
+}
+
+function boxesOverlap(a, b) {
+  return a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y;
 }
 
 function inset(box, padding) {

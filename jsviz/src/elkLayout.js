@@ -183,3 +183,92 @@ export async function layoutWithElkHierarchy({ areaTree, elementsByArea, connect
   const maxY = [...boxes.values()].reduce((m, b) => Math.max(m, b.y + b.height), 0);
   return { boxes, areaIds, routes, canvas: { width: maxX + margin, height: maxY + margin } };
 }
+
+// A third comparison mode, testing a deliberately different relaxation of
+// the stability contract (see docs/SPEC.md §12 "Partitions" and docs/
+// ROADMAP.md's "Partitioned ELK experiment"): instead of asking ELK to
+// respect Kaavandinho's exact node positions (which it can't - see
+// layoutWithElk/layoutWithElkHierarchy), or asking it to respect area
+// *nesting* and sibling *order* (which its hierarchy support doesn't carry
+// a signal for either - see the "sibling order" finding in docs/
+// ROADMAP.md), this gives up on node position stability AND area
+// nesting/order entirely. What's left, and the only thing ELK is
+// constrained by here: `doc.partitions` is a flat, non-overlapping set of
+// rectangles (language-level, validated by src/areas.js - see
+// resolvePartitions), and an element tagged with a given partition id must
+// end up somewhere inside that partition's box - nowhere else. There is no
+// parent/child relationship between partitions, unlike the area tree; the
+// degenerate case of a single partition covering the whole canvas is
+// exactly plain flat layoutWithElk.
+//
+// Mechanism: run one independent, ordinary (non-hierarchical) elk.layout()
+// per partition, over only the elements tagged with it - identical in
+// spirit to layoutWithElk, just scoped to one partition's node subset.
+// ELK's natural result is then fitted (scaled, not cropped or distorted in
+// aspect - see below) into the partition's actual fixed box, so "the node
+// ends up inside its partition" is true by construction, not a constraint
+// ELK itself has to solve - sidesteps the "hard 2D placement constraint"
+// problem entirely (a real ELK fork, per docs/ROADMAP.md's fork
+// evaluation, would be needed to make ELK enforce this itself).
+// Untagged elements are left at their Kaavandinho-resolved position
+// unchanged, since there is no partition to give ELK freedom within.
+// Connections are NOT routed by ELK at all here - every connection, intra-
+// or cross-partition, goes through the same avoidRouting.js/libavoid pass
+// used by the main renderer, now that all node positions are fixed. This
+// is a genuine hybrid, not a pure-ELK mode: ELK only ever answers "how
+// should these nodes be arranged inside this one rectangle", the question
+// it's actually good at without areas fighting its own algorithm.
+//
+// partitions: Map(id -> {id, box: {x,y,width,height}, label?})
+// elementsByPartition: Map(id -> [{id, box:{width,height}}])
+// unassignedElements: [{id, box:{x,y,width,height}}] - kept at their given
+//   (already-absolute) position unchanged
+// Returns { boxes: Map(id -> {x,y,width,height}) } - absolute, canvas px.
+export async function layoutWithElkPartitions({ partitions, elementsByPartition, unassignedElements }) {
+  const elk = await loadElk();
+  const boxes = new Map();
+
+  for (const el of unassignedElements) boxes.set(el.id, el.box);
+
+  for (const { id: partitionId, box: partitionBox } of partitions.values()) {
+    const elements = elementsByPartition.get(partitionId) || [];
+    if (!elements.length) continue;
+
+    const graph = {
+      id: partitionId,
+      layoutOptions: { ...COMPACT_SPACING, "elk.algorithm": "layered", "elk.direction": "DOWN" },
+      children: elements.map(el => ({ id: el.id, width: el.box.width, height: el.box.height })),
+      edges: []
+    };
+    const result = await elk.layout(graph);
+
+    const naturalWidth = Math.max(result.width || 0, ...(result.children || []).map(c => c.x + c.width));
+    const naturalHeight = Math.max(result.height || 0, ...(result.children || []).map(c => c.y + c.height));
+    // Fit, don't crop: ELK's natural layout for a handful of small nodes is
+    // usually far smaller than the partition's authored box (built for
+    // Kaavandinho's own, more spacious grid arithmetic), so scaling UP
+    // uniformly (never down, never distorting aspect ratio - stretching
+    // would make node rectangles look wrong) centres the result inside the
+    // available space instead of leaving it stranded in a corner. Genuine
+    // overflow (ELK's result bigger than the partition) is left as-is,
+    // offset only - matches the overflow philosophy layoutWithElkHierarchy's
+    // own sibling code already documents, rather than silently distorting
+    // node shapes to force a fit.
+    const scale = naturalWidth > 0 && naturalHeight > 0
+      ? Math.min(partitionBox.width / naturalWidth, partitionBox.height / naturalHeight, 1)
+      : 1;
+    const offsetX = partitionBox.x + (partitionBox.width - naturalWidth * scale) / 2;
+    const offsetY = partitionBox.y + (partitionBox.height - naturalHeight * scale) / 2;
+
+    for (const child of result.children || []) {
+      boxes.set(child.id, {
+        x: offsetX + child.x * scale,
+        y: offsetY + child.y * scale,
+        width: child.width * scale,
+        height: child.height * scale
+      });
+    }
+  }
+
+  return { boxes };
+}

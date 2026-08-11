@@ -81,12 +81,8 @@ test("detects parent cycles", () => {
   assert.throws(() => validateModel(raw), /cycle/);
 });
 
-test("connection endpoints must reference known elements and ports", () => {
+test("connection endpoints must reference known elements", () => {
   const badElement = base();
   badElement.connections[0].to.element = "ghost";
   assert.throws(() => validateModel(badElement), /missing element/);
-
-  const badPort = base();
-  badPort.connections[0].from.port = "middle";
-  assert.throws(() => validateModel(badPort), /invalid from port/);
 });
