@@ -184,12 +184,43 @@ just widens it, on demand, when several connections need to share it.
   absolute canvas px) are not shifted by widening - they're a rarely-used
   authoring escape hatch, and combining hand-placed absolute points with
   automatic corridor widening isn't something v1 tries to reconcile yet.
-- **Not yet done** (see docs/ROADMAP.md): track assignment *within* a
-  widened corridor (so several connections sharing one spread across it
-  in an orderly way, handed to libavoid as `ConnRef.
-  setRoutingCheckpoints(...)`) and a layer-aware "global" corridor. Left for
-  a follow-up once real complex data shows plain widening isn't enough on
-  its own.
+- **Not yet done** (see docs/ROADMAP.md): a layer-aware "global" corridor.
+  Left for a follow-up once real complex data shows it's actually needed.
+
+### Track assignment (done, 2026-08-11)
+
+Widening makes room for several connections to share a corridor cleanly,
+but doesn't by itself decide *where* in that room each one runs - without
+it, libavoid still finds each one a locally valid route independently, and
+they can bunch up or cross each other pointlessly within the corridor
+that's now spacious enough to keep them apart.
+
+- **`assignCorridorTracks`** (`src/corridors.js`) spreads a corridor's
+  connections evenly across its length (`crossStart`..`crossEnd`, exposed
+  by `findCorridors` alongside its width), one connection per track.
+- **Ordered by actual position, not declaration order**: each connection is
+  sorted by the average position of its two endpoints along the corridor's
+  length, so tracks end up in the same order the connections' real
+  endpoints already are - not the order they happen to appear in the
+  document. A regression test (`test/corridors.test.js`) specifically
+  declares two connections in a "crossing" order (the one whose real
+  endpoints are lower is declared *first*) and checks the assigned tracks
+  still come out in true top-to-bottom order.
+- **Handed to libavoid as a `Checkpoint`**, one point per connection at its
+  assigned track (centered on the corridor's width), via `ConnRef.
+  setRoutingCheckpoints(...)` (`src/avoidRouting.js`) - an already-available
+  API this project hadn't used before. libavoid still owns the actual
+  fine-grained obstacle avoidance and nudging around each checkpoint; this
+  only decides the topological choice (which track), not the geometry
+  around it.
+- **No bespoke MIP/CP-SAT solver was needed**, per the original plan
+  (docs/ROADMAP.md) - libavoid's own A* search plus its built-in nudging
+  turned out to carry the rest once each connection's track was decided for
+  it.
+- A corridor with only one connection gets no checkpoint at all (nothing to
+  separate it from) - `assignCorridorTracks` is a no-op for the common case
+  just like `widenCorridors`.
+
 ### Why libavoid-js and not ELK
 
 Eclipse Layout Kernel is a full auto-*layout* engine: giving it a graph

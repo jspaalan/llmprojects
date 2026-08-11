@@ -6,7 +6,7 @@ import { wrapLines } from "./textMetrics.js";
 import { routeConnections } from "./avoidRouting.js";
 import { layoutWithElk, layoutWithElkHierarchy, layoutWithElkPartitions } from "./elkLayout.js";
 import { computeBridges, pathWithBridges } from "./crossings.js";
-import { widenCorridors } from "./corridors.js";
+import { widenCorridors, assignCorridorTracks } from "./corridors.js";
 
 const BRIDGE_RADIUS = 6;
 
@@ -108,11 +108,16 @@ export async function renderResolvedDiagram(rawResolved) {
   // deliberately on top of their target, so they're excluded too.
   const obstacleIds = new Set([...boxes.keys()].filter(id => !frameIds.has(id) && !badgeIds.has(id)));
 
+  // Spreads connections that share one (already widened) corridor across
+  // distinct tracks within it - see src/corridors.js's assignCorridorTracks.
+  const trackCheckpoints = assignCorridorTracks(resolved);
   const descriptors = resolved.connections.map((connection, index) => {
     const fromBox = boxes.get(connection.from.element), toBox = boxes.get(connection.to.element);
     const from = autoAnchor(fromBox, toBox), to = autoAnchor(toBox, fromBox);
+    const key = connection.id ?? index;
+    const checkpoint = trackCheckpoints.get(key);
     return {
-      key: connection.id ?? index, connection,
+      key, connection, checkpoints: checkpoint ? [checkpoint] : undefined,
       from: { element: connection.from.element, port: from.side, point: from.point, t: from.t },
       to: { element: connection.to.element, port: to.side, point: to.point, t: to.t },
       waypoints: connection.waypoints || []
@@ -312,11 +317,14 @@ export async function renderElkPartitionedComparisonDiagram(rawResolved) {
   // area frames (still present in `boxes` for §6b connections) and
   // partition outlines are visual only, exactly like renderResolvedDiagram.
   const obstacleIds = new Set(realElements.map(el => el.id));
+  const trackCheckpoints = assignCorridorTracks(resolved);
   const descriptors = resolved.connections.map((connection, index) => {
     const fromBox = boxes.get(connection.from.element), toBox = boxes.get(connection.to.element);
     const from = autoAnchor(fromBox, toBox), to = autoAnchor(toBox, fromBox);
+    const key = connection.id ?? index;
+    const checkpoint = trackCheckpoints.get(key);
     return {
-      key: connection.id ?? index, connection,
+      key, connection, checkpoints: checkpoint ? [checkpoint] : undefined,
       from: { element: connection.from.element, port: from.side, point: from.point, t: from.t },
       to: { element: connection.to.element, port: to.side, point: to.point, t: to.t }
     };
@@ -343,7 +351,7 @@ async function tryRouteConnections(descriptors, boxes, obstacleIds) {
   if (!descriptors.length) return new Map();
   try {
     return await routeConnections({
-      connections: descriptors.map(d => ({ key: d.key, from: d.from, to: d.to })),
+      connections: descriptors.map(d => ({ key: d.key, from: d.from, to: d.to, checkpoints: d.checkpoints })),
       boxes, obstacleIds
     });
   } catch (cause) {

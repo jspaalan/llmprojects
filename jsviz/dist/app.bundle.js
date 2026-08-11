@@ -1007,7 +1007,7 @@ const { wrapLines } = __require("src/textMetrics.js");
 const { routeConnections } = __require("src/avoidRouting.js");
 const { layoutWithElk, layoutWithElkHierarchy, layoutWithElkPartitions } = __require("src/elkLayout.js");
 const { computeBridges, pathWithBridges } = __require("src/crossings.js");
-const { widenCorridors } = __require("src/corridors.js");
+const { widenCorridors, assignCorridorTracks } = __require("src/corridors.js");
 const BRIDGE_RADIUS = 6;
 
 const style = (value, fallback) => value == null ? fallback : value;
@@ -1108,11 +1108,16 @@ async function renderResolvedDiagram(rawResolved) {
   // deliberately on top of their target, so they're excluded too.
   const obstacleIds = new Set([...boxes.keys()].filter(id => !frameIds.has(id) && !badgeIds.has(id)));
 
+  // Spreads connections that share one (already widened) corridor across
+  // distinct tracks within it - see src/corridors.js's assignCorridorTracks.
+  const trackCheckpoints = assignCorridorTracks(resolved);
   const descriptors = resolved.connections.map((connection, index) => {
     const fromBox = boxes.get(connection.from.element), toBox = boxes.get(connection.to.element);
     const from = autoAnchor(fromBox, toBox), to = autoAnchor(toBox, fromBox);
+    const key = connection.id ?? index;
+    const checkpoint = trackCheckpoints.get(key);
     return {
-      key: connection.id ?? index, connection,
+      key, connection, checkpoints: checkpoint ? [checkpoint] : undefined,
       from: { element: connection.from.element, port: from.side, point: from.point, t: from.t },
       to: { element: connection.to.element, port: to.side, point: to.point, t: to.t },
       waypoints: connection.waypoints || []
@@ -1312,11 +1317,14 @@ async function renderElkPartitionedComparisonDiagram(rawResolved) {
   // area frames (still present in `boxes` for §6b connections) and
   // partition outlines are visual only, exactly like renderResolvedDiagram.
   const obstacleIds = new Set(realElements.map(el => el.id));
+  const trackCheckpoints = assignCorridorTracks(resolved);
   const descriptors = resolved.connections.map((connection, index) => {
     const fromBox = boxes.get(connection.from.element), toBox = boxes.get(connection.to.element);
     const from = autoAnchor(fromBox, toBox), to = autoAnchor(toBox, fromBox);
+    const key = connection.id ?? index;
+    const checkpoint = trackCheckpoints.get(key);
     return {
-      key: connection.id ?? index, connection,
+      key, connection, checkpoints: checkpoint ? [checkpoint] : undefined,
       from: { element: connection.from.element, port: from.side, point: from.point, t: from.t },
       to: { element: connection.to.element, port: to.side, point: to.point, t: to.t }
     };
@@ -1343,7 +1351,7 @@ async function tryRouteConnections(descriptors, boxes, obstacleIds) {
   if (!descriptors.length) return new Map();
   try {
     return await routeConnections({
-      connections: descriptors.map(d => ({ key: d.key, from: d.from, to: d.to })),
+      connections: descriptors.map(d => ({ key: d.key, from: d.from, to: d.to, checkpoints: d.checkpoints })),
       boxes, obstacleIds
     });
   } catch (cause) {
@@ -1572,38 +1580,46 @@ function clearGapBetween(axis, a, b, areaBoxes, excludePaths) {
     const overlapsCrossAxis = box[otherAxis] < crossEnd && box[otherAxis] + box[otherSize] > crossStart;
     if (overlapsGapAxis && overlapsCrossAxis) return null; // something else sits between them - multi-hop, v1 skips
   }
-  return { gapStart, gapEnd };
+  // `crossStart`/`crossEnd` (the corridor's LENGTH, along the other axis) is
+  // exposed alongside `gapStart`/`gapEnd` (its WIDTH) for assignCorridorTracks
+  // below - a connection's assigned "track" is a position along the length,
+  // not the width.
+  return { gapStart, gapEnd, crossStart, crossEnd };
 }
 
 // One entry per (sibling pair) boundary that at least one connection
-// crosses: { axis, gapStart, gapEnd, demand }. Boundaries with no clear,
-// single-axis adjacency (multi-hop, diagonal placement, or one endpoint
-// with no `.area` - e.g. an overlay free element, or a connection to a
-// frame/whole area) are silently skipped, per v1's scope.
+// crosses: { axis, gapStart, gapEnd, crossStart, crossEnd, demand,
+// connections }. `connections` is `[{ key, connection }]` - the same `key`
+// convention renderer.js uses (`connection.id ?? index`) - for
+// assignCorridorTracks to hand each one a distinct track. Boundaries with
+// no clear, single-axis adjacency (multi-hop, diagonal placement, or one
+// endpoint with no `.area` - e.g. an overlay free element, or a connection
+// to a frame/whole area) are silently skipped, per v1's scope.
 function findCorridors(resolved) {
   const areaOf = new Map(resolved.elements.map(el => [el.id, el.area]));
-  const demand = new Map(); // "childA|childB" (sorted) -> count
+  const byBoundary = new Map(); // "childA|childB" (sorted) -> { pathA, pathB, connections }
 
-  for (const connection of resolved.connections) {
+  resolved.connections.forEach((connection, index) => {
     const pathA = areaOf.get(connection.from.element);
     const pathB = areaOf.get(connection.to.element);
-    if (!pathA || !pathB || pathA === pathB) continue;
+    if (!pathA || !pathB || pathA === pathB) return;
     const { childA, childB } = commonAncestorSplit(pathA, pathB);
-    if (childA === childB) continue; // one endpoint's area is an ancestor of the other's - not a sibling crossing
-    const key = [childA, childB].sort().join("|");
-    demand.set(key, (demand.get(key) || 0) + 1);
-  }
+    if (childA === childB) return; // one endpoint's area is an ancestor of the other's - not a sibling crossing
+    const boundary = [childA, childB].sort().join("|");
+    if (!byBoundary.has(boundary)) byBoundary.set(boundary, { connections: [] });
+    byBoundary.get(boundary).connections.push({ key: connection.id ?? index, connection });
+  });
 
   const corridors = [];
-  for (const [key, count] of demand) {
-    const [pathA, pathB] = key.split("|");
+  for (const [boundary, { connections }] of byBoundary) {
+    const [pathA, pathB] = boundary.split("|");
     const boxA = resolved.areaBoxes.get(pathA), boxB = resolved.areaBoxes.get(pathB);
     if (!boxA || !boxB) continue;
     const exclude = new Set([...resolved.areaBoxes.keys()].filter(p => isRelated(p, pathA) || isRelated(p, pathB)));
     const horizontal = clearGapBetween("x", boxA, boxB, resolved.areaBoxes, exclude);
     const vertical = horizontal ? null : clearGapBetween("y", boxA, boxB, resolved.areaBoxes, exclude);
     const found = horizontal ? { axis: "x", ...horizontal } : vertical ? { axis: "y", ...vertical } : null;
-    if (found) corridors.push({ ...found, demand: count, boundary: key });
+    if (found) corridors.push({ ...found, demand: connections.length, connections, boundary });
   }
   return corridors;
 }
@@ -1673,7 +1689,52 @@ function widenCorridors(resolved, { trackPitch = 14, margin = 6 } = {}) {
   return { ...resolved, boxes, areaBoxes, frames, canvas };
 }
 
-    Object.assign(module.exports, { findCorridors, widenCorridors });
+// A connection's midpoint position along `axis`, used only to order
+// same-corridor connections into a sensible left-to-right/top-to-bottom
+// track sequence (roughly matching where each one already sits on both
+// sides of the corridor, so the assignment doesn't introduce crossings of
+// its own).
+function midpointAlong(box, axis) {
+  return box[axis] + (axis === "x" ? box.width : box.height) / 2;
+}
+
+// For every corridor with more than one connection sharing it, spreads
+// them across evenly spaced "tracks" along the corridor's length
+// (crossStart..crossEnd) and returns Map(connection key -> {x, y}), a
+// single checkpoint per connection at its assigned track, centered on the
+// corridor's width (gapStart..gapEnd's midpoint). Call this on the SAME
+// (already widened) resolved geometry that will actually be rendered -
+// track positions are only meaningful relative to the final gap size.
+// Intended to be handed to avoidRouting.js as each connection's
+// `checkpoints` - libavoid still does the actual fine-grained obstacle
+// avoidance and nudging around the assigned track, this only decides which
+// track each connection should aim for.
+function assignCorridorTracks(resolved) {
+  const checkpoints = new Map();
+  for (const corridor of findCorridors(resolved)) {
+    if (corridor.connections.length < 2) continue; // nothing to separate
+    const otherAxis = corridor.axis === "x" ? "y" : "x";
+    const center = (corridor.gapStart + corridor.gapEnd) / 2;
+    const span = corridor.crossEnd - corridor.crossStart;
+
+    const ordered = [...corridor.connections].sort((p, q) => {
+      const posOf = ({ connection }) => {
+        const fromBox = resolved.boxes.get(connection.from.element);
+        const toBox = resolved.boxes.get(connection.to.element);
+        return (midpointAlong(fromBox, otherAxis) + midpointAlong(toBox, otherAxis)) / 2;
+      };
+      return posOf(p) - posOf(q);
+    });
+
+    ordered.forEach(({ key }, index) => {
+      const track = corridor.crossStart + ((index + 0.5) / ordered.length) * span;
+      checkpoints.set(key, corridor.axis === "x" ? { x: center, y: track } : { x: track, y: center });
+    });
+  }
+  return checkpoints;
+}
+
+    Object.assign(module.exports, { findCorridors, widenCorridors, assignCorridorTracks });
   });
   __define("src/crossings.js", function (module) {
 // Crossing "bridges" - a small hop drawn where two *different* connections'
@@ -2122,11 +2183,13 @@ function proportionalOffset(side, t) {
   }
 }
 
-// connections: [{ key, from: {element, port, point, t}, to: {...} }] -
-//   `port` is the side src/ports.js auto-picked for this endpoint, `point`
-//   its canvas-px position on that side and `t` that same position as a
-//   0..1 side-relative offset (or a bare fixed point with no `t` for
-//   corners/frame boundaries, which have no ShapeRef to pin to).
+// connections: [{ key, from: {element, port, point, t}, to: {...},
+//   checkpoints? }] - `port` is the side src/ports.js auto-picked for this
+//   endpoint, `point` its canvas-px position on that side and `t` that same
+//   position as a 0..1 side-relative offset (or a bare fixed point with no
+//   `t` for corners/frame boundaries, which have no ShapeRef to pin to).
+//   `checkpoints`, if present, is `[{x, y}, ...]` canvas-px points the route
+//   is forced through in order (src/corridors.js's assignCorridorTracks).
 // boxes: Map(id -> {x,y,width,height}) for every element/frame/overlay box
 // obstacleIds: Set(id) of the subset of `boxes` that should block routing
 // Returns Map(key -> [{x,y}, ...]) or throws if libavoid can't be loaded.
@@ -2194,7 +2257,22 @@ async function routeConnections({ connections, boxes, obstacleIds }) {
     return new Avoid.ConnEnd(new Avoid.Point(ref.point.x, ref.point.y));
   }
 
-  const connRefs = connections.map(c => ({ key: c.key, connRef: new Avoid.ConnRef(router, connEndFor(c.from), connEndFor(c.to)) }));
+  const connRefs = connections.map(c => {
+    const connRef = new Avoid.ConnRef(router, connEndFor(c.from), connEndFor(c.to));
+    // Forces the route through a specific point instead of leaving the
+    // whole path to libavoid's own visibility-graph search - used by
+    // src/corridors.js's assignCorridorTracks to spread several
+    // connections sharing one corridor across distinct tracks, rather than
+    // each independently finding its own locally-valid but jointly messy
+    // path. libavoid still owns the actual fine-grained obstacle avoidance
+    // and nudging around each checkpoint.
+    if (c.checkpoints && c.checkpoints.length) {
+      const vector = new Avoid.CheckpointVector();
+      for (const point of c.checkpoints) vector.push_back(new Avoid.Checkpoint(new Avoid.Point(point.x, point.y)));
+      connRef.setRoutingCheckpoints(vector);
+    }
+    return { key: c.key, connRef };
+  });
   router.processTransaction();
 
   const routes = new Map();

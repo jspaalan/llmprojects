@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { findCorridors, widenCorridors } from "../src/corridors.js";
+import { findCorridors, widenCorridors, assignCorridorTracks } from "../src/corridors.js";
 
 // A minimal resolveDocument()-shaped object: two side-by-side sibling
 // areas ("left", "right") each with one element, connected by `n`
@@ -110,4 +110,70 @@ test("connections to elements with no `.area` (e.g. frame/whole-area §6b target
   resolved.connections.push({ id: "toFrame", from: { element: "a" }, to: { element: "some-frame-id" } });
   assert.doesNotThrow(() => findCorridors(resolved));
   assert.deepEqual(findCorridors(resolved), []);
+});
+
+// Two sibling areas, each with two elements stacked vertically at
+// different y positions, so track-ordering has something real to sort by:
+// "topA" (y=10) faces "topB" (y=10), "bottomA" (y=200) faces "bottomB"
+// (y=200) - a natural, non-crossing pairing if tracks are assigned in the
+// same top-to-bottom order the elements already sit in.
+function stackedSiblingAreas({ gap = 60 } = {}) {
+  const left = { x: 0, y: 0, width: 100, height: 300 };
+  const right = { x: 100 + gap, y: 0, width: 100, height: 300 };
+  const boxes = new Map([
+    ["topA", { x: 10, y: 10, width: 20, height: 20 }],
+    ["bottomA", { x: 10, y: 200, width: 20, height: 20 }],
+    ["topB", { x: 110 + gap, y: 10, width: 20, height: 20 }],
+    ["bottomB", { x: 110 + gap, y: 200, width: 20, height: 20 }]
+  ]);
+  const elements = [
+    { id: "topA", area: "left" }, { id: "bottomA", area: "left" },
+    { id: "topB", area: "right" }, { id: "bottomB", area: "right" }
+  ];
+  // Deliberately declared in a "crossing" order (top-to-bottom paired with
+  // bottom-to-top) so a naive "assign in document order" implementation
+  // would visibly cross inside the corridor - assignCorridorTracks must
+  // reorder by actual position, not trust declaration order.
+  const connections = [
+    { id: "bottom-link", from: { element: "bottomA" }, to: { element: "bottomB" } },
+    { id: "top-link", from: { element: "topA" }, to: { element: "topB" } }
+  ];
+  return {
+    canvas: { width: right.x + right.width, height: 300 },
+    boxes, elements, connections,
+    areaBoxes: new Map([["/", { x: 0, y: 0, width: right.x + right.width, height: 300 }], ["left", left], ["right", right]]),
+    frames: []
+  };
+}
+
+test("assignCorridorTracks gives a lone connection through a corridor no checkpoint (nothing to separate it from)", () => {
+  const resolved = twoSiblingAreas({ connectionCount: 1 });
+  assert.equal(assignCorridorTracks(resolved).size, 0);
+});
+
+test("assignCorridorTracks orders tracks by actual position, not connection-declaration order", () => {
+  const resolved = stackedSiblingAreas();
+  const checkpoints = assignCorridorTracks(resolved);
+  assert.equal(checkpoints.size, 2);
+  const top = checkpoints.get("top-link"), bottom = checkpoints.get("bottom-link");
+  // Both endpoints sit at y=10 for "top-link" and y=200 for "bottom-link" -
+  // despite "bottom-link" being declared FIRST, its track must still come
+  // out below "top-link"'s, matching where they actually are.
+  assert.ok(top.y < bottom.y, `expected top-link's track (${top.y}) above bottom-link's (${bottom.y})`);
+});
+
+test("assignCorridorTracks centers each track's checkpoint on the corridor's width", () => {
+  const resolved = stackedSiblingAreas({ gap: 60 });
+  const checkpoints = assignCorridorTracks(resolved);
+  const corridor = findCorridors(resolved)[0];
+  const center = (corridor.gapStart + corridor.gapEnd) / 2;
+  for (const point of checkpoints.values()) assert.equal(point.x, center);
+});
+
+test("assignCorridorTracks spreads tracks strictly inside the corridor's length, never at its very ends", () => {
+  const resolved = stackedSiblingAreas();
+  const corridor = findCorridors(resolved)[0];
+  for (const point of assignCorridorTracks(resolved).values()) {
+    assert.ok(point.y > corridor.crossStart && point.y < corridor.crossEnd);
+  }
 });

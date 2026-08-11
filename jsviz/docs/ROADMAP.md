@@ -280,16 +280,21 @@ remaining rough edges obvious:
   layers deliberately allow visual overlap between themselves while keeping
   non-overlap *within* each one, which complicates this) is deferred too.
   See docs/ROUTING.md's "Corridor widening" for the implementation.
-- **Track assignment within a corridor (planned, not yet built)**: widening
-  makes room for several connections to share a corridor cleanly, but
-  doesn't yet order them within it - greedy/left-edge assignment, handed to
-  libavoid as `ConnRef.setRoutingCheckpoints(...)` (already-available,
-  previously unused API) so libavoid still owns the actual fine-grained
-  obstacle avoidance and nudging around the assigned track. Deliberately no
-  bespoke MIP/CP-SAT solver planned for this - libavoid's own A* + nudging
-  can very likely carry the rest once the topological choice (which
-  corridor, which track within it) is decided for it. Revisit only if real
-  complex data shows the greedy assignment isn't good enough.
+- **Track assignment within a corridor** (done): widening makes room for
+  several connections to share a corridor cleanly, but doesn't by itself
+  order them within it. `assignCorridorTracks` (`src/corridors.js`) sorts
+  a corridor's connections by their endpoints' actual position (not
+  declaration order - a regression test specifically declares two
+  connections in a "crossing" order and checks the assigned tracks still
+  come out uncrossed) and spreads them evenly across the corridor's length,
+  then hands each one its track as a `Checkpoint` to libavoid via
+  `ConnRef.setRoutingCheckpoints(...)` (already-available, previously
+  unused API) - libavoid still owns the actual fine-grained obstacle
+  avoidance and nudging around the assigned track. No bespoke MIP/CP-SAT
+  solver was needed for this, per the original plan - libavoid's own A* +
+  nudging carried the rest once the topological choice (which corridor,
+  which track within it) was decided for it. See docs/ROUTING.md's
+  "Track assignment" for the implementation.
 
 ### Phase 1 — Language v1: areas & non-uniform tracks
 - Track lists (`fr`/px) for any grid.

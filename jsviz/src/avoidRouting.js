@@ -76,11 +76,13 @@ function proportionalOffset(side, t) {
   }
 }
 
-// connections: [{ key, from: {element, port, point, t}, to: {...} }] -
-//   `port` is the side src/ports.js auto-picked for this endpoint, `point`
-//   its canvas-px position on that side and `t` that same position as a
-//   0..1 side-relative offset (or a bare fixed point with no `t` for
-//   corners/frame boundaries, which have no ShapeRef to pin to).
+// connections: [{ key, from: {element, port, point, t}, to: {...},
+//   checkpoints? }] - `port` is the side src/ports.js auto-picked for this
+//   endpoint, `point` its canvas-px position on that side and `t` that same
+//   position as a 0..1 side-relative offset (or a bare fixed point with no
+//   `t` for corners/frame boundaries, which have no ShapeRef to pin to).
+//   `checkpoints`, if present, is `[{x, y}, ...]` canvas-px points the route
+//   is forced through in order (src/corridors.js's assignCorridorTracks).
 // boxes: Map(id -> {x,y,width,height}) for every element/frame/overlay box
 // obstacleIds: Set(id) of the subset of `boxes` that should block routing
 // Returns Map(key -> [{x,y}, ...]) or throws if libavoid can't be loaded.
@@ -148,7 +150,22 @@ export async function routeConnections({ connections, boxes, obstacleIds }) {
     return new Avoid.ConnEnd(new Avoid.Point(ref.point.x, ref.point.y));
   }
 
-  const connRefs = connections.map(c => ({ key: c.key, connRef: new Avoid.ConnRef(router, connEndFor(c.from), connEndFor(c.to)) }));
+  const connRefs = connections.map(c => {
+    const connRef = new Avoid.ConnRef(router, connEndFor(c.from), connEndFor(c.to));
+    // Forces the route through a specific point instead of leaving the
+    // whole path to libavoid's own visibility-graph search - used by
+    // src/corridors.js's assignCorridorTracks to spread several
+    // connections sharing one corridor across distinct tracks, rather than
+    // each independently finding its own locally-valid but jointly messy
+    // path. libavoid still owns the actual fine-grained obstacle avoidance
+    // and nudging around each checkpoint.
+    if (c.checkpoints && c.checkpoints.length) {
+      const vector = new Avoid.CheckpointVector();
+      for (const point of c.checkpoints) vector.push_back(new Avoid.Checkpoint(new Avoid.Point(point.x, point.y)));
+      connRef.setRoutingCheckpoints(vector);
+    }
+    return { key: c.key, connRef };
+  });
   router.processTransaction();
 
   const routes = new Map();
