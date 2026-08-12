@@ -1,0 +1,64 @@
+{
+  "dialect": "paired-partition-map",
+  "dialectVersion": "0.1",
+  "domain": {
+    "label": "Region",
+    "scope": { "label": "VPC" },
+    "partitions": {
+      "left": { "label": "Availability Zone" },
+      "right": { "label": "Availability Zone" },
+      "center": [
+        { "id": "peering", "product": "aws.vpc-peering", "slot": "before-rows" },
+        { "id": "route-table", "product": "aws.network-acl", "slot": "before-rows" }
+      ],
+      "rows": [
+        {
+          "id": "public",
+          "cells": {
+            "mode": "mirrored",
+            "area": {
+              "id": "public-subnet",
+              "label": "Public subnet",
+              "resources": [
+                { "id": "web", "product": "aws.ec2", "label": "Web servers" }
+              ]
+            }
+          },
+          "crosscuts": [
+            {
+              "id": "security-boundary-public",
+              "bounds": "row-span",
+              "label": "Security group",
+              "members": ["web"]
+            }
+          ]
+        },
+        {
+          "id": "private",
+          "cells": {
+            "mode": "mirrored",
+            "area": {
+              "id": "private-subnet",
+              "label": "Private subnet",
+              "resources": [
+                { "id": "database", "product": "aws.aurora", "label": "Database servers" }
+              ]
+            }
+          },
+          "crosscuts": [
+            {
+              "id": "security-boundary-private",
+              "bounds": "row-span",
+              "label": "Security group",
+              "members": ["database"]
+            }
+          ]
+        }
+      ]
+    },
+    "outsideLeft": [
+      { "id": "storage", "product": "aws.s3" },
+      { "id": "s3-gateway", "product": "aws.s3-gateway", "label": "S3 gateway" }
+    ]
+  }
+}

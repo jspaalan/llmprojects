@@ -85,10 +85,10 @@ references instantiate it; no element in either reference falls outside this ske
 | Row count | 3 | 2 | 1–4 (per brief §Milestone 1) |
 | Partitions | 2 | 2 | exactly 2 (hard, not a parameter) |
 | Crosscuts per row | 0 or 1 | 0 or 1 | 0–1 (no evidence yet of >1 crosscut on one row) |
-| `outside left` items | 2 | 2 | 0–4 (provisional — no reference shows more than 2 per side) |
-| `outside right` items | 5 | 0 | 0–4 (**Reference A has 5 — see Open Question 1**) |
+| `outside left` items | 2 | 2 | 0–6 (resolved OQ1, 2026-08-12) |
+| `outside right` items | 5 | 0 | 0–6 (resolved OQ1, 2026-08-12) |
 | Cells per row | 2 (both present, both refs, every row) | 2 | 0–2 (both absent forbidden, §2.6) |
-| Canvas | ~1650×1330 (A, approx., unscaled source) | ~610×420 (B) | see §6 |
+| Canvas | ~1650×1330 (A, approx., unscaled source) | ~610×420 (B) | unbounded in v0.1 — see §6 |
 
 ## 4. Crosscut variants (MUST support exactly these two in v0.1)
 
@@ -127,15 +127,18 @@ reference diagram demonstrates it.
 
 ## 6. Canvas contract
 
-Both references were produced as vector/diagramming-tool exports at arbitrary zoom, so their
-raw pixel dimensions are not meaningful hard limits by themselves. Per the brief's own
-`domain` guidance ("a maximum canvas size, for example 1920×1080"):
+**Decision (2026-08-12): v0.1 does NOT declare a maximum canvas size.** The brief's own
+`domain` guidance ("a maximum canvas size, for example 1920×1080") is a permitted hard-coding,
+not a requirement, and neither reference gives evidence for any particular number — 1920×1080
+was the brief's own illustrative example, not a measurement. Per hard constraint #15 ("do not
+introduce machinery without a demonstrated need"), a cap is deferred until a real need is hit
+(e.g. a target embedding surface with an actual pixel budget, or a layout-feasibility bug that
+a cap would have caught earlier). Superseded Open Question 2 below.
 
-- v0.1 MUST declare a maximum canvas of **1920×1080px** at the dialect's own default
-  presentation metrics (this is a provisional adoption of the brief's own example number, not
-  independently derived — see Open Question 2).
-- The layout engine MUST report infeasibility (not silently clip or overflow) when computed
-  content exceeds this bound, per brief hard constraint #14.
+The layout engine MUST still report infeasibility rather than silently clip or overflow (brief
+hard constraint #14) for whatever DOES make a layout infeasible in v0.1 — today that means
+intrinsic content that cannot satisfy the structural invariants in §2 (e.g. a crosscut whose
+members cannot be reconciled into one hull), not a canvas ceiling.
 
 ## 7. Traceability spot-check (brief Milestone 1 exit criterion)
 
@@ -168,19 +171,22 @@ Every element in both references classifies cleanly **except** the per-partition
 icons in Reference A (Open Question 3 below) — stated plainly, per the exit criterion's own
 wording, rather than silently folded into an existing construct.
 
-## 8. Open questions (block Milestone 2 schema work until resolved)
+## 8. Open questions — resolved 2026-08-12
 
-**OQ1 — `outside right` upper bound.** Reference A has 5 stacked items on the right. The
-provisional bound table above caps it at 4, copying the brief's general "low maximum counts"
-guidance without evidence. Should the cap be 5+ (matching the one reference that exercises it),
-or should Reference A's right stack be treated as needing pagination/grouping in a later
-dialect revision? **Recommend: set the v0.1 hard limit to 6 (Reference A's count plus one
-slot of headroom), revisit once more references exist.**
+**OQ1 — `outside right` upper bound. RESOLVED: accepted as proposed.** Hard limit set to 6
+(Reference A's count of 5 plus one slot of headroom) for both `outside left` and
+`outside right`. See §3.
 
-**OQ2 — Canvas size.** 1920×1080 is the brief's own *example* number, not a measurement from
-either reference. Is there an actual target rendering context (browser panel, doc embed,
-slide) that should set this instead? **Recommend: adopt 1920×1080 as a placeholder and revisit
-before Milestone 4 (layout) if a real target surface is known.**
+**OQ2 — Canvas size. RESOLVED: no bound in v0.1**, not the recommended 1920×1080 placeholder —
+the designer's explicit call was not to add this constraint speculatively at all, only once a
+real need forces the question. See the rewritten §6.
+
+**OQ3 — Per-cell decoration icons (Reference A's "Network ACL"). RESOLVED: accepted as
+proposed (option 1, out of scope for v0.1).** A v0.1 fixture reproducing Reference A MAY omit
+these icons without being considered a failed reproduction.
+
+<details>
+<summary>Original open-question text (kept for context)</summary>
 
 **OQ3 — Per-cell decoration icons (Reference A's "Network ACL").** This is the one element
 neither the brief's own worked DSL example (§5) nor the crosscut model (§6) accounts for.
@@ -208,6 +214,8 @@ this, in increasing order of scope:
   **This document takes option 1** for v0.1 (Reference A's Network ACL icons are out of scope,
   and a v0.1 fixture reproducing Reference A MAY omit them without being considered a failed
   reproduction). Revisit if a future reference reference diagram needs them.
+
+</details>
 
 ---
 

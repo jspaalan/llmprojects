@@ -1,0 +1,27 @@
+{
+  "name": "paired-partition-map",
+  "version": "0.1.0",
+  "status": "in-development",
+  "summary": "An outer domain divided into two corresponding partitions, separated by a center region and viewed through a shared sequence of horizontal logical rows.",
+  "milestones": {
+    "1_visual_contract": "done",
+    "2_schemas": "done",
+    "3_validator": "not-started",
+    "4_layout": "not-started",
+    "5_presentation": "not-started",
+    "6_svg_output_contract": "not-started",
+    "7_assertion_kernel": "not-started",
+    "8_mutation_and_visual_tests": "not-started"
+  },
+  "references": [
+    "../../doc/spec/diagram-analysis-sources/cloud-vpc-multi-az/aws-cloud-vpc-example.png",
+    "../../doc/spec/diagram-analysis-sources/cloud-vpc-multi-az/vpc-example-web-database.png"
+  ],
+  "contract": "CONTRACT.md",
+  "traceability": "TRACEABILITY.md",
+  "schemas": {
+    "content": "schemas/content.schema.json",
+    "layoutProfile": "schemas/layout-profile.schema.json",
+    "presentationProfile": "schemas/presentation-profile.schema.json"
+  }
+}

@@ -1,0 +1,67 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://kaavando.dev/schemas/paired-partition-map/layout-profile-0.1.schema.json",
+  "title": "paired-partition-map layout profile v0.1",
+  "description": "A named, reusable bundle of spacing/sizing/alignment PARAMETERS that the deterministic layout algorithm (Milestone 4) consumes - not authored coordinates, and not the computed geometry itself (brief §7's pipeline: content + presentation metrics -> measured content -> layout -> geometry). By analogy with a presentation profile (a reusable theme for paint/typography), a layout profile is a reusable theme for spacing. Unlike the content schema, this parameter set is expected to grow as Milestone 4 implementation proceeds - it documents what the algorithm needs as it's built, rather than freezing a visual contract the way CONTRACT.md does.",
+  "type": "object",
+  "required": ["name", "dialect", "dialectVersion", "spacing"],
+  "additionalProperties": false,
+  "properties": {
+    "name": { "type": "string", "minLength": 1, "description": "Profile id, e.g. 'default'." },
+    "dialect": { "const": "paired-partition-map" },
+    "dialectVersion": { "const": "0.1" },
+    "spacing": {
+      "type": "object",
+      "required": [
+        "rowGap", "partitionInnerPadding", "cellPadding", "centerMinWidth",
+        "scopeInset", "crosscutInset", "outsideStackGap", "outsideStackOffset"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "rowGap": {
+          "type": "number", "exclusiveMinimum": 0,
+          "description": "Vertical px between stacked rows within a partition."
+        },
+        "partitionInnerPadding": {
+          "type": "number", "minimum": 0,
+          "description": "Px inset between a partition's own boundary and its rows' content."
+        },
+        "cellPadding": {
+          "type": "number", "minimum": 0,
+          "description": "Px inset between an area's own boundary and its resources."
+        },
+        "centerMinWidth": {
+          "type": "number", "exclusiveMinimum": 0,
+          "description": "brief §6: center's width is its widest occupant's intrinsic width, or this minimum, whichever is larger. Applies even when center has zero occupants (Reference A and B both always show a non-zero visual gap between partitions)."
+        },
+        "scopeInset": {
+          "type": "number", "minimum": 0,
+          "description": "Px between the scope frame's boundary and the partitions+center block it encloses, when a scope is present."
+        },
+        "crosscutInset": {
+          "type": "number", "minimum": 0,
+          "description": "Px between a crosscut's drawn boundary and the content it bounds (its member-hull, or the row-span cell/center edges)."
+        },
+        "outsideStackGap": {
+          "type": "number", "minimum": 0,
+          "description": "Vertical px between consecutive resources within one outsideLeft/outsideRight stack."
+        },
+        "outsideStackOffset": {
+          "type": "number", "exclusiveMinimum": 0,
+          "description": "Horizontal px between an outside stack and the domain's main partition block."
+        }
+      }
+    },
+    "alignment": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "cellContentAlign": {
+          "enum": ["start", "center"],
+          "default": "center",
+          "description": "How a cell's resources are aligned within its area when the area is wider/taller than its resources' own intrinsic size (both references show centered content)."
+        }
+      }
+    }
+  }
+}

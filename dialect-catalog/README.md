@@ -15,18 +15,31 @@ test-driven methodology this prototype follows.
 
 ```text
 dialect-catalog/
+├── package.json                     devDependencies (ajv) for schema validation tests
 ├── doc/spec/                        source material: the design brief + reference diagrams
 └── dialects/
     └── paired-partition-map/        the first dialect (brief's "Immediate next actions" #1)
-        └── CONTRACT.md              Milestone 1: the normative visual contract
+        ├── manifest.json            name, version, milestone status
+        ├── CONTRACT.md              Milestone 1: the normative visual contract
+        ├── TRACEABILITY.md          Milestone 2: surface construct -> effect table
+        ├── schemas/                 Milestone 2: content/layout-profile/presentation-profile
+        ├── examples/                hand-authored content fixtures (Reference B so far)
+        └── test/                    schema smoke tests (npm test)
 ```
 
 ## Status
 
-Milestone 1 (`paired-partition-map@0.1`'s normative visual contract) is done — see
-`dialects/paired-partition-map/CONTRACT.md`, including three open questions with recommended
-defaults that unblock Milestone 2 but should be confirmed before they become load-bearing in
-the content/layout/presentation schemas.
+- **Milestone 1** (normative visual contract) — done. `dialects/paired-partition-map/
+  CONTRACT.md`. Three open questions raised and resolved with the designer (2026-08-12):
+  `outside*` capped at 6; canvas size deliberately left unbounded until a real need forces the
+  question, rather than adopting the brief's own illustrative 1920×1080; Reference A's per-cell
+  "Network ACL" icons are out of scope for v0.1.
+- **Milestone 2** (three typed schemas + traceability table) — done. `schemas/*.schema.json`
+  + `TRACEABILITY.md`. Sanity-checked with `npm test`: Reference B's content hand-encoded and
+  validated against `content.schema.json`, plus one negative test per CONTRACT.md invariant
+  (max rows, empty-row rejection, crosscut bounds enum, `outside*` cap, ...) to confirm the
+  schema actually enforces what the contract requires, not just that it parses.
 
-Next: Milestone 2 (typed content/layout/presentation schemas + traceability table), per the
-brief's own sequencing (validator before renderer, schemas before either).
+Next: Milestone 3 (build the validator before the renderer) — parsing, reference resolution
+(crosscut `members` → per-partition instances, see `TRACEABILITY.md`'s ID resolution rule),
+hard-limit checks, and structured diagnostics with stable codes.

@@ -1,0 +1,88 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://kaavando.dev/schemas/paired-partition-map/presentation-profile-0.1.schema.json",
+  "title": "paired-partition-map presentation profile v0.1",
+  "description": "Structural schema for a named presentation theme (brief §8's worked example, e.g. 'aws-light'). This schema defines the SHAPE of a profile, independent of whatever concrete surface syntax (CSS-like, per the brief, vs. this JSON form) an author eventually writes it in - see the brief's own open question on file syntax/extensions. A closed-world, statically validated vocabulary: selectors are restricted to `element`, `element.variant`, `element:state`, `element.variant:state` (brief §8) - no descendant/sibling/attribute selectors, no specificity, no cascade, no !important, no shorthand. Every property MUST be metric-affecting or paint-only (brief §7); this schema tags each one so a compiler can compute a geometry hash from metric-affecting properties alone.",
+  "type": "object",
+  "required": ["name", "dialect", "dialectVersion", "typography", "rules"],
+  "additionalProperties": false,
+  "properties": {
+    "name": { "type": "string", "minLength": 1 },
+    "dialect": { "const": "paired-partition-map" },
+    "dialectVersion": { "const": "0.1" },
+
+    "tokens": {
+      "type": "object",
+      "description": "Named color/length constants, referenced from rules as {\"token\": \"<name>\"} - brief §8's token(...) function. Kept as a flat namespace (color.*, stroke.*, ...) rather than nested, matching the brief's own example.",
+      "additionalProperties": { "type": "string", "minLength": 1 }
+    },
+
+    "typography": {
+      "type": "object",
+      "required": ["family", "size", "color"],
+      "additionalProperties": false,
+      "description": "Document-wide default. Both family and size are metric-affecting (they change measured label boxes); color is paint-only.",
+      "properties": {
+        "family": { "type": "string", "minLength": 1 },
+        "size": { "$ref": "#/$defs/length" },
+        "color": { "$ref": "#/$defs/colorValue" }
+      }
+    },
+
+    "rules": {
+      "type": "array",
+      "description": "Ordered for readability only - v0.1 has no cascade/specificity, so two rules MUST NOT target the same selector (a validator error, not a silent override - brief §9's closed-world validation).",
+      "items": { "$ref": "#/$defs/rule" }
+    }
+  },
+
+  "$defs": {
+    "length": {
+      "type": "string",
+      "pattern": "^[0-9]+(\\.[0-9]+)?px$",
+      "description": "Units are required (brief §8 hard requirement: 'missing units' is a compile-time error). v0.1 only supports px."
+    },
+    "colorValue": {
+      "oneOf": [
+        { "type": "string", "pattern": "^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$" },
+        { "type": "string", "const": "transparent" },
+        { "$ref": "#/$defs/tokenRef" }
+      ]
+    },
+    "tokenRef": {
+      "type": "object",
+      "required": ["token"],
+      "additionalProperties": false,
+      "properties": { "token": { "type": "string", "minLength": 1 } }
+    },
+
+    "selector": {
+      "type": "string",
+      "pattern": "^(partition|center|scope|area|crosscut|resource)(\\.[a-zA-Z][a-zA-Z0-9_-]*)?(:[a-zA-Z][a-zA-Z0-9_-]*)?$",
+      "description": "element | element.variant | element:state | element.variant:state (brief §8). `element` is one of the fixed structural/content roles; `.variant` selects by the content id it's attached to unless a future revision adds an explicit variant-tagging construct (see CONTRACT.md OQ3's note on Reference A's per-cell decorations, deferred entirely for v0.1); `:state` is reserved (no states are defined in v0.1 - no interactive/hover concept exists in a static diagram)."
+    },
+
+    "rule": {
+      "type": "object",
+      "required": ["selector", "properties"],
+      "additionalProperties": false,
+      "properties": {
+        "selector": { "$ref": "#/$defs/selector" },
+        "properties": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Every property below is valid on every selector in v0.1's closed vocabulary; a real implementation's validator MUST additionally reject a property on a selector where the brief's own worked examples never show it (e.g. icon-size on `partition`) - deferred here to keep this schema itself simple, tracked as a Milestone 3 validator responsibility rather than a JSON Schema constraint.",
+          "properties": {
+            "fill": { "allOf": [{ "$ref": "#/$defs/colorValue" }], "description": "paint-only" },
+            "borderColor": { "allOf": [{ "$ref": "#/$defs/colorValue" }], "description": "paint-only" },
+            "borderWidth": { "allOf": [{ "$ref": "#/$defs/length" }], "description": "metric-affecting" },
+            "borderStyle": { "enum": ["solid", "dashed"], "description": "paint-only" },
+            "accentColor": { "allOf": [{ "$ref": "#/$defs/colorValue" }], "description": "paint-only" },
+            "icon": { "type": "string", "minLength": 1, "description": "Asset reference resolved against the asset layer (brief §7) - paint-only, but see iconSize." },
+            "iconSize": { "allOf": [{ "$ref": "#/$defs/length" }], "description": "metric-affecting" }
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,202 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://kaavando.dev/schemas/paired-partition-map/content-0.1.schema.json",
+  "title": "paired-partition-map content v0.1",
+  "description": "Authored semantic content: structure, references, memberships. No coordinates, no colors, no fonts - see CONTRACT.md and the brief's content/layout/presentation/assets split (doc/spec/llm_generated_diagram_dsl_system_brief.md §7).",
+  "type": "object",
+  "required": ["dialect", "dialectVersion", "domain"],
+  "additionalProperties": false,
+  "properties": {
+    "dialect": { "const": "paired-partition-map" },
+    "dialectVersion": { "const": "0.1" },
+    "domain": { "$ref": "#/$defs/domain" }
+  },
+  "$defs": {
+    "id": {
+      "type": "string",
+      "pattern": "^[a-zA-Z][a-zA-Z0-9_-]*$",
+      "description": "Authored identifier, unique within its own namespace (see TRACEABILITY.md's ID resolution rules for how cell-each mirroring derives two rendered instances from one authored id)."
+    },
+    "product": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_-]*\\.[a-z][a-z0-9._-]*$",
+      "description": "Namespaced product identity, e.g. aws.ec2 or aws.aurora. A content-layer fact (CONTRACT.md/brief §7) - never a presentation choice. The presentation profile maps a product to an icon asset; content never names an asset file directly."
+    },
+
+    "resource": {
+      "type": "object",
+      "required": ["id", "product"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "product": { "$ref": "#/$defs/product" },
+        "label": { "type": "string", "minLength": 1 }
+      }
+    },
+
+    "centerResource": {
+      "type": "object",
+      "required": ["id", "product", "slot"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "product": { "$ref": "#/$defs/product" },
+        "label": { "type": "string", "minLength": 1 },
+        "slot": {
+          "const": "before-rows",
+          "description": "Only value defined in v0.1 (CONTRACT.md §5 non-goals) - the resource sits in the center column, above all rows (Reference A's Application Load Balancer; Reference B's two stacked center icons)."
+        }
+      }
+    },
+
+    "area": {
+      "type": "object",
+      "required": ["id"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "label": { "type": "string", "minLength": 1 },
+        "resources": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/resource" },
+          "default": []
+        }
+      }
+    },
+
+    "cells": {
+      "description": "A row's cell declaration: either one area mirrored into both partitions (`mode: mirrored`, brief's `cell each`), or up to two independently authored areas (`mode: independent`, brief's `cell left`/`cell right`). A row MUST NOT mix the two modes - CONTRACT.md §1's tree has exactly one `cells` per row.",
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["mode", "area"],
+          "additionalProperties": false,
+          "properties": {
+            "mode": { "const": "mirrored" },
+            "area": {
+              "allOf": [{ "$ref": "#/$defs/area" }],
+              "description": "Instantiated once, mirrored into both partitions at compile time. The two rendered instances are addressed as '<id>@left' / '<id>@right' - see TRACEABILITY.md."
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["mode"],
+          "additionalProperties": false,
+          "properties": {
+            "mode": { "const": "independent" },
+            "left": { "$ref": "#/$defs/area" },
+            "right": { "$ref": "#/$defs/area" }
+          },
+          "anyOf": [{ "required": ["left"] }, { "required": ["right"] }],
+          "description": "CONTRACT.md §2.6: at least one side MUST be present - both absent is a validation error (a row with no content at all), not a valid empty row."
+        }
+      ]
+    },
+
+    "crosscut": {
+      "type": "object",
+      "required": ["id", "bounds", "members"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "label": { "type": "string", "minLength": 1 },
+        "bounds": {
+          "enum": ["member-hull", "row-span"],
+          "description": "CONTRACT.md §4. No third bounds policy (e.g. cell-hull) is defined in v0.1."
+        },
+        "members": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/id" },
+          "minItems": 1,
+          "description": "Authored resource or area ids (NOT rendered @left/@right instance ids). The compiler resolves each authored id to its concrete per-partition instance(s) wherever it was actually instantiated - see TRACEABILITY.md. Replaces the brief §6 example's 'members: web.*' glob syntax with plain authored-id references, since the wildcard's only demonstrated purpose (reaching both mirrored instances of one cell-each area) is already covered by this resolution rule without inventing pattern-matching semantics."
+        },
+        "decoration": {
+          "allOf": [{ "$ref": "#/$defs/resource" }],
+          "description": "Optional icon/label placed in the crosscut's own center strip (Reference A's small Auto Scaling Group icon). Only meaningful when bounds is member-hull; a validator SHOULD warn (not necessarily reject) a decoration on a row-span crosscut, since Reference B's row-span crosscuts carry only a label, no decoration icon."
+        }
+      }
+    },
+
+    "row": {
+      "type": "object",
+      "required": ["id", "cells"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "label": { "type": "string", "minLength": 1 },
+        "cells": { "$ref": "#/$defs/cells" },
+        "crosscuts": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/crosscut" },
+          "default": [],
+          "maxItems": 1,
+          "description": "0-1 in v0.1 (CONTRACT.md §3) - neither reference shows more than one crosscut on the same row."
+        }
+      }
+    },
+
+    "partition": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "label": { "type": "string", "minLength": 1 }
+      },
+      "description": "CONTRACT.md §2.3: partitions carry no content of their own beyond a label - all actual content lives in rows/cells. Reference B gives both partitions the identical label; this is permitted, not an error."
+    },
+
+    "scope": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "label": { "type": "string", "minLength": 1 }
+      }
+    },
+
+    "domain": {
+      "type": "object",
+      "required": ["partitions"],
+      "additionalProperties": false,
+      "properties": {
+        "label": { "type": "string", "minLength": 1 },
+        "scope": {
+          "$ref": "#/$defs/scope",
+          "description": "CONTRACT.md §2.11: MAY be absent. When present, encloses partitions + center's before-rows content, and MUST NOT enclose outsideLeft/outsideRight."
+        },
+        "partitions": {
+          "type": "object",
+          "required": ["left", "right", "rows"],
+          "additionalProperties": false,
+          "properties": {
+            "left": { "$ref": "#/$defs/partition" },
+            "right": { "$ref": "#/$defs/partition" },
+            "center": {
+              "type": "array",
+              "items": { "$ref": "#/$defs/centerResource" },
+              "default": [],
+              "description": "brief §6: an intrinsic-width region, not authored with a size. Reference B has two center resources; Reference A has one."
+            },
+            "rows": {
+              "type": "array",
+              "items": { "$ref": "#/$defs/row" },
+              "minItems": 1,
+              "maxItems": 4,
+              "description": "CONTRACT.md §2.4: 1-4, a dialect hard limit, not independently derived from either reference (A has 3, B has 2)."
+            }
+          }
+        },
+        "outsideLeft": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/resource" },
+          "maxItems": 6,
+          "description": "CONTRACT.md §8 OQ1 (resolved): capped at 6 (Reference A's observed 5, plus one slot of headroom)."
+        },
+        "outsideRight": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/resource" },
+          "maxItems": 6
+        }
+      }
+    }
+  }
+}
