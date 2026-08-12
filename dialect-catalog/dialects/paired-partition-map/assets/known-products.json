@@ -1,0 +1,18 @@
+{
+  "$comment": "A minimal stand-in for the real asset layer (brief §7's 'assets' responsibility - icon/graphic resources). v0.1 only needs enough entries to validate the two reference fixtures; this is deliberately not a general AWS icon catalog. Each entry's presence here is what a resource's `product` MUST resolve against - see Milestone 3's 'missing asset mappings' negative-test requirement.",
+  "products": [
+    "aws.ec2",
+    "aws.aurora",
+    "aws.s3",
+    "aws.s3-gateway",
+    "aws.vpc-peering",
+    "aws.route-table",
+    "aws.network-acl",
+    "aws.elastic-load-balancing",
+    "aws.auto-scaling",
+    "aws.waf",
+    "aws.elasticsearch",
+    "aws.iam",
+    "aws.iam-roles"
+  ]
+}

@@ -1,0 +1,57 @@
+{
+  "name": "aws-light",
+  "dialect": "paired-partition-map",
+  "dialectVersion": "0.1",
+  "tokens": {
+    "color.text": "#232f3e",
+    "color.public": "#e9f3df",
+    "color.private": "#dceff5",
+    "color.security": "#e02020",
+    "stroke.thin": "1px"
+  },
+  "typography": {
+    "family": "Amazon Ember",
+    "size": "16px",
+    "color": { "token": "color.text" }
+  },
+  "rules": [
+    {
+      "selector": "partition",
+      "properties": {
+        "fill": "transparent",
+        "borderColor": "#147eba",
+        "borderWidth": { "token": "stroke.thin" },
+        "borderStyle": "dashed"
+      }
+    },
+    {
+      "selector": "area.public-subnet",
+      "properties": {
+        "fill": { "token": "color.public" },
+        "accentColor": "#2e8b18"
+      }
+    },
+    {
+      "selector": "area.private-subnet",
+      "properties": {
+        "fill": { "token": "color.private" }
+      }
+    },
+    {
+      "selector": "crosscut.security-boundary-public",
+      "properties": {
+        "fill": "transparent",
+        "borderColor": { "token": "color.security" },
+        "borderWidth": { "token": "stroke.thin" },
+        "borderStyle": "solid"
+      }
+    },
+    {
+      "selector": "resource.storage",
+      "properties": {
+        "icon": "aws.s3",
+        "iconSize": "52px"
+      }
+    }
+  ]
+}

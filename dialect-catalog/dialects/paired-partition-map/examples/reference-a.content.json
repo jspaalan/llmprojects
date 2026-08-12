@@ -1,0 +1,85 @@
+{
+  "dialect": "paired-partition-map",
+  "dialectVersion": "0.1",
+  "domain": {
+    "label": "AWS Cloud",
+    "scope": { "label": "Production VPC" },
+    "partitions": {
+      "left": { "label": "Availability Zone 1" },
+      "right": { "label": "Availability Zone 2" },
+      "center": [
+        { "id": "alb", "product": "aws.elastic-load-balancing", "label": "Application Load Balancer", "slot": "before-rows" }
+      ],
+      "rows": [
+        {
+          "id": "public",
+          "cells": {
+            "mode": "mirrored",
+            "area": {
+              "id": "public-subnet",
+              "label": "Public subnet",
+              "resources": [
+                { "id": "web", "product": "aws.ec2", "label": "EC2 instances (Web)" }
+              ]
+            }
+          },
+          "crosscuts": [
+            {
+              "id": "asg-web",
+              "bounds": "member-hull",
+              "label": "Auto Scaling Group",
+              "members": ["web"],
+              "decoration": { "id": "asg-web-icon", "product": "aws.auto-scaling" }
+            }
+          ]
+        },
+        {
+          "id": "application",
+          "cells": {
+            "mode": "mirrored",
+            "area": {
+              "id": "private-subnet-app",
+              "label": "Private subnet (Application)",
+              "resources": [
+                { "id": "app", "product": "aws.ec2", "label": "EC2 instances (App)" }
+              ]
+            }
+          },
+          "crosscuts": [
+            {
+              "id": "asg-app",
+              "bounds": "member-hull",
+              "label": "Auto Scaling Group",
+              "members": ["app"],
+              "decoration": { "id": "asg-app-icon", "product": "aws.auto-scaling" }
+            }
+          ]
+        },
+        {
+          "id": "database",
+          "cells": {
+            "mode": "mirrored",
+            "area": {
+              "id": "private-subnet-db",
+              "label": "Private subnet (DB)",
+              "resources": [
+                { "id": "db", "product": "aws.aurora", "label": "Amazon Aurora" }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "outsideLeft": [
+      { "id": "peering", "product": "aws.vpc-peering", "label": "Peering" },
+      { "id": "route-tables", "product": "aws.route-table", "label": "Route tables" }
+    ],
+    "outsideRight": [
+      { "id": "waf", "product": "aws.waf", "label": "AWS WAF" },
+      { "id": "s3-bucket", "product": "aws.s3", "label": "Amazon S3 Bucket" },
+      { "id": "es", "product": "aws.elasticsearch", "label": "Amazon ES" },
+      { "id": "iam", "product": "aws.iam", "label": "AWS Identity and Access Management" },
+      { "id": "iam-roles", "product": "aws.iam-roles", "label": "IAM roles and permissions" }
+    ]
+  }
+}

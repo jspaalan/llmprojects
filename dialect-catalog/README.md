@@ -15,7 +15,7 @@ test-driven methodology this prototype follows.
 
 ```text
 dialect-catalog/
-├── package.json                     devDependencies (ajv) for schema validation tests
+├── package.json                     devDependencies (ajv) for schema validation + the validator
 ├── doc/spec/                        source material: the design brief + reference diagrams
 └── dialects/
     └── paired-partition-map/        the first dialect (brief's "Immediate next actions" #1)
@@ -23,8 +23,11 @@ dialect-catalog/
         ├── CONTRACT.md              Milestone 1: the normative visual contract
         ├── TRACEABILITY.md          Milestone 2: surface construct -> effect table
         ├── schemas/                 Milestone 2: content/layout-profile/presentation-profile
-        ├── examples/                hand-authored content fixtures (Reference B so far)
-        └── test/                    schema smoke tests (npm test)
+        ├── assets/known-products.json   minimal product->asset registry (Milestone 3)
+        ├── src/                     Milestone 3: validate-content.js, validate-presentation.js
+        ├── examples/                hand-authored fixtures: both references' content,
+        │                            one presentation profile
+        └── test/                    schema smoke tests + validator tests (npm test)
 ```
 
 ## Status
@@ -35,11 +38,21 @@ dialect-catalog/
   question, rather than adopting the brief's own illustrative 1920×1080; Reference A's per-cell
   "Network ACL" icons are out of scope for v0.1.
 - **Milestone 2** (three typed schemas + traceability table) — done. `schemas/*.schema.json`
-  + `TRACEABILITY.md`. Sanity-checked with `npm test`: Reference B's content hand-encoded and
-  validated against `content.schema.json`, plus one negative test per CONTRACT.md invariant
-  (max rows, empty-row rejection, crosscut bounds enum, `outside*` cap, ...) to confirm the
-  schema actually enforces what the contract requires, not just that it parses.
+  + `TRACEABILITY.md`. Both references now have hand-authored content fixtures
+  (`examples/reference-a.content.json`, `-b.content.json`), covering both crosscut variants
+  (member-hull and row-span).
+- **Milestone 3** (validator before renderer) — done. `src/validate-content.js` and
+  `src/validate-presentation.js`: ajv structural validation plus semantic checks ajv can't
+  express alone (duplicate ids - including post cell-each-mirroring collisions, crosscut member
+  resolution against what a row actually contains, product→asset mapping, duplicate
+  presentation selectors, token resolution, and content-aware selector-variant checking
+  reproducing the brief §9 worked example exactly). Every diagnostic carries a stable code, a
+  JSON Pointer location, the invalid value, and - where meaningful - allowed alternatives and an
+  edit-distance-based correction suggestion (`src/suggest.js`). 30 tests, one negative case per
+  Milestone 3 checklist category (two categories - invalid partition references, canvas
+  infeasibility - don't apply to this dialect/this milestone's decisions, and are recorded as
+  such rather than silently skipped).
 
-Next: Milestone 3 (build the validator before the renderer) — parsing, reference resolution
-(crosscut `members` → per-partition instances, see `TRACEABILITY.md`'s ID resolution rule),
-hard-limit checks, and structured diagnostics with stable codes.
+Next: Milestone 4 (deterministic paired-partition layout) — the first milestone that produces
+actual geometry, per the brief's own suggested measurement → row-height → partition-width →
+center-width → grid-placement → crosscut-geometry sequence.

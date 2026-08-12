@@ -6,7 +6,7 @@
   "milestones": {
     "1_visual_contract": "done",
     "2_schemas": "done",
-    "3_validator": "not-started",
+    "3_validator": "done",
     "4_layout": "not-started",
     "5_presentation": "not-started",
     "6_svg_output_contract": "not-started",

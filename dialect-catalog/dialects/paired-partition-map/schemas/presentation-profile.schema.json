@@ -24,7 +24,7 @@
       "description": "Document-wide default. Both family and size are metric-affecting (they change measured label boxes); color is paint-only.",
       "properties": {
         "family": { "type": "string", "minLength": 1 },
-        "size": { "$ref": "#/$defs/length" },
+        "size": { "$ref": "#/$defs/lengthValue" },
         "color": { "$ref": "#/$defs/colorValue" }
       }
     },
@@ -41,6 +41,13 @@
       "type": "string",
       "pattern": "^[0-9]+(\\.[0-9]+)?px$",
       "description": "Units are required (brief §8 hard requirement: 'missing units' is a compile-time error). v0.1 only supports px."
+    },
+    "lengthValue": {
+      "oneOf": [
+        { "$ref": "#/$defs/length" },
+        { "$ref": "#/$defs/tokenRef" }
+      ],
+      "description": "A literal length, or a token reference resolving to one (brief §8: 'border-width: token(stroke.thin)') - lengths and colors are both tokenizable."
     },
     "colorValue": {
       "oneOf": [
@@ -75,11 +82,11 @@
           "properties": {
             "fill": { "allOf": [{ "$ref": "#/$defs/colorValue" }], "description": "paint-only" },
             "borderColor": { "allOf": [{ "$ref": "#/$defs/colorValue" }], "description": "paint-only" },
-            "borderWidth": { "allOf": [{ "$ref": "#/$defs/length" }], "description": "metric-affecting" },
+            "borderWidth": { "allOf": [{ "$ref": "#/$defs/lengthValue" }], "description": "metric-affecting" },
             "borderStyle": { "enum": ["solid", "dashed"], "description": "paint-only" },
             "accentColor": { "allOf": [{ "$ref": "#/$defs/colorValue" }], "description": "paint-only" },
             "icon": { "type": "string", "minLength": 1, "description": "Asset reference resolved against the asset layer (brief §7) - paint-only, but see iconSize." },
-            "iconSize": { "allOf": [{ "$ref": "#/$defs/length" }], "description": "metric-affecting" }
+            "iconSize": { "allOf": [{ "$ref": "#/$defs/lengthValue" }], "description": "metric-affecting" }
           }
         }
       }
