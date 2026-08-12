@@ -250,25 +250,37 @@ it, libavoid still finds each one a locally valid route independently, and
 they can bunch up or cross each other pointlessly within the corridor
 that's now spacious enough to keep them apart.
 
-- **`assignCorridorTracks`** (`src/corridors.js`) spreads a corridor's
-  connections evenly across a length centered on where they actually sit -
-  NOT the full `crossStart`..`crossEnd` overlap between the two areas
-  (exposed by `findCorridors` alongside the corridor's width), which is
-  typically far bigger than the handful of small elements actually using
-  it. Found as a real bug: using the full area-to-area overlap assigned an
-  ELB's own connections a checkpoint far outside the ELB's own box, forcing
-  a pointless loop out and back to reach it - the local span is derived
-  from the connections' own endpoints instead, only falling back to the
-  corridor's full length if that's needed to keep a minimum `trackPitch`
-  between tracks, and clamped to never exceed `crossStart`/`crossEnd`.
-- **Ordered by actual position, not declaration order**: each connection is
-  sorted by the average position of its two endpoints along the corridor's
-  length, so tracks end up in the same order the connections' real
-  endpoints already are - not the order they happen to appear in the
-  document. A regression test (`test/corridors.test.js`) specifically
-  declares two connections in a "crossing" order (the one whose real
-  endpoints are lower is declared *first*) and checks the assigned tracks
-  still come out in true top-to-bottom order.
+- **`assignCorridorTracks`** (`src/corridors.js`) keeps every connection's
+  track at its own **destination pin's** actual position, only pushing it
+  away from a neighbour by the minimum needed to keep `trackPitch` between
+  them (a standard 1D overlap-resolution sweep: push forward for minimum
+  separation, then pull back from the far end, so the necessary movement is
+  distributed across every close pair instead of piling onto whichever end
+  a single sweep reaches last) - NOT spread evenly across the connections'
+  full span, and NOT anchored on some average of both endpoints. Both of
+  those were tried and found, by rendering a real example, to reintroduce
+  the exact problem this exists to prevent: evenly spreading across the
+  full `crossStart`..`crossEnd` area-to-area overlap (far bigger than the
+  handful of small elements actually using the corridor) put one
+  connection's track far outside its own destination box entirely, forcing
+  a pointless loop to reach it; anchoring on an average of both endpoints'
+  box centers put a track ~12px from its own destination pin for no reason
+  other than the average not caring where the pin actually was, forcing an
+  ugly double-bend right next to the destination to reconcile the two.
+  Anchoring specifically on the *destination* (not source, not an average)
+  matches which end actually needs this: avoidRouting.js only ever gives
+  the destination an extra forced perpendicular-approach stub (see below) -
+  a source already gets a strict exit direction, which tolerates a
+  mismatched track gracefully since the correction happens right after a
+  clean exit, not right before the one part of the route (arrival) this
+  project specifically promises reads as perpendicular.
+- **Ordered by actual (destination) position, not declaration order**: sorted
+  before the above adjustment so tracks end up in the same order the
+  connections' real destinations already are - not the order they happen to
+  appear in the document. A regression test (`test/corridors.test.js`)
+  specifically declares two connections in a "crossing" order (the one
+  whose real endpoints are lower is declared *first*) and checks the
+  assigned tracks still come out in true top-to-bottom order.
 - **Handed to libavoid as a `Checkpoint`**, one point per connection at its
   assigned track (centered on the corridor's width), via `ConnRef.
   setRoutingCheckpoints(...)` (`src/avoidRouting.js`) - an already-available

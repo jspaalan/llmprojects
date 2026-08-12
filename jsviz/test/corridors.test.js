@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { findCorridors, widenCorridors, assignCorridorTracks } from "../src/corridors.js";
+import { autoAnchor } from "../src/ports.js";
 
 // A minimal resolveDocument()-shaped object: two side-by-side sibling
 // areas ("left", "right") each with one element, connected by `n`
@@ -294,4 +295,20 @@ test("widening a corridor never leaks into an unrelated corridor that happens to
 
   const leftBottomBefore = resolved.areaBoxes.get("leftBottom"), leftBottomAfter = widened.areaBoxes.get("leftBottom");
   assert.notEqual(leftBottomAfter.y, leftBottomBefore.y, "the left column's own 3-connection gap must still widen");
+});
+
+test("assignCorridorTracks matches a connection's track exactly to its destination pin when no separation is needed", () => {
+  // Regression for a real bug: anchoring tracks on an average of both
+  // endpoints' box centers (rather than the actual destination pin)
+  // planted a track ~12px away from where the destination pin already
+  // was, forcing an ugly extra bend right next to the destination to
+  // reconcile the two - even though the two connections here (well-
+  // separated top/bottom pairs) never needed to be pushed apart from each
+  // other at all.
+  const resolved = stackedSiblingAreas();
+  const checkpoints = assignCorridorTracks(resolved);
+  const topPin = autoAnchor(resolved.boxes.get("topB"), resolved.boxes.get("topA"));
+  const bottomPin = autoAnchor(resolved.boxes.get("bottomB"), resolved.boxes.get("bottomA"));
+  assert.equal(checkpoints.get("top-link").y, topPin.point.y, "top-link's track must exactly match topB's own pin, not an average of both endpoints");
+  assert.equal(checkpoints.get("bottom-link").y, bottomPin.point.y);
 });

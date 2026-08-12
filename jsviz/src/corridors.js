@@ -21,6 +21,7 @@
 // output, byte-for-byte).
 
 import { SHAPE_BUFFER_DISTANCE } from "./avoidRouting.js";
+import { autoAnchor } from "./ports.js";
 
 const isRelated = (a, b) => a === b || a.startsWith(`${b}/`) || b.startsWith(`${a}/`);
 
@@ -204,15 +205,6 @@ export function widenCorridors(resolved, { trackPitch = 14, margin = 6, bufferRe
   return { ...resolved, boxes, areaBoxes, frames, canvas };
 }
 
-// A connection's midpoint position along `axis`, used only to order
-// same-corridor connections into a sensible left-to-right/top-to-bottom
-// track sequence (roughly matching where each one already sits on both
-// sides of the corridor, so the assignment doesn't introduce crossings of
-// its own).
-function midpointAlong(box, axis) {
-  return box[axis] + (axis === "x" ? box.width : box.height) / 2;
-}
-
 // For every corridor with more than one connection sharing it, spreads
 // them across evenly spaced "tracks" and returns Map(connection key ->
 // {x, y}), a single checkpoint per connection at its assigned track,
@@ -230,35 +222,42 @@ export function assignCorridorTracks(resolved, { trackPitch = 14 } = {}) {
     const otherAxis = corridor.axis === "x" ? "y" : "x";
     const center = (corridor.gapStart + corridor.gapEnd) / 2;
 
+    // The connection's own DESTINATION pin position (not e.g. an average of
+    // both endpoints' box centers) - avoidRouting.js only ever gives the
+    // destination end a forced perpendicular-approach stub (source already
+    // gets a strict exit direction instead, which tolerates a mismatched
+    // track gracefully since it's immediately after a clean exit, not
+    // immediately before the one part of the route - arrival - this project
+    // specifically promises reads as perpendicular). Anchoring on anything
+    // else reintroduces exactly the mismatch this is meant to avoid: found
+    // by rendering a real example where using both endpoints' box centers
+    // placed a track ~12px from the one connection's actual destination pin
+    // for no reason other than the average not caring where the pin was.
     const posOf = ({ connection }) => {
       const fromBox = resolved.boxes.get(connection.from.element);
       const toBox = resolved.boxes.get(connection.to.element);
-      return (midpointAlong(fromBox, otherAxis) + midpointAlong(toBox, otherAxis)) / 2;
+      return autoAnchor(toBox, fromBox).point[otherAxis];
     };
     const ordered = [...corridor.connections].sort((p, q) => posOf(p) - posOf(q));
 
-    // Tracks are spread across where these connections' own endpoints
-    // actually sit (clamped into the corridor's real length), NOT the full
-    // crossStart..crossEnd - that range is the whole overlap between the
-    // two AREAS, which is typically far bigger than the handful of small
-    // elements actually using this corridor. Using the full area range
-    // built a checkpoint for a connection between two small, closely
-    // spaced boxes that could land far outside either box's own extent,
-    // forcing a pointless loop out and back - found by rendering a real
-    // example (an ELB's connections looping far above the ELB itself to
-    // reach a checkpoint that had nothing to do with where anything
-    // actually was).
+    // Tracks stay at each connection's own natural position (its
+    // destination pin) and are only pushed apart the minimum amount needed
+    // to keep `trackPitch` between neighbours - NOT spread evenly across
+    // the connections' full min-to-max span regardless of how close
+    // together they already are, which would reintroduce the exact
+    // mismatch `posOf` above was just changed to avoid.
+    //
+    // Standard 1D overlap-resolution heuristic: push forward for minimum
+    // separation, then pull back from the far end for the same reason -
+    // two passes distribute the necessary movement across every close
+    // pair, instead of piling all of it onto whichever end the sweep
+    // reaches last.
     const positions = ordered.map(posOf);
-    const dataCenter = (positions[0] + positions.at(-1)) / 2;
-    const minSpan = (ordered.length - 1) * trackPitch;
-    const span = Math.max(positions.at(-1) - positions[0], minSpan);
-    const clampedStart = Math.max(corridor.crossStart, dataCenter - span / 2);
-    const clampedEnd = Math.min(corridor.crossEnd, dataCenter + span / 2);
+    for (let i = 1; i < positions.length; i++) positions[i] = Math.max(positions[i], positions[i - 1] + trackPitch);
+    for (let i = positions.length - 2; i >= 0; i--) positions[i] = Math.min(positions[i], positions[i + 1] - trackPitch);
 
     ordered.forEach(({ key }, index) => {
-      const track = ordered.length === 1
-        ? clampedStart
-        : clampedStart + (index / (ordered.length - 1)) * (clampedEnd - clampedStart);
+      const track = Math.min(Math.max(positions[index], corridor.crossStart), corridor.crossEnd);
       checkpoints.set(key, corridor.axis === "x" ? { x: center, y: track } : { x: track, y: center });
     });
   }
