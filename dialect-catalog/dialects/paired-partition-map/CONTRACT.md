@@ -1,0 +1,220 @@
+# `paired-partition-map@0.1` — Normative Visual Contract
+
+**Status:** Milestone 1 deliverable (see `doc/spec/llm_generated_diagram_dsl_system_brief.md`,
+"Milestone 1: freeze the minimum visual contract"). Not implementation prose — this document
+is the thing implementation is checked against.
+
+**References analyzed:**
+- `doc/spec/diagram-analysis-sources/cloud-vpc-multi-az/aws-cloud-vpc-example.png` — referred to
+  below as **Reference A**.
+- `doc/spec/diagram-analysis-sources/cloud-vpc-multi-az/vpc-example-web-database.png` — referred
+  to below as **Reference B**.
+
+Keywords MUST, MUST NOT, SHOULD, MAY are used in the normative sense (RFC 2119-style): a
+compiler that violates a MUST is non-conformant; a SHOULD is a strong default a dialect
+implementation may deviate from only with a documented reason; a MAY is genuinely optional.
+
+---
+
+## 1. Structural skeleton (both references agree)
+
+```text
+domain
+├── scope?                          (Reference A: "Production VPC"; Reference B: "VPC")
+├── partitions
+│   ├── partition left              (A: "Availability Zone 1"; B: "Availability Zone")
+│   ├── center                      (A: Application Load Balancer; B: two stacked icons)
+│   ├── partition right             (A: "Availability Zone 2"; B: "Availability Zone")
+│   └── rows                        (A: 3 rows; B: 2 rows)
+│       └── row
+│           ├── cell left?          (an `area` containing resources)
+│           ├── cell right?
+│           └── crosscut*           (A: member-hull "Auto Scaling Group";
+│                                     B: row-span "Security group")
+├── outside left?                   (A: Peering, Route tables; B: S3, S3 gateway)
+└── outside right?                  (A: WAF, S3 Bucket, ES, IAM, IAM-checklist; B: none)
+```
+
+This matches `doc/spec/llm_generated_diagram_dsl_system_brief.md` §4's tree exactly. Both
+references instantiate it; no element in either reference falls outside this skeleton.
+
+## 2. Invariants (MUST, true in every `paired-partition-map@0.1` document)
+
+1. A document MUST have exactly one `domain`.
+2. A `domain` MUST contain exactly one `partitions` block, containing exactly two partitions
+   (conventionally "left" and "right") and exactly one `center` region between them.
+3. `partition left` and `partition right` MUST be equal-width vertical containers. Their
+   content MAY differ (Reference A: distinct AZ labels, some rows have identical content on
+   both sides; Reference B: identical AZ label on both sides).
+4. `partitions` MUST contain one `rows` block. `rows` MUST contain at least 1 and MUST NOT
+   contain more than 4 `row` elements (Reference A has 3, Reference B has 2 — both within
+   bound; this cap is a dialect hard limit per the brief's "low maximum counts" principle, not
+   independently derived from either reference, so it MAY need revisiting once a third reference
+   is available).
+5. Each `row` MUST define shared vertical coordinates across both partitions — i.e. `cell left`
+   and `cell right` of the same row MUST be vertically aligned (same top y, same height) even
+   when their content differs or one side is absent. This is the load-bearing invariant that
+   makes crosscuts possible (brief §4).
+6. A `row` MUST have at least one non-empty cell (`cell left`, `cell right`, or `cell each`
+   instantiating both). A row with both cells empty MUST be rejected by the validator (a
+   content-authoring error, not a valid "empty row" — brief §2 milestone 2, "Delete any
+   construct whose entire row would be empty").
+7. An absent cell (one side present, other absent) MUST NOT collapse the row: the row's height
+   is still determined by the present side's content, and the empty side remains a reserved,
+   blank layout slot at the same vertical span. (Not directly exercised by Reference A or B —
+   both references have symmetric rows throughout — but explicitly required by the brief §Q&A
+   and listed as a required Milestone-4 fixture ("a missing right-cell resource"). Flagged here
+   as **contractually required but visually unverified against a reference image**.)
+8. `center` MUST be an intrinsic-width region (sized by its own widest occupant plus a fixed
+   minimum gap, brief §6), not a fixed or author-specified width.
+9. A `crosscut` MUST belong to exactly one `row` and MUST use exactly one of the two bounds
+   policies defined in §4 below (`member-hull`, `row-span`). No other bounds policy is defined
+   in v0.1.
+10. `outside left` and `outside right`, when present, MUST be vertically-stacked lists of
+    resources positioned outside the partition structure but still inside the `domain` (visible
+    in both outer bound of Reference A; Reference B uses only `outside left`).
+11. `scope` MAY be absent. When present, it MUST be a single frame enclosing the `partitions`
+    block and the `center`'s `before-rows` content, and MUST NOT enclose `outside left`/
+    `outside right` content (confirmed by both references: VPC border excludes the outside
+    stacks in both).
+
+## 3. Bounded parameters (dialect hard limits — MUST be enforced, values are provisional)
+
+| Parameter | Reference A | Reference B | v0.1 bound |
+|---|---|---|---|
+| Row count | 3 | 2 | 1–4 (per brief §Milestone 1) |
+| Partitions | 2 | 2 | exactly 2 (hard, not a parameter) |
+| Crosscuts per row | 0 or 1 | 0 or 1 | 0–1 (no evidence yet of >1 crosscut on one row) |
+| `outside left` items | 2 | 2 | 0–4 (provisional — no reference shows more than 2 per side) |
+| `outside right` items | 5 | 0 | 0–4 (**Reference A has 5 — see Open Question 1**) |
+| Cells per row | 2 (both present, both refs, every row) | 2 | 0–2 (both absent forbidden, §2.6) |
+| Canvas | ~1650×1330 (A, approx., unscaled source) | ~610×420 (B) | see §6 |
+
+## 4. Crosscut variants (MUST support exactly these two in v0.1)
+
+### `member-hull`
+Observed in Reference A: the "Auto Scaling Group" boxes. A `member-hull` crosscut draws a
+tight boundary around its named `members` (one instance per partition where present) **plus**
+a decoration placed in the gap between them (the small orange icon centered in Reference A's
+ASG boxes). It MUST NOT extend to the row's own left/right cell boundaries — its bounds are the
+members' own bounding boxes plus the connecting center strip, nothing wider.
+
+### `row-span`
+Observed in Reference B: the "Security group" red boundary. A `row-span` crosscut MUST span the
+full width of the row: left cell, center region, and right cell, regardless of where its
+`members` sit within that row. Its own label MAY be placed outside the spanned box (Reference B
+draws the label to the box's left, outside the line itself).
+
+No third bounds policy (e.g. `cell-hull`, mentioned as a *possible* policy in the brief §6) is
+justified by either reference. **`cell-hull` is explicitly out of scope for v0.1** until a
+reference diagram demonstrates it.
+
+## 5. Explicit non-goals for v0.1 (MUST be rejected by the validator, not silently ignored)
+
+- **Edges/connections between resources.** Neither reference draws a routed connector; all
+  correspondence is expressed structurally (shared rows) or via crosscut membership. Per the
+  brief's Milestone 1 checklist item "whether edges are excluded from the first dialect... or
+  supported only in a very small form" — **v0.1 excludes edges entirely.** A document
+  requesting an edge MUST fail validation with a clear "not supported in v0.1" diagnostic, not
+  be silently dropped.
+- **More than two partitions.** Not evidenced by either reference; the brief's own dialect
+  identity (`paired-partition-map`) is specifically for the two-partition case. A diagram
+  needing three or more comparable partitions belongs in a different, future dialect.
+- **Nested partitions or nested crosscuts.** Not evidenced.
+- **`cell-hull` crosscut bounds.** See §4.
+- **Nested `scope` regions** (a scope inside a scope). Not evidenced; both references have at
+  most one scope frame.
+
+## 6. Canvas contract
+
+Both references were produced as vector/diagramming-tool exports at arbitrary zoom, so their
+raw pixel dimensions are not meaningful hard limits by themselves. Per the brief's own
+`domain` guidance ("a maximum canvas size, for example 1920×1080"):
+
+- v0.1 MUST declare a maximum canvas of **1920×1080px** at the dialect's own default
+  presentation metrics (this is a provisional adoption of the brief's own example number, not
+  independently derived — see Open Question 2).
+- The layout engine MUST report infeasibility (not silently clip or overflow) when computed
+  content exceeds this bound, per brief hard constraint #14.
+
+## 7. Traceability spot-check (brief Milestone 1 exit criterion)
+
+> A human can classify every intended element in both reference diagrams using the contract,
+> and unsupported cases are stated plainly.
+
+| Reference element | Construct | Notes |
+|---|---|---|
+| A: "AWS Cloud" outer box | `domain` | |
+| A: "Production VPC" green frame | `scope` | |
+| A: "Application Load Balancer" icon | `center` resource, `slot: before-rows` | |
+| A: "Availability Zone 1/2" | `partition left`/`right` | |
+| A: "Public subnet" / "Private subnet (Application/DB)" bands | `area` inside `cell each` | |
+| A: "EC2 instances (Web)" | `resource` inside `area` | |
+| A: dashed "Auto Scaling Group" boxes (rows 1–2) | `crosscut`, `bounds: member-hull` | |
+| A: "Amazon Aurora" (row 3) | `resource`, no crosscut on this row | confirms crosscuts are optional per row |
+| A: "Network ACL" icons (one per partition, per row) | **unclassified — see Open Question 3** | |
+| A: "Peering", "Route tables" | `outside left` resources | |
+| A: "AWS WAF", "S3 Bucket", "ES", "IAM", IAM-checklist | `outside right` resources | 5 items — see Open Question 1 |
+| B: "Region" label | `domain` | no drawn outer border in this reference — border MAY be a presentation choice, not a structural requirement (see §2.11 note) |
+| B: "VPC" dashed frame | `scope` | |
+| B: two stacked center icons | `center`, two resources, both `slot: before-rows` | |
+| B: "Availability Zone" ×2 (identical label) | `partition left`/`right` | confirms partition labels MAY be identical |
+| B: "Public subnet" / "Private subnet" | `area` inside `cell each` | |
+| B: "Web servers" / "Database servers" | `resource` inside `area` | |
+| B: red "Security group" lines | `crosscut`, `bounds: row-span` | one per row, both rows |
+| B: "S3 gateway" + bucket icon | `outside left` resources | |
+
+Every element in both references classifies cleanly **except** the per-partition "Network ACL"
+icons in Reference A (Open Question 3 below) — stated plainly, per the exit criterion's own
+wording, rather than silently folded into an existing construct.
+
+## 8. Open questions (block Milestone 2 schema work until resolved)
+
+**OQ1 — `outside right` upper bound.** Reference A has 5 stacked items on the right. The
+provisional bound table above caps it at 4, copying the brief's general "low maximum counts"
+guidance without evidence. Should the cap be 5+ (matching the one reference that exercises it),
+or should Reference A's right stack be treated as needing pagination/grouping in a later
+dialect revision? **Recommend: set the v0.1 hard limit to 6 (Reference A's count plus one
+slot of headroom), revisit once more references exist.**
+
+**OQ2 — Canvas size.** 1920×1080 is the brief's own *example* number, not a measurement from
+either reference. Is there an actual target rendering context (browser panel, doc embed,
+slide) that should set this instead? **Recommend: adopt 1920×1080 as a placeholder and revisit
+before Milestone 4 (layout) if a real target surface is known.**
+
+**OQ3 — Per-cell decoration icons (Reference A's "Network ACL").** This is the one element
+neither the brief's own worked DSL example (§5) nor the crosscut model (§6) accounts for.
+Reference A attaches one such icon to *every* cell in *every* row, positioned at the cell's own
+top edge. Reference B has no equivalent at the cell level — its closest analog (the two center
+icons) is at the `center`, `before-rows` level instead, not per-cell. Three ways to resolve
+this, in increasing order of scope:
+
+  1. **Out of scope for v0.1.** Treat Reference A's Network ACL icons as accidental drawing
+     detail (per the brief's own §2 step 2, "separate invariants... from accidental drawing
+     artifacts") rather than a structural requirement, since Reference B has no equivalent and
+     neither of the brief's own "Immediate next actions" fixtures (missing-cell, unequal
+     labels, member-hull crosscut, row-span crosscut) requires it. **This is the recommended
+     default for v0.1**, consistent with hard constraint #15 ("do not introduce... machinery
+     without a demonstrated need") and the brief's instruction to decide "only what is required
+     for the two reference patterns."
+  2. **A new per-cell decoration slot**, e.g. `cell { decoration: aws.network-acl }`, narrowly
+     scoped to at most one small icon per cell with no label-wrapping or sizing complexity
+     beyond what an icon-only resource already needs.
+  3. **Generalize into the existing `center`/`slot` mechanism** by allowing a per-*partition*
+     (not per-cell) decoration anchored to a row boundary — closer to what's visually drawn
+     (the icon sits nearer the row's top border than "inside" the subnet band) but not what
+     brief §5's example syntax shows.
+
+  **This document takes option 1** for v0.1 (Reference A's Network ACL icons are out of scope,
+  and a v0.1 fixture reproducing Reference A MAY omit them without being considered a failed
+  reproduction). Revisit if a future reference reference diagram needs them.
+
+---
+
+## Exit check
+
+- [x] Every element in both references is classified in §7, or explicitly flagged as an open
+      question (§8) rather than silently generalized.
+- [x] Unsupported cases (§5) are stated plainly, not left implicit.
+- [x] All three open questions have a recommended default so work is not blocked, but are
+      flagged for designer confirmation before they become load-bearing in Milestone 2's schemas.
