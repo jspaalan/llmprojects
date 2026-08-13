@@ -17,6 +17,11 @@ test-driven methodology this prototype follows.
 dialect-catalog/
 ├── package.json                     devDependencies (ajv) for schema validation + the validator
 ├── doc/spec/                        source material: the design brief + reference diagrams
+├── shared/                          dialect-agnostic reusable components (brief §1/§3's vision) -
+│   ├── text-layout.js               measurement + word-wrap/truncation, pure/bundlable (no Node built-ins)
+│   ├── embed-font.js                base64 @font-face embedding (Node fs - runs at render time)
+│   ├── fonts/inter/                 the one curated, license-cleared embedded font (SOURCE.md)
+│   └── test/text-layout.test.js     dialect-agnostic unit tests
 └── dialects/
     └── paired-partition-map/        the first dialect (brief's "Immediate next actions" #1)
         ├── manifest.json            name, version, milestone status
@@ -181,7 +186,41 @@ Three items, in the order the designer chose:
    solid box, `resource { fill: ... }` in both presentation profiles) also landed alongside this,
    so every resource - not just `resource.storage` - now renders as *something* rather than
    invisible (`fill: none`) until real icon assets exist.
-2. **A second, composable dialect for the outer "AWS Cloud" domain — next.** Reference A's outer
+2. **Text overflow, wrapping, and font embedding — done.** A colleague's screenshot showed
+   several labels overflowing their boxes both horizontally and vertically once `outward`/visible
+   placeholders (1) made resource boxes visible enough to notice. Root-caused to two independent
+   problems, both fixed:
+   - No wrapping/truncation policy existed at all - `shared/text-layout.js` (new, deliberately
+     dialect-agnostic per the designer's own framing: the WRAPPING ALGORITHM is universal, but how
+     much width/height budget a given element type gets is each dialect's own layout-profile
+     concern) adds greedy whitespace word-wrap, character-level force-break for a single
+     over-width word, a hard `maxLines` cap (default 4), and `…` truncation - exactly the
+     `enlarge-y` policy the designer specified. `layout-profile.schema.json`'s new
+     `textBounds.resource.{maxWidth,maxLines}` opts a dialect's resource labels into it (area/
+     crosscut labels stay unwrapped for now - no evidenced need yet). Rendered as one-or-more
+     `<tspan>` lines per `<text>` (SVG-CONTRACT.md §6).
+   - The text-width *estimate* itself was unreliable in two compounding ways: (a) presentation
+     profiles named `"Amazon Ember"`, a font not installed anywhere reachable, so viewers silently
+     substituted something else with different real metrics; (b) even after switching to an
+     installed font, a single flat average-glyph-width multiplier badly underestimated
+     uppercase/wide-letter-heavy short strings ("AWS WAF" measured comfortably under budget by the
+     average while its real "W"/"F" glyphs still overflowed). Fixed by (a) `shared/embed-font.js`
+     embedding a real, license-cleared font (Inter, SIL OFL - `shared/fonts/inter/SOURCE.md`)
+     directly into every rendered SVG as a base64 `@font-face` `<style>` block (SVG-CONTRACT.md
+     §8), so rendering never depends on what's installed on the viewing machine at all, and (b)
+     replacing the flat multiplier with a per-character-class width table (narrow/default/
+     uppercase/very-wide) in `shared/text-layout.js`. A separate, smaller bug in the same area -
+     `dominant-baseline="hanging"` is the Devanagari-style hanging baseline, not "top of the text
+     box" as the name suggests, and caused real bottom-edge overflow once labels started being
+     measured precisely - fixed by switching to the correctly-named `text-before-edge`.
+   - `svg-observer.js`'s `validateSvgSubset()` was rewritten from an enumerated tag blocklist to a
+     genuine allow-list scan while adding `<tspan>`/`<style>` support, and now strictly validates
+     `<style>` content against the one exact `@font-face` shape `embed-font.js` produces - font
+     embedding is a narrow, verified addition, not a general "CSS is now allowed" door.
+   - `npm run compare:references` (added alongside this work) renders and rasterizes both
+     reference fixtures side by side with the ORIGINAL AWS images, on demand, for exactly this
+     kind of visual review.
+3. **A second, composable dialect for the outer "AWS Cloud" domain — next.** Reference A's outer
    black-bordered box with 3 vertical slices (each either a plain resource list or an embedded
    sub-diagram) is a distinct dialect, not a `paired-partition-map@0.1` change -
    `paired-partition-map@0.1` already IS the correct shape for the inner "VPC" sub-image and stays
@@ -191,7 +230,7 @@ Three items, in the order the designer chose:
    no `transform` attribute, staying inside SVG-CONTRACT.md §3's existing "no transforms" rule.
    `paired-partition-map@0.1`'s own `outsideLeft`/`outsideRight` stay as they are, unreplaced -
    not every diagram needs to be embedded in an outer one.
-3. **Network ACL (CONTRACT.md's Open Question 3) — last, deliberately.** Left open on purpose
-   until (2) lands, since it may turn out to need `outward` itself, a new per-cell-top decoration
-   slot, or something informed by whichever of those two arrives first. See CONTRACT.md's
+4. **Network ACL (CONTRACT.md's Open Question 3) — last, deliberately.** Left open on purpose
+   until (3) lands, since it may turn out to need `outward` itself, a new per-cell-top decoration
+   slot, or something informed by whichever of those arrives first. See CONTRACT.md's
    2026-08-13 Addendum.

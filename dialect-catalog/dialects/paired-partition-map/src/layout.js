@@ -19,19 +19,40 @@
 // Assumes `content` already passed validate-content.js (member ids resolve,
 // cardinalities are in bounds) - this module does not re-check those.
 import { collectRows, outwardEntries } from "./model-walk.js";
-import { measureText, resolveMetrics } from "./measure.js";
+import { measureText, measureWrappedText, resolveMetrics } from "./measure.js";
 
 function groupHeight(measuredList, spacing) {
   return measuredList.reduce((s, r) => s + r.height, 0) + Math.max(0, measuredList.length - 1) * spacing.resourceGap;
 }
 
-function measureResource(resource, metrics, spacing) {
+// `textBounds` (layoutProfile.textBounds?.resource, or null) governs every
+// resource's label uniformly, regardless of where it ends up placed (area
+// cell, center, outside stack, outward) - the same "resource" presentation
+// selector already applies to all of them, so one wrap budget for all of
+// them is the consistent choice (see layout-profile.schema.json's own
+// description of why textBounds is per-element-TYPE, not per-placement).
+// When textBounds is null (profile predates this field, or the dialect
+// author chose not to set one), labels stay single-line/unbounded -
+// existing profiles/fixtures behave exactly as before.
+function measureResource(resource, metrics, spacing, textBounds) {
   const iconSize = metrics.iconSizeForResource(resource.id);
-  const labelBox = resource.label ? measureText(resource.label, metrics.fontSize) : null;
+  let labelBox = null;
+  let labelLines = null;
+  if (resource.label) {
+    if (textBounds) {
+      const wrapped = measureWrappedText(resource.label, metrics.fontSize, textBounds);
+      labelBox = { width: wrapped.width, height: wrapped.height };
+      labelLines = wrapped.lines;
+    } else {
+      labelBox = measureText(resource.label, metrics.fontSize);
+      labelLines = [resource.label];
+    }
+  }
   return {
     id: resource.id,
     product: resource.product,
     label: resource.label ?? null,
+    labelLines,
     iconSize,
     labelBox,
     width: Math.max(iconSize, labelBox ? labelBox.width : 0),
@@ -39,9 +60,9 @@ function measureResource(resource, metrics, spacing) {
   };
 }
 
-function measureArea(area, metrics, spacing) {
+function measureArea(area, metrics, spacing, textBounds) {
   const labelBox = area.label ? measureText(area.label, metrics.fontSize) : null;
-  const resources = (area.resources ?? []).map(r => measureResource(r, metrics, spacing));
+  const resources = (area.resources ?? []).map(r => measureResource(r, metrics, spacing, textBounds));
   const contentWidth = Math.max(labelBox ? labelBox.width : 0, ...resources.map(r => r.width), 0);
   const contentHeight =
     (labelBox ? labelBox.height + spacing.labelGap : 0) +
@@ -67,18 +88,19 @@ export function computeLayout(content, layoutProfile, presentation) {
   const metrics = resolveMetrics(presentation);
   const domain = content.domain;
   const hasScope = !!domain.scope;
+  const textBounds = layoutProfile.textBounds?.resource ?? null;
 
   const rowsInfo = collectRows(content);
   const measuredRows = rowsInfo.map(({ row, path, cellAreas }) => {
     const mirroredEntry = cellAreas.find(c => c.mirrored);
     const leftEntry = mirroredEntry ?? cellAreas.find(c => c.side === "left");
     const rightEntry = mirroredEntry ?? cellAreas.find(c => c.side === "right");
-    const outward = outwardEntries(row, path).map(o => ({ ...measureResource(o.resource, metrics, spacing), suffix: o.mirrored ? `@${o.side}` : "", side: o.side }));
+    const outward = outwardEntries(row, path).map(o => ({ ...measureResource(o.resource, metrics, spacing, textBounds), suffix: o.mirrored ? `@${o.side}` : "", side: o.side }));
     return {
       row,
       mirrored: !!mirroredEntry,
-      leftMeasured: leftEntry ? measureArea(leftEntry.area, metrics, spacing) : null,
-      rightMeasured: rightEntry ? measureArea(rightEntry.area, metrics, spacing) : null,
+      leftMeasured: leftEntry ? measureArea(leftEntry.area, metrics, spacing, textBounds) : null,
+      rightMeasured: rightEntry ? measureArea(rightEntry.area, metrics, spacing, textBounds) : null,
       leftOutward: outward.filter(o => o.side === "left"),
       rightOutward: outward.filter(o => o.side === "right")
     };
@@ -118,7 +140,7 @@ export function computeLayout(content, layoutProfile, presentation) {
   });
 
   const centerResourcesRaw = domain.partitions.center ?? [];
-  const measuredCenterResources = centerResourcesRaw.map(r => measureResource(r, metrics, spacing));
+  const measuredCenterResources = centerResourcesRaw.map(r => measureResource(r, metrics, spacing, textBounds));
   const centerResourcesHeight =
     measuredCenterResources.reduce((s, r) => s + r.height, 0) +
     Math.max(0, measuredCenterResources.length - 1) * spacing.resourceGap;
@@ -126,7 +148,7 @@ export function computeLayout(content, layoutProfile, presentation) {
 
   const measuredDecorations = measuredRows.map(mr => {
     const crosscut = mr.row.crosscuts?.[0];
-    return crosscut?.decoration ? measureResource(crosscut.decoration, metrics, spacing) : null;
+    return crosscut?.decoration ? measureResource(crosscut.decoration, metrics, spacing, textBounds) : null;
   });
   const maxDecorationWidth = measuredDecorations.reduce((m, d) => (d ? Math.max(m, d.width) : m), 0);
 
@@ -138,8 +160,8 @@ export function computeLayout(content, layoutProfile, presentation) {
 
   const outsideLeftItems = domain.outsideLeft ?? [];
   const outsideRightItems = domain.outsideRight ?? [];
-  const measuredOutsideLeft = outsideLeftItems.map(r => measureResource(r, metrics, spacing));
-  const measuredOutsideRight = outsideRightItems.map(r => measureResource(r, metrics, spacing));
+  const measuredOutsideLeft = outsideLeftItems.map(r => measureResource(r, metrics, spacing, textBounds));
+  const measuredOutsideRight = outsideRightItems.map(r => measureResource(r, metrics, spacing, textBounds));
   const outsideLeftWidth = measuredOutsideLeft.reduce((m, r) => Math.max(m, r.width), 0);
   const outsideRightWidth = measuredOutsideRight.reduce((m, r) => Math.max(m, r.width), 0);
 
@@ -205,7 +227,7 @@ export function computeLayout(content, layoutProfile, presentation) {
   let cy = partitionContentTopY;
   const centerResourceBoxes = measuredCenterResources.map(r => {
     const box = {
-      id: r.id, kind: "center-resource", product: r.product, label: r.label,
+      id: r.id, kind: "center-resource", product: r.product, label: r.label, labelLines: r.labelLines,
       x: centerX + centerWidth / 2 - r.width / 2, y: cy, width: r.width, height: r.height
     };
     cy += r.height + spacing.resourceGap;
@@ -227,7 +249,7 @@ export function computeLayout(content, layoutProfile, presentation) {
     const resources = measured.resources.map(r => {
       const rx = contentX + (measured.contentWidth - r.width) / 2;
       const box = {
-        id: r.id + suffix, kind: "resource", product: r.product, label: r.label,
+        id: r.id + suffix, kind: "resource", product: r.product, label: r.label, labelLines: r.labelLines,
         x: rx, y: ry, width: r.width, height: r.height
       };
       authoredMap[r.id] = box;
@@ -260,7 +282,7 @@ export function computeLayout(content, layoutProfile, presentation) {
     let ry = rowY + rowHeight / 2 - totalHeight / 2;
     return measuredList.map(r => {
       const box = {
-        id: r.id + r.suffix, kind: "outward-resource", side, product: r.product, label: r.label,
+        id: r.id + r.suffix, kind: "outward-resource", side, product: r.product, label: r.label, labelLines: r.labelLines,
         x: zoneX + (zoneWidth - r.width) / 2, y: ry, width: r.width, height: r.height
       };
       ry += r.height + spacing.resourceGap;
@@ -322,7 +344,7 @@ export function computeLayout(content, layoutProfile, presentation) {
         const d = measuredDecorations[i];
         if (crosscutSrc.decoration && d) {
           decorationBox = {
-            id: crosscutSrc.decoration.id, kind: "crosscut-decoration", product: d.product, label: d.label,
+            id: crosscutSrc.decoration.id, kind: "crosscut-decoration", product: d.product, label: d.label, labelLines: d.labelLines,
             x: centerX + centerWidth / 2 - d.width / 2, y: rowY + rowHeight / 2 - d.height / 2,
             width: d.width, height: d.height
           };
@@ -344,7 +366,7 @@ export function computeLayout(content, layoutProfile, presentation) {
   function placeOutsideStack(measuredList, stackX, side) {
     let y = blockTopY;
     return measuredList.map(r => {
-      const box = { id: r.id, kind: "outside-resource", side, product: r.product, label: r.label, x: stackX, y, width: r.width, height: r.height };
+      const box = { id: r.id, kind: "outside-resource", side, product: r.product, label: r.label, labelLines: r.labelLines, x: stackX, y, width: r.width, height: r.height };
       y += r.height + spacing.outsideStackGap;
       return box;
     });

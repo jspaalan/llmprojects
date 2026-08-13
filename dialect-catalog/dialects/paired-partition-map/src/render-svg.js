@@ -7,6 +7,7 @@
 import { computeLayout } from "./layout.js";
 import { computedPropertiesFor, resolveValue } from "./presentation.js";
 import { resolveLength, DEFAULT_FONT_SIZE, LINE_HEIGHT_EM } from "./measure.js";
+import { interFontFaceStyleTag } from "../../../shared/embed-font.js";
 
 function esc(value) {
   return String(value).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -67,13 +68,30 @@ function rectTag(box, kind, variant, styleAttrs, row) {
 // set explicitly, glyphs render well above the intended y, which is exactly
 // this repo's own documented standalone-SVG lesson (CLAUDE.md: "text-anchor,
 // dominant-baseline... must be set as inline presentation attributes,
-// never left to rely on styles.css") showing up in a new place. `hanging`
-// anchors the text's top (not its baseline) to y, matching our box model;
+// never left to rely on styles.css") showing up in a new place.
+// `text-before-edge` anchors the literal top of the font's em box to y,
+// matching our box model - NOT `hanging`, which despite the name is the
+// Devanagari-style hanging baseline (near cap-height, script-specific), a
+// visibly lower position. `hanging` looked plausible here for top-anchored
+// area labels (the small offset was easy to miss) but compounds into real
+// bottom-edge overflow for resource labels, whose y is computed backward
+// from a precise `box.y + box.height - labelHeight` (found by a colleague
+// after font embedding made resource boxes visible enough to notice).
 // `text-anchor="start"` is set explicitly for the same reason, even though
 // it also happens to be the SVG default for x.
-function textTag(id, kind, variant, labelBox, text, typography) {
+//
+// `lines` is always an array (SVG-CONTRACT.md §8) - even an unwrapped,
+// single-line label gets exactly one <tspan>, so the observer only ever has
+// one shape to parse (src/svg-observer.js's observeSVG requires at least
+// one tspan per <text>). Each tspan repeats `x` (SVG only advances the
+// cursor horizontally without it - we want every line left-aligned, not
+// appended to the previous one) and steps down by one line-height via `dy`.
+function textTag(id, kind, variant, labelBox, lines, typography) {
   const variantAttr = variant ? ` data-variant="${esc(variant)}"` : "";
-  return `<text id="${esc(id)}" data-kind="${esc(kind)}"${variantAttr} data-width="${n(labelBox.width)}" data-height="${n(labelBox.height)}" x="${n(labelBox.x)}" y="${n(labelBox.y)}" dominant-baseline="hanging" text-anchor="start" font-family="${esc(typography.family)}" font-size="${n(typography.size)}" fill="${esc(typography.color)}">${esc(text)}</text>`;
+  const tspans = lines
+    .map((line, i) => `<tspan x="${n(labelBox.x)}" dy="${i === 0 ? "0" : `${LINE_HEIGHT_EM}em`}">${esc(line)}</tspan>`)
+    .join("");
+  return `<text id="${esc(id)}" data-kind="${esc(kind)}"${variantAttr} data-width="${n(labelBox.width)}" data-height="${n(labelBox.height)}" x="${n(labelBox.x)}" y="${n(labelBox.y)}" dominant-baseline="text-before-edge" text-anchor="start" font-family="${esc(typography.family)}" font-size="${n(typography.size)}" fill="${esc(typography.color)}">${tspans}</text>`;
 }
 
 // Renders a resource as one rect spanning its full box (icon rasterization
@@ -81,17 +99,17 @@ function textTag(id, kind, variant, labelBox, text, typography) {
 // this milestone verifies - `data-kind`/`data-variant` are enough for a
 // future asset-substitution pass to find the right element) plus, if the
 // resource has a label, a second <text> positioned at the box's own bottom
-// edge. `box.height` already reserves exactly `labelGap + labelHeight` of
-// extra space for that label (measure.js's measureResource) - this
-// recomputes that same labelHeight (fontSize * LINE_HEIGHT_EM) rather than
-// receiving it from layout.js, since layout.js's placed resource boxes
-// don't currently carry it as a separate field (see layout.js's placeArea).
+// edge, one or more lines tall (`box.labelLines` - CONTRACT.md's text-wrap
+// addendum, layout.js's measureResource/measureWrappedText). `box.height`
+// already reserves exactly `labelGap + labelHeight` of extra space for
+// however many lines that label needed.
 function renderResource(box, kind, variant, presentation, typography, elements) {
   elements.push(rectTag(box, kind, variant, paintAttrs("resource", variant, presentation)));
   if (box.label) {
-    const labelHeight = typography.size * LINE_HEIGHT_EM;
+    const lines = box.labelLines ?? [box.label];
+    const labelHeight = lines.length * typography.size * LINE_HEIGHT_EM;
     const labelBox = { x: box.x, y: box.y + box.height - labelHeight, width: box.width, height: labelHeight };
-    elements.push(textTag(`${box.id}-label`, "resource-label", variant, labelBox, box.label, typography));
+    elements.push(textTag(`${box.id}-label`, "resource-label", variant, labelBox, lines, typography));
   }
 }
 
@@ -113,7 +131,7 @@ export function renderSVGFromLayout(layout, presentation) {
       if (side.kind === "empty-cell") continue;
       const variant = bareId(side.id);
       elements.push(rectTag(side, "area", variant, paintAttrs("area", variant, presentation), row.id));
-      if (side.labelBox) elements.push(textTag(`${side.id}-label`, "area-label", variant, side.labelBox, side.label, typography));
+      if (side.labelBox) elements.push(textTag(`${side.id}-label`, "area-label", variant, side.labelBox, [side.label], typography));
       for (const resource of side.resources) {
         renderResource(resource, "resource", bareId(resource.id), presentation, typography, elements);
       }
@@ -135,7 +153,11 @@ export function renderSVGFromLayout(layout, presentation) {
 
   const w = n(layout.domain.width);
   const h = n(layout.domain.height);
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">\n${elements.join("\n")}\n</svg>\n`;
+  // SVG-CONTRACT.md's font-embedding addendum: exactly one <style> block,
+  // first child of <svg>, containing exactly one @font-face rule - so the
+  // rendered SVG's glyphs never depend on what's installed on the viewing
+  // machine (shared/embed-font.js's own header explains why).
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">\n${interFontFaceStyleTag()}\n${elements.join("\n")}\n</svg>\n`;
 }
 
 export function renderSVG(content, layoutProfile, presentation) {

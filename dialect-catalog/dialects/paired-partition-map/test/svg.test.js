@@ -47,14 +47,25 @@ test("a presentation rule's fill:\"transparent\" is serialized as SVG fill=\"non
 // text BASELINE rather than the box top layout.js computed - glyphs render
 // well above the intended position, landing flush against (or above) the
 // enclosing area's own top edge instead of respecting cellPadding.
-test("every <text> element sets dominant-baseline=\"hanging\" and text-anchor=\"start\" so y/x are its box's top-left, not the glyph baseline (SVG-CONTRACT.md §6)", () => {
+test("every <text> element sets dominant-baseline=\"text-before-edge\" and text-anchor=\"start\" so y/x are its box's top-left, not the glyph baseline (SVG-CONTRACT.md §6)", () => {
   const svg = renderSVG(load("reference-b.content.json"), layoutProfile, presentation);
   const textTags = svg.match(/<text[^>]*>/g);
   assert.ok(textTags.length > 0);
   for (const tag of textTags) {
-    assert.match(tag, /dominant-baseline="hanging"/, tag);
+    assert.match(tag, /dominant-baseline="text-before-edge"/, tag);
     assert.match(tag, /text-anchor="start"/, tag);
   }
+});
+
+// Regression test for a second, related bug: "hanging" is a real SVG
+// baseline keyword, so the previous version of this test above passed
+// while a colleague still saw resource labels overflowing past the BOTTOM
+// of their box - `hanging` looks plausible ("sounds like top-aligned") but
+// is actually the Devanagari-style hanging baseline near cap-height, not
+// literally the top of the em box. `text-before-edge` is.
+test("dominant-baseline is never the misleadingly-named \"hanging\" keyword", () => {
+  const svg = renderSVG(load("reference-b.content.json"), layoutProfile, presentation);
+  assert.doesNotMatch(svg, /dominant-baseline="hanging"/);
 });
 
 test("src/svg-observer.js imports nothing from the production geometry modules (hard constraint #9)", () => {

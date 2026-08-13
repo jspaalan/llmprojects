@@ -10,7 +10,7 @@
     "stroke.thin": "1px"
   },
   "typography": {
-    "family": "Amazon Ember",
+    "family": "Inter, Liberation Sans, Arial, sans-serif",
     "size": "16px",
     "color": { "token": "color.text" }
   },

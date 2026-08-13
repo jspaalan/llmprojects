@@ -22,11 +22,16 @@ their own observer support.
 | `<svg>` | Root; canvas bounds | `width`, `height`, `xmlns`, `viewBox` |
 | `<rect>` | Every box (domain frame excluded - see §2), area, partition, center, scope, crosscut, resource icon placeholder | `id`, `data-kind`, `data-variant`?, `x`, `y`, `width`, `height`, `fill`, `stroke`, `stroke-width`, `stroke-dasharray`? |
 | `<text>` | Every label (area/resource/etc.) | `id`, `data-kind`, `data-width`, `data-height`, `x`, `y`, `dominant-baseline`, `text-anchor`, `font-family`, `font-size`, `fill` |
+| `<tspan>` | One line of a (possibly wrapped) `<text>` label - §6 | `x`, `dy` |
+| `<style>` | Exactly one, first child of `<svg>` - font embedding, §8 | none (content is checked, not attributes) |
 
 No other element is permitted: no `<g>` (no transforms in v0.1 - see §3), no `<path>`/`<line>`/
 `<image>` (no edges, no real icon rasterization yet), no `<script>`, `<animate>`/`<animateTransform>`,
 `<filter>`, `<foreignObject>`, or any `on*` event-handler attribute. `src/svg-observer.js`'s
-`validateSvgSubset()` treats every one of these as a conformance violation, not a silent no-op.
+`validateSvgSubset()` treats every one of these as a conformance violation, not a silent no-op -
+including a `<style>` present more than once, or containing anything other than exactly the one
+`@font-face` rule §8 specifies (arbitrary CSS is still not part of the verified subset just
+because one narrow `<style>` use case now exists).
 
 ## 2. Canvas bounds
 
@@ -86,9 +91,27 @@ Revisit together if/when a real text-measurement backend is integrated - at that
 `data-width`/`data-height` should be dropped in favor of the observer measuring the rendered
 `<text>` itself (closer to brief §10's spirit of an independent observation boundary).
 
-Every `<text>` MUST carry `dominant-baseline="hanging"` and `text-anchor="start"` explicitly.
-`x`/`y` are always the top-left corner of the label's own box (this dialect's whole geometry
-model is top-left-origin) - SVG's default text baseline is NOT the box top, so omitting
+**Wrapping and truncation (CONTRACT.md's text-wrap addendum).** A resource label may not fit on
+one line - `layout-profile.schema.json`'s `textBounds.resource` gives it a `maxWidth`/`maxLines`
+budget, and `../../../shared/text-layout.js`'s `wrapText()` (dialect-agnostic - see that module's
+own header) produces one or more lines, truncating with `…` if the content still doesn't fit
+within `maxLines`. Every `<text>` element's content is therefore one or more `<tspan>` children,
+**never** raw text directly inside `<text>` - even an unwrapped single-line label gets exactly
+one `<tspan>`, so `src/svg-observer.js` only ever has one shape to parse. Each `<tspan>` repeats
+`x` (so every line stays left-aligned, rather than SVG's default of continuing horizontally from
+the previous line) and sets `dy` to `0` on the first line, `${LINE_HEIGHT_EM}em` on every
+subsequent one. Area and crosscut labels are not wrapped in v0.1 (no `textBounds` entry exists
+for them yet - CONTRACT.md's Addendum explains why resource labels landed first) but still use
+this same one-`<tspan>` shape, for a single element shape the observer has to handle.
+
+Every `<text>` MUST carry `dominant-baseline="text-before-edge"` and `text-anchor="start"`
+explicitly. (NOT `dominant-baseline="hanging"` - despite the name, `hanging` is the
+Devanagari-style hanging baseline near cap-height, not "top of the text box"; a first version of
+this renderer used it, which looked plausible for top-anchored area labels but caused real
+bottom-edge overflow for resource labels, whose `y` is computed backward from a precise
+`box.y + box.height - labelHeight`.) `x`/`y` are always the top-left corner of the label's own box
+(this dialect's whole geometry model is top-left-origin) - SVG's default text baseline is NOT the
+box top, so omitting
 `dominant-baseline` renders glyphs noticeably above the intended position (a real bug found by
 rasterizing and looking, not by any test: a label ended up flush against its enclosing area's
 top edge instead of respecting `cellPadding`).
@@ -102,6 +125,33 @@ dashed`, or omitted for `solid`) map directly from a resolved presentation rule
 presentation property with more than one legal SVG serialization, and its mapping is fixed here,
 not left to the renderer's discretion, per the brief's "no arbitrary layout properties"/closed-world
 principle extended to output.
+
+## 8. Font embedding
+
+Every rendered SVG embeds its own font, rather than naming a `font-family` and trusting whatever
+happens to be installed on the machine that opens it - see `shared/embed-font.js`'s own header
+and `shared/fonts/inter/SOURCE.md` for the full reasoning (the short version: relying on an
+installed font is exactly what caused a real, visible text-overflow bug once a colleague opened
+a rendered SVG on a machine without the font this dialect's presentation profiles named).
+
+`src/render-svg.js` prepends exactly this, as the **first child of `<svg>`**, before any
+`<rect>`/`<text>`:
+
+```html
+<style>@font-face{font-family:"Inter";font-style:normal;font-weight:400;src:url(data:font/woff2;base64,...) format("woff2");}</style>
+```
+
+One `<style>`, one `@font-face` rule, one weight (400/regular - CONTRACT.md's content schema has
+no bold/emphasis concept), one subset (`latin` - neither reference image evidences non-Latin-script
+content), embedded as a base64 `data:` URI so the SVG stays a single, fully self-contained
+portable file (the same principle CLAUDE.md already states for `jsviz`'s exported SVGs, extended
+here from paint properties to glyphs). `src/svg-observer.js`'s `validateSvgSubset()` checks the
+`<style>` content against this exact shape - font embedding is a narrowly-scoped, verified
+addition to the subset, not a general "arbitrary CSS is now allowed" door. A presentation
+profile's `typography.family` SHOULD name `"Inter, ..."` with this same embedded font first in
+its fallback chain, though nothing currently enforces that a profile author didn't pick a
+different family name than what's actually embedded - revisit if that mismatch ever causes a
+real problem (hard constraint #15: no machinery without demonstrated need).
 
 ## Exit criterion (brief's own wording)
 

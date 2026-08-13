@@ -79,6 +79,31 @@
           "description": "How a cell's resources are aligned within its area when the area is wider/taller than its resources' own intrinsic size (both references show centered content)."
         }
       }
+    },
+    "textBounds": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Post-Milestone-4 addition: per-element-type text wrapping budgets (../../../shared/text-layout.js does the actual wrapping - this only says how much room a given element type gets, IN THIS layout profile). Deliberately per-element-type and per-profile, not one global number: different layout profiles - and different dialects entirely - may dedicate wildly different amounts of space to text (a layout whose whole purpose is displaying a large block of prose needs a different budget than an icon's small caption). Omitting an entry here (or omitting `textBounds` entirely) keeps that element type's label unbounded/single-line (measure.js's plain `measureText`) - existing profiles authored before this field existed remain valid and behave exactly as before.",
+      "properties": {
+        "resource": { "$ref": "#/$defs/textBoundsEntry" }
+      }
+    }
+  },
+  "$defs": {
+    "textBoundsEntry": {
+      "type": "object",
+      "required": ["maxWidth"],
+      "additionalProperties": false,
+      "properties": {
+        "maxWidth": {
+          "type": "number", "exclusiveMinimum": 0,
+          "description": "Px width budget before wrapping kicks in. The element's own box still grows in X up to this width for short labels (unchanged single-line behavior) - only once a label would exceed it does it wrap in Y instead (additional lines) rather than continuing to widen."
+        },
+        "maxLines": {
+          "type": "integer", "minimum": 1, "maximum": 4, "default": 4,
+          "description": "Hard cap on wrapped lines before the remainder is truncated with an ellipsis (shared/text-layout.js's DEFAULT_MAX_LINES). Capped at 4 in v0.1 - not evidenced as ever needing more, and a taller cap risks a single long label dominating a whole diagram's height (hard constraint #15)."
+        }
+      }
     }
   }
 }

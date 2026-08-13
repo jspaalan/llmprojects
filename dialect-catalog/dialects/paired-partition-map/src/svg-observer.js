@@ -9,9 +9,18 @@
 // scanner. If render-svg.js and this file agreed by both calling into the
 // same layout math, a bug in that shared math would pass both sides at
 // once; keeping them textually and logically separate is the whole point.
-const ALLOWED_TAGS = new Set(["svg", "rect", "text"]);
-const FORBIDDEN_TAG_PATTERN = /<(script|animate|animateTransform|animateMotion|filter|foreignObject|image|path|line|g)\b/gi;
+// SVG-CONTRACT.md §1's closed element set, now including `<tspan>` (a
+// `<text>` line, never independently addressable - no id/data-kind of its
+// own) and `<style>` (§8's font-embedding addendum, content strictly
+// checked below - this is NOT a general "CSS is allowed" door).
+const ALLOWED_TAGS = new Set(["svg", "rect", "text", "tspan", "style"]);
+const TAG_NAME_PATTERN = /<\/?([a-zA-Z][a-zA-Z0-9-]*)\b/g;
 const FORBIDDEN_ATTR_PATTERN = /\son\w+\s*=|transform\s*=/gi;
+// Exactly what shared/embed-font.js's interFontFaceStyleTag() produces -
+// one line, one @font-face rule, a data: URI src. Deliberately strict: this
+// is the only thing SVG-CONTRACT.md permits inside <style>, not "anything
+// that looks like a font-face."
+const FONT_FACE_STYLE_PATTERN = /^@font-face\{font-family:"[^"]+";font-style:normal;font-weight:\d+;src:url\(data:font\/woff2;base64,[A-Za-z0-9+/]+=*\) format\("woff2"\);\}$/;
 
 function parseAttributes(attrString) {
   const attrs = {};
@@ -25,21 +34,33 @@ function unescapeXmlText(text) {
   return text.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&amp;/g, "&");
 }
 
-// SVG-CONTRACT.md §1: only <svg>, <rect>, <text> are permitted. Scans the
-// raw text (not a parsed tree - a forbidden tag hiding inside, say, a CDATA
-// section or a malformed self-closing form should still be caught) for
-// anything outside that allow-list, plus `transform=` (§3: no transforms in
-// v0.1) and any `on*=` event-handler attribute.
+// SVG-CONTRACT.md §1: only svg/rect/text/tspan/style are permitted, scanned
+// as a genuine allow-list (any tag name not in ALLOWED_TAGS is a violation,
+// not an enumerated blocklist that could miss something unanticipated) -
+// plus `transform=` (§3: no transforms in v0.1), any `on*=` event-handler
+// attribute, and §8's strict <style> content check.
 export function validateSvgSubset(svgText) {
   const violations = [];
   let m;
-  FORBIDDEN_TAG_PATTERN.lastIndex = 0;
-  while ((m = FORBIDDEN_TAG_PATTERN.exec(svgText))) {
-    violations.push({ code: "KVD-SVG-FORBIDDEN-ELEMENT", message: `<${m[1]}> is not in the verified SVG subset (SVG-CONTRACT.md §1)`, index: m.index });
+  TAG_NAME_PATTERN.lastIndex = 0;
+  while ((m = TAG_NAME_PATTERN.exec(svgText))) {
+    if (!ALLOWED_TAGS.has(m[1])) {
+      violations.push({ code: "KVD-SVG-FORBIDDEN-ELEMENT", message: `<${m[1]}> is not in the verified SVG subset (SVG-CONTRACT.md §1)`, index: m.index });
+    }
   }
   FORBIDDEN_ATTR_PATTERN.lastIndex = 0;
   while ((m = FORBIDDEN_ATTR_PATTERN.exec(svgText))) {
     violations.push({ code: "KVD-SVG-FORBIDDEN-ATTRIBUTE", message: `"${m[0].trim()}" is not permitted (SVG-CONTRACT.md §1/§3 - no transforms, no event handlers)`, index: m.index });
+  }
+
+  const styleBlocks = [...svgText.matchAll(/<style>([\s\S]*?)<\/style>/g)];
+  if (styleBlocks.length > 1) {
+    violations.push({ code: "KVD-SVG-FORBIDDEN-STYLE", message: `at most one <style> block is permitted (font embedding only, SVG-CONTRACT.md §8) - found ${styleBlocks.length}`, index: styleBlocks[1].index });
+  }
+  for (const block of styleBlocks) {
+    if (!FONT_FACE_STYLE_PATTERN.test(block[1].trim())) {
+      violations.push({ code: "KVD-SVG-FORBIDDEN-STYLE", message: "<style> content must be exactly one @font-face rule (SVG-CONTRACT.md §8) - arbitrary CSS is not part of the verified subset", index: block.index });
+    }
   }
   return violations;
 }
@@ -63,12 +84,10 @@ export function observeSVG(svgText) {
 
   const elements = [];
   const seenIds = new Set();
-  const tagPattern = /<(rect|text)\s+([^>]*?)\/?>(?:([^<]*)<\/text>)?/g;
-  let m;
-  while ((m = tagPattern.exec(svgText))) {
-    const [, tag, attrString, textContent] = m;
+
+  function addElement(tag, attrString, lines) {
     const attrs = parseAttributes(attrString);
-    if (!attrs.id) throw new Error(`<${tag}> at index ${m.index} has no id attribute`);
+    if (!attrs.id) throw new Error(`<${tag}> has no id attribute`);
     if (seenIds.has(attrs.id)) throw new Error(`duplicate element id "${attrs.id}" in SVG output`);
     seenIds.add(attrs.id);
     if (!attrs["data-kind"]) throw new Error(`element "${attrs.id}" has no data-kind attribute (SVG-CONTRACT.md §5)`);
@@ -87,8 +106,23 @@ export function observeSVG(svgText) {
       row: attrs["data-row"] ?? null,
       tag,
       x, y, width, height,
-      text: textContent !== undefined ? unescapeXmlText(textContent) : null
+      lines,
+      text: lines === null ? null : lines.join("\n")
     });
+  }
+
+  const rectPattern = /<rect\s+([^>]*?)\/>/g;
+  let m;
+  while ((m = rectPattern.exec(svgText))) addElement("rect", m[1], null);
+
+  // A <text>'s inner content is one or more <tspan>s (render-svg.js's own
+  // multi-line wrapping - SVG-CONTRACT.md §8), never raw text directly -
+  // `[^<]*` inside each tspan is safe since a tspan never nests further tags.
+  const textPattern = /<text\s+([^>]*?)>([\s\S]*?)<\/text>/g;
+  while ((m = textPattern.exec(svgText))) {
+    const tspanMatches = [...m[2].matchAll(/<tspan\b[^>]*>([^<]*)<\/tspan>/g)];
+    if (tspanMatches.length === 0) throw new Error(`<text id="?"> content must be one or more <tspan> lines (SVG-CONTRACT.md §8), found none in: ${m[2]}`);
+    addElement("text", m[1], tspanMatches.map(t => unescapeXmlText(t[1])));
   }
 
   return { canvas, elements };

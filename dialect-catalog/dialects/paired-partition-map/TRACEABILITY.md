@@ -49,6 +49,8 @@ a construct with no effect anywhere is a defect in the schema, not a valid row.
 | `spacing.outsideStackOffset` | MUST be > 0 | horizontal gap between an outside stack and the main block | (indirect) |
 | `alignment.cellContentAlign` | MUST be `start` or `center` | resolves resource placement when an area is larger than its resources' intrinsic size | (indirect) |
 | `spacing.outwardGap` (added 2026-08-13) | MUST be ≥ 0 | gap between a row's `outward` resource(s) and the cell content on that same side | (indirect) |
+| `textBounds.resource.maxWidth` (added 2026-08-13) | MUST be > 0 | a resource label wraps in Y once it would exceed this width in X, instead of continuing to widen its own box - `../../../shared/text-layout.js`'s `wrapText()` | selects how many `<tspan>` lines that label's `<text>` gets (SVG-CONTRACT.md §6) |
+| `textBounds.resource.maxLines` (added 2026-08-13) | MUST be 1-4 | caps how many lines a resource label may wrap to before the remainder is truncated with `…` | same - the last emitted `<tspan>` ends in `…` when truncated |
 
 ## Presentation profile schema
 
