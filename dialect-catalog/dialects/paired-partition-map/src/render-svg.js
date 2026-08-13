@@ -1,0 +1,130 @@
+// Milestone 6: emits the verified SVG subset defined in SVG-CONTRACT.md.
+// This is production code - it is allowed to (and does) reuse layout.js and
+// presentation.js. src/svg-observer.js, which reads this module's output
+// back, deliberately does NOT import anything from here (hard constraint
+// #9): a bug shared between renderer and observer must not be able to
+// validate itself.
+import { computeLayout } from "./layout.js";
+import { computedPropertiesFor, resolveValue } from "./presentation.js";
+import { resolveLength, DEFAULT_FONT_SIZE, LINE_HEIGHT_EM } from "./measure.js";
+
+function esc(value) {
+  return String(value).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+
+function n(value) {
+  return Math.round(value * 1000) / 1000;
+}
+
+function bareId(id) {
+  return id.replace(/@(left|right)$/, "");
+}
+
+function resolveTypography(presentation) {
+  const tokens = presentation?.tokens ?? {};
+  const family = presentation?.typography?.family ?? "sans-serif";
+  const size = presentation?.typography ? resolveLength(presentation.typography.size, tokens, DEFAULT_FONT_SIZE) : DEFAULT_FONT_SIZE;
+  const color = presentation?.typography ? (resolveValue(presentation.typography.color, tokens) ?? "#232f3e") : "#232f3e";
+  return { family, size, color };
+}
+
+// SVG-CONTRACT.md §7: fixed mapping from a resolved presentation rule to
+// SVG paint attributes. `borderStyle: "dashed"` is the only property with
+// more than one legal serialization; that mapping is fixed here, not left
+// to caller discretion.
+// SVG's `fill`/`stroke` keyword for "no paint" is `none`, not `transparent`.
+// `transparent` is a valid CSS3 color (alpha 0) that SVG2 also accepts, but
+// support is inconsistent across renderers - some fall back to the
+// initial/default paint value (black) for a color keyword they don't
+// recognize, exactly reproducing this repo's own documented lesson
+// (CLAUDE.md: "missing fill=none... huge black-filled polygons") with a
+// different root cause. content authors write `"transparent"` (it's what
+// presentation-profile.schema.json and the brief's own §8 example use), so
+// normalize it to `none` here at the SVG-serialization boundary rather than
+// asking every profile author to know this.
+function toSvgPaint(value) {
+  return value === "transparent" ? "none" : value;
+}
+
+function paintAttrs(selectorKind, variant, presentation) {
+  const props = computedPropertiesFor(selectorKind, variant, presentation);
+  const fill = toSvgPaint(props.fill ?? "none");
+  const stroke = toSvgPaint(props.borderColor ?? "none");
+  const strokeWidth = props.borderWidth ?? "1px";
+  const dash = props.borderStyle === "dashed" ? ' stroke-dasharray="6 4"' : "";
+  return `fill="${esc(fill)}" stroke="${esc(stroke)}" stroke-width="${esc(strokeWidth)}"${dash}`;
+}
+
+function rectTag(box, kind, variant, styleAttrs) {
+  const variantAttr = variant ? ` data-variant="${esc(variant)}"` : "";
+  return `<rect id="${esc(box.id)}" data-kind="${esc(kind)}"${variantAttr} x="${n(box.x)}" y="${n(box.y)}" width="${n(box.width)}" height="${n(box.height)}" ${styleAttrs} />`;
+}
+
+function textTag(id, kind, variant, labelBox, text, typography) {
+  const variantAttr = variant ? ` data-variant="${esc(variant)}"` : "";
+  return `<text id="${esc(id)}" data-kind="${esc(kind)}"${variantAttr} data-width="${n(labelBox.width)}" data-height="${n(labelBox.height)}" x="${n(labelBox.x)}" y="${n(labelBox.y)}" font-family="${esc(typography.family)}" font-size="${n(typography.size)}" fill="${esc(typography.color)}">${esc(text)}</text>`;
+}
+
+// Renders a resource as one rect spanning its full box (icon rasterization
+// against the asset layer is out of scope for the vector-geometry contract
+// this milestone verifies - `data-kind`/`data-variant` are enough for a
+// future asset-substitution pass to find the right element) plus, if the
+// resource has a label, a second <text> positioned at the box's own bottom
+// edge. `box.height` already reserves exactly `labelGap + labelHeight` of
+// extra space for that label (measure.js's measureResource) - this
+// recomputes that same labelHeight (fontSize * LINE_HEIGHT_EM) rather than
+// receiving it from layout.js, since layout.js's placed resource boxes
+// don't currently carry it as a separate field (see layout.js's placeArea).
+function renderResource(box, kind, variant, presentation, typography, elements) {
+  elements.push(rectTag(box, kind, variant, paintAttrs("resource", variant, presentation)));
+  if (box.label) {
+    const labelHeight = typography.size * LINE_HEIGHT_EM;
+    const labelBox = { x: box.x, y: box.y + box.height - labelHeight, width: box.width, height: labelHeight };
+    elements.push(textTag(`${box.id}-label`, "resource-label", variant, labelBox, box.label, typography));
+  }
+}
+
+export function renderSVGFromLayout(layout, presentation) {
+  const typography = resolveTypography(presentation);
+  const elements = [];
+
+  elements.push(rectTag(layout.partitions.left, "partition", null, paintAttrs("partition", null, presentation)));
+  elements.push(rectTag(layout.partitions.right, "partition", null, paintAttrs("partition", null, presentation)));
+  elements.push(rectTag(layout.partitions.center, "center", null, paintAttrs("center", null, presentation)));
+  if (layout.scope) elements.push(rectTag(layout.scope, "scope", null, paintAttrs("scope", null, presentation)));
+
+  for (const box of layout.centerResources) {
+    renderResource(box, "center-resource", bareId(box.id), presentation, typography, elements);
+  }
+
+  for (const row of layout.rows) {
+    for (const side of [row.left, row.right]) {
+      if (side.kind === "empty-cell") continue;
+      const variant = bareId(side.id);
+      elements.push(rectTag(side, "area", variant, paintAttrs("area", variant, presentation)));
+      if (side.labelBox) elements.push(textTag(`${side.id}-label`, "area-label", variant, side.labelBox, side.label, typography));
+      for (const resource of side.resources) {
+        renderResource(resource, "resource", bareId(resource.id), presentation, typography, elements);
+      }
+    }
+    if (row.crosscut) {
+      const variant = row.crosscut.id;
+      elements.push(rectTag(row.crosscut, "crosscut", variant, paintAttrs("crosscut", variant, presentation)));
+    }
+    if (row.decoration) {
+      renderResource(row.decoration, "crosscut-decoration", bareId(row.decoration.id), presentation, typography, elements);
+    }
+  }
+
+  for (const box of layout.outsideLeft) renderResource(box, "outside-resource", bareId(box.id), presentation, typography, elements);
+  for (const box of layout.outsideRight) renderResource(box, "outside-resource", bareId(box.id), presentation, typography, elements);
+
+  const w = n(layout.domain.width);
+  const h = n(layout.domain.height);
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">\n${elements.join("\n")}\n</svg>\n`;
+}
+
+export function renderSVG(content, layoutProfile, presentation) {
+  const layout = computeLayout(content, layoutProfile, presentation);
+  return renderSVGFromLayout(layout, presentation);
+}

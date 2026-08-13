@@ -9,7 +9,7 @@
     "3_validator": "done",
     "4_layout": "done",
     "5_presentation": "done",
-    "6_svg_output_contract": "not-started",
+    "6_svg_output_contract": "done",
     "7_assertion_kernel": "not-started",
     "8_mutation_and_visual_tests": "not-started"
   },
@@ -25,5 +25,8 @@
     "presentationProfile": "schemas/presentation-profile.schema.json"
   },
   "layout": "src/layout.js",
-  "presentation": "src/presentation.js"
+  "presentation": "src/presentation.js",
+  "svgContract": "SVG-CONTRACT.md",
+  "render": "src/render-svg.js",
+  "observer": "src/svg-observer.js"
 }

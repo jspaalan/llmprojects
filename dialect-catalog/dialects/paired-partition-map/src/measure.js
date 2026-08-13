@@ -11,7 +11,7 @@
 // measurement backend exists - nothing outside measure.js knows the
 // approximation is in use.
 const AVG_GLYPH_WIDTH_EM = 0.55;
-const LINE_HEIGHT_EM = 1.25;
+export const LINE_HEIGHT_EM = 1.25;
 
 export const DEFAULT_FONT_SIZE = 16;
 export const DEFAULT_ICON_SIZE = 48;
@@ -24,7 +24,7 @@ export function measureText(text, fontSize) {
   };
 }
 
-function resolveLength(value, tokens, fallback) {
+export function resolveLength(value, tokens, fallback) {
   let v = value;
   if (v && typeof v === "object" && typeof v.token === "string") v = tokens[v.token];
   if (typeof v !== "string") return fallback;

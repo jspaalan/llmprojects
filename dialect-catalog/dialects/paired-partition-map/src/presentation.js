@@ -18,7 +18,7 @@ import { createHash } from "node:crypto";
 export const METRIC_PROPERTIES = ["borderWidth", "iconSize"];
 export const PAINT_PROPERTIES = ["fill", "borderColor", "borderStyle", "accentColor", "icon"];
 
-function resolveValue(value, tokens) {
+export function resolveValue(value, tokens) {
   if (value && typeof value === "object" && typeof value.token === "string") return tokens[value.token];
   return value;
 }

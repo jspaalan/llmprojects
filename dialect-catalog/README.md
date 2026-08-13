@@ -22,15 +22,17 @@ dialect-catalog/
         ├── manifest.json            name, version, milestone status
         ├── CONTRACT.md              Milestone 1: the normative visual contract
         ├── TRACEABILITY.md          Milestone 2: surface construct -> effect table
+        ├── SVG-CONTRACT.md          Milestone 6: the verified SVG output subset
         ├── schemas/                 Milestone 2: content/layout-profile/presentation-profile
         ├── assets/known-products.json   minimal product->asset registry (Milestone 3)
         ├── src/                     validate-content.js, validate-presentation.js (M3);
-        │                            measure.js, layout.js (M4); presentation.js (M5)
+        │                            measure.js, layout.js (M4); presentation.js (M5);
+        │                            render-svg.js, svg-observer.js (M6)
         ├── examples/                hand-authored fixtures: both references' content,
         │                            an asymmetric-row fixture, two presentation profiles
         │                            (aws-light/aws-dark, sharing metrics), one layout profile
-        └── test/                    schema smoke tests + validator + layout + presentation
-                                       fingerprint/hash tests (npm test)
+        └── test/                    schema smoke + validator + layout + presentation +
+                                       SVG observer tests (npm test)
 ```
 
 ## Status
@@ -77,7 +79,24 @@ dialect-catalog/
   `JSON.stringify(value, Object.keys(value).sort())` looked like a deep key-sort but is actually
   a top-level-only property allowlist, so it silently stripped every nested field and made all
   fingerprints collide. Fixed with a real recursive `sortKeysDeep`. 9 new tests (55 total).
+- **Milestone 6** (the independent SVG output contract) — done. `SVG-CONTRACT.md` defines the
+  closed SVG subset (`<svg>`/`<rect>`/`<text>` only, no transforms in v0.1, stable ids, a
+  `data-kind`/`data-variant` convention so kind isn't inferred from id shape). `src/render-svg.js`
+  emits it; `src/svg-observer.js` independently re-parses it with its own regex-based tag/attribute
+  scanner - verified by a test asserting it imports nothing from `layout.js`/`presentation.js`/
+  `render-svg.js`/`measure.js` (hard constraint #9). This dialect has no edges (CONTRACT.md §5),
+  so the brief's marker/arrowhead observer machinery (§§11-13) has no applicable target here and
+  was skipped, noted explicitly in SVG-CONTRACT.md §0 rather than silently built anyway.
+  Rasterizing Reference A's rendering (this repo's own CLAUDE.md lesson: render and actually look,
+  don't trust tests alone) immediately surfaced a real bug of exactly the kind that lesson warns
+  about - `fill="transparent"` (written by the brief's own §8 example and by `aws-light`) rendered
+  as solid black in Inkscape's SVG backend, which doesn't recognize the bare `transparent` keyword
+  and falls back to the default paint. Fixed by normalizing `transparent` -> `none` at the SVG
+  serialization boundary, with a regression test. 16 new tests (71 total), including the
+  milestone's own exit criterion exercised directly: corrupting rendered SVG text (a width
+  attribute, a missing id, an injected `<script>` tag, a `transform=` attribute, a duplicate id)
+  without touching `content`/`layoutProfile`/`presentation` is caught by the observer every time.
 
-Next: Milestone 6 (the independent SVG output contract) — stable semantic IDs, the verified SVG
-subset, and an SVG observer built independently of `layout.js`/`presentation.js` so a shared bug
-in production geometry can't validate itself.
+Next: Milestone 7 (the universal visual assertion kernel) — a small box-relation algebra
+(inside/disjoint/touches/aligned/etc.) built on top of `svg-observer.js`'s scene model, then the
+standard diagram predicates. Milestone 8 (mutation/property/golden testing) follows after that.

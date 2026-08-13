@@ -1,0 +1,98 @@
+# `paired-partition-map@0.1` — SVG output contract
+
+**Status:** Milestone 6 deliverable (brief "Milestone 6: define the independent SVG output
+contract"). Defines the SVG subset `src/render-svg.js` MUST emit and `src/svg-observer.js`
+independently parses back into a canonical scene, per hard constraint #8 ("Treat the final SVG
+as an independent observation boundary") and #9 ("Keep the observer implementation independent
+of production geometry helpers").
+
+## 0. No edges in v0.1
+
+CONTRACT.md §5 excludes edges/connections entirely from `paired-partition-map@0.1`. The brief's
+marker/arrowhead/routing observer machinery (§§11-13: marker footprints, ingress ports,
+directed segments, the five routing-failure invariants) has **no applicable target in this
+dialect** and is deliberately not built here. It becomes relevant only for a future
+edge-supporting dialect, which would extend this contract with `<path>` + marker elements and
+their own observer support.
+
+## 1. Allowed elements (closed set)
+
+| Element | Purpose | Allowed attributes |
+|---|---|---|
+| `<svg>` | Root; canvas bounds | `width`, `height`, `xmlns`, `viewBox` |
+| `<rect>` | Every box (domain frame excluded - see §2), area, partition, center, scope, crosscut, resource icon placeholder | `id`, `data-kind`, `data-variant`?, `x`, `y`, `width`, `height`, `fill`, `stroke`, `stroke-width`, `stroke-dasharray`? |
+| `<text>` | Every label (area/resource/etc.) | `id`, `data-kind`, `data-width`, `data-height`, `x`, `y`, `font-family`, `font-size`, `fill` |
+
+No other element is permitted: no `<g>` (no transforms in v0.1 - see §3), no `<path>`/`<line>`/
+`<image>` (no edges, no real icon rasterization yet), no `<script>`, `<animate>`/`<animateTransform>`,
+`<filter>`, `<foreignObject>`, or any `on*` event-handler attribute. `src/svg-observer.js`'s
+`validateSvgSubset()` treats every one of these as a conformance violation, not a silent no-op.
+
+## 2. Canvas bounds
+
+The domain box is never drawn as a visible `<rect>` - it IS the `<svg width height>` pair
+(brief's own directed-box model doesn't require every conceptual box to be a visible mark; the
+domain's bounds are already fully recoverable from the root element, so a redundant invisible
+rect would only add a case the observer has to special-case away). `src/svg-observer.js` reads
+`domain` as `{x: 0, y: 0, width, height}` from the root `<svg>` attributes.
+
+## 3. Coordinate system: one flat space, no transforms
+
+Every `<rect>`/`<text>` carries its own absolute `x`/`y` in the single top-level coordinate
+space `computeLayout()` already produces (src/layout.js emits absolute, not
+relative-to-parent, coordinates). **v0.1 uses no `transform` attribute anywhere** - not on
+`<svg>`, not on any child. This is a deliberate simplification, not an oversight: nothing in
+this dialect's geometry is rotated, skewed, or nested in a moving coordinate frame, so "transforms
+the observer can flatten" (brief §Milestone 6) has nothing to flatten yet. A future dialect
+that needs local coordinate frames would have to extend both the renderer AND
+`svg-observer.js`'s (currently transform-free) parser together.
+
+## 4. Stable IDs
+
+Every `<rect>`/`<text>`'s `id` attribute is exactly the corresponding `src/layout.js` element's
+own `id` (already unique within one document - content.schema.json's duplicate-id checks and the
+`@left`/`@right` mirroring-suffix convention guarantee this, see TRACEABILITY.md). IDs are never
+regenerated or renumbered at render time.
+
+## 5. `data-kind` (and `data-variant`)
+
+SVG has no native "this rect represents an area vs. a crosscut" concept, and inferring kind from
+`id` shape would silently couple the observer to the content layer's own id-naming conventions
+(a real independence leak, not just a style nit). Every element instead carries an explicit
+`data-kind` attribute - one of `partition | center | scope | area | crosscut |
+crosscut-decoration | resource | center-resource | outside-resource | area-label |
+resource-label` - and, where a presentation selector would target it by variant
+(`area.<id>`, `crosscut.<id>`, `resource.<id>`), a `data-variant` attribute carrying that bare
+(pre-suffix) id. This is itself part of the verified subset, not an implementation leak: a
+conformant renderer for this dialect MUST emit these two attributes exactly as specified here.
+
+## 6. Text handling
+
+No real glyph/font-metrics library is wired up yet (measure.js's own documented limitation -
+also on the brief's own "Decisions that remain open" list). `<text>` elements therefore carry
+`data-width`/`data-height` mirroring the same approximated ink box `measure.js` used to lay out
+the diagram, so the observer can validate text placement without re-measuring glyphs itself.
+Revisit together if/when a real text-measurement backend is integrated - at that point
+`data-width`/`data-height` should be dropped in favor of the observer measuring the rendered
+`<text>` itself (closer to brief §10's spirit of an independent observation boundary).
+
+## 7. Paint properties
+
+`fill`, `stroke`, `stroke-width`, `stroke-dasharray` (only ever `"6 4"` for `borderStyle:
+dashed`, or omitted for `solid`) map directly from a resolved presentation rule
+(`src/presentation.js`'s `computedPropertiesFor`) or a fixed default (`fill="none"`,
+`stroke="none"`) when no rule targets that element. `borderStyle: "dashed"` is the only
+presentation property with more than one legal SVG serialization, and its mapping is fixed here,
+not left to the renderer's discretion, per the brief's "no arbitrary layout properties"/closed-world
+principle extended to output.
+
+## Exit criterion (brief's own wording)
+
+> Deliberately corrupting the final SVG without changing the production scene model is detected
+> by the observer.
+
+`test/svg.test.js` exercises this directly: render a valid document, string-mutate the resulting
+SVG text (change a `width`, delete an `id`, inject a forbidden `<script>` tag) without touching
+`content`/`layoutProfile`/`presentation`, then show the observer's parsed scene (or
+`validateSvgSubset()`'s violation list) reflects the corruption - proving the observer reads the
+artifact itself rather than trusting cached production geometry.
