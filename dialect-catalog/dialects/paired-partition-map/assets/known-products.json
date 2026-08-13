@@ -8,6 +8,7 @@
     "aws.vpc-peering",
     "aws.route-table",
     "aws.network-acl",
+    "aws.nat-gateway",
     "aws.elastic-load-balancing",
     "aws.auto-scaling",
     "aws.waf",

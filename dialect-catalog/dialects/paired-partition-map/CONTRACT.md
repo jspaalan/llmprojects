@@ -29,8 +29,9 @@ domain
 │       └── row
 │           ├── cell left?          (an `area` containing resources)
 │           ├── cell right?
-│           └── crosscut*           (A: member-hull "Auto Scaling Group";
-│                                     B: row-span "Security group")
+│           ├── crosscut*           (A: member-hull "Auto Scaling Group";
+│           │                        B: row-span "Security group")
+│           └── outward?            (A: "NAT gateway" - added post-freeze, §2.12)
 ├── outside left?                   (A: Peering, Route tables; B: S3, S3 gateway)
 └── outside right?                  (A: WAF, S3 Bucket, ES, IAM, IAM-checklist; B: none)
 ```
@@ -77,6 +78,15 @@ references instantiate it; no element in either reference falls outside this ske
     block and the `center`'s `before-rows` content, and MUST NOT enclose `outside left`/
     `outside right` content (confirmed by both references: VPC border excludes the outside
     stacks in both).
+12. **(Added post-freeze, 2026-08-13 — see Addendum below.)** A `row` MAY declare `outward`
+    resources: 0–3 resources anchored at the partitions' own OUTER edges for that row - the LEFT
+    partition's own left edge, and the RIGHT partition's own right edge (Reference A's "NAT
+    gateway" icon, one per AZ, sitting outside both the subnet band and the Auto Scaling Group
+    crosscut). `outward` resources MUST NOT be eligible as `crosscut.members` on the same row
+    (that is their defining purpose: expressing "outside this crosscut's boundary" as a first-class
+    position, not just an omission) and MUST NOT be enclosed by that row's crosscut, regardless of
+    bounds policy. `mode: mirrored` instantiates one authored list at both edges (`@left`/`@right`
+    suffix, same convention as `cell each`); `mode: independent` allows each side its own list.
 
 ## 3. Bounded parameters (dialect hard limits — MUST be enforced, values are provisional)
 
@@ -88,6 +98,7 @@ references instantiate it; no element in either reference falls outside this ske
 | `outside left` items | 2 | 2 | 0–6 (resolved OQ1, 2026-08-12) |
 | `outside right` items | 5 | 0 | 0–6 (resolved OQ1, 2026-08-12) |
 | Cells per row | 2 (both present, both refs, every row) | 2 | 0–2 (both absent forbidden, §2.6) |
+| `outward` resources per side, per row | 1 (NAT gateway) | 0 | 0–3 (added post-freeze, §2.12 - 1 observed, headroom to 3) |
 | Canvas | ~1650×1330 (A, approx., unscaled source) | ~610×420 (B) | unbounded in v0.1 — see §6 |
 
 ## 4. Crosscut variants (MUST support exactly these two in v0.1)
@@ -155,7 +166,8 @@ members cannot be reconciled into one hull), not a canvas ceiling.
 | A: "EC2 instances (Web)" | `resource` inside `area` | |
 | A: dashed "Auto Scaling Group" boxes (rows 1–2) | `crosscut`, `bounds: member-hull` | |
 | A: "Amazon Aurora" (row 3) | `resource`, no crosscut on this row | confirms crosscuts are optional per row |
-| A: "Network ACL" icons (one per partition, per row) | **unclassified — see Open Question 3** | |
+| A: "Network ACL" icons (one per partition, per row) | **unclassified — see Open Question 3** | still deferred, see Addendum — planned last, after §2.12 and the second dialect |
+| A: "NAT gateway" icons (one per AZ, "Public subnet" row only) | `outward`, `mode: mirrored` | added post-freeze, §2.12 |
 | A: "Peering", "Route tables" | `outside left` resources | |
 | A: "AWS WAF", "S3 Bucket", "ES", "IAM", IAM-checklist | `outside right` resources | 5 items — see Open Question 1 |
 | B: "Region" label | `domain` | no drawn outer border in this reference — border MAY be a presentation choice, not a structural requirement (see §2.11 note) |
@@ -226,3 +238,27 @@ this, in increasing order of scope:
 - [x] Unsupported cases (§5) are stated plainly, not left implicit.
 - [x] All three open questions have a recommended default so work is not blocked, but are
       flagged for designer confirmation before they become load-bearing in Milestone 2's schemas.
+
+---
+
+## Addendum (2026-08-13): closing gaps found by visually comparing rendered output to the references
+
+Milestones 1–8 froze this contract and built a full, tested pipeline against it, but never
+actually placed the finished rendering next to the two source images (`npm run
+compare:references`, added alongside this addendum). Doing so surfaced real content this
+contract had missed:
+
+**§2.12 `outward` resources (Reference A's "NAT gateway").** Not evidenced or discussed at
+Milestone 1 - a genuinely new structural need, not a presentation gap. The designer specified the
+mechanics precisely: resources anchored at each partition's own OUTER edge, per row, outside both
+the cell content and any crosscut on that row - so that `outward` resources are visually and
+semantically EXCLUDED from whatever a crosscut on the same row is claiming membership over. This
+is the concrete meaning the brief's own `inward`/`outward` terminology (§5) never got in v0.1
+until now. See §2.12 and the updated §3 bound (0–3 per side per row).
+
+**Open Question 3 ("Network ACL") is NOT being resolved yet, on purpose.** The designer's explicit
+instruction: implement §2.12 (`outward`) and the planned second, composable "domain-slices"
+dialect (see `README.md`'s roadmap) FIRST, then return to Network ACL last - it may turn out to
+need `outward` itself, a per-cell-top decoration slot (OQ3's original option 2), or something
+informed by whichever of those two lands first. Deciding now would risk designing it against
+stale assumptions.

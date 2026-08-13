@@ -2,19 +2,19 @@
 <rect id="partition-left" data-kind="partition" x="24" y="24" width="196.8" height="376" fill="none" stroke="#147eba" stroke-width="1px" stroke-dasharray="6 4" />
 <rect id="partition-right" data-kind="partition" x="280.8" y="24" width="196.8" height="376" fill="none" stroke="#147eba" stroke-width="1px" stroke-dasharray="6 4" />
 <rect id="center" data-kind="center" x="220.8" y="24" width="60" height="376" fill="none" stroke="none" stroke-width="1px" />
-<rect id="gateway" data-kind="center-resource" data-variant="gateway" x="226.8" y="40" width="48" height="48" fill="none" stroke="none" stroke-width="1px" />
+<rect id="gateway" data-kind="center-resource" data-variant="gateway" x="226.8" y="40" width="48" height="48" fill="#37475a" stroke="none" stroke-width="1px" />
 <rect id="primary-db" data-kind="area" data-variant="primary-db" data-row="primary-only" x="40" y="112" width="164.8" height="124" fill="none" stroke="none" stroke-width="1px" />
 <text id="primary-db-label" data-kind="area-label" data-variant="primary-db" data-width="140.8" data-height="20" x="52" y="124" dominant-baseline="hanging" text-anchor="start" font-family="Amazon Ember" font-size="16" fill="#232f3e">Primary database</text>
-<rect id="db-primary" data-kind="resource" data-variant="db-primary" x="91.6" y="150" width="61.6" height="74" fill="none" stroke="none" stroke-width="1px" />
+<rect id="db-primary" data-kind="resource" data-variant="db-primary" x="91.6" y="150" width="61.6" height="74" fill="#37475a" stroke="none" stroke-width="1px" />
 <text id="db-primary-label" data-kind="resource-label" data-variant="db-primary" data-width="61.6" data-height="20" x="91.6" y="204" dominant-baseline="hanging" text-anchor="start" font-family="Amazon Ember" font-size="16" fill="#232f3e">Primary</text>
 <rect id="web-tier@left" data-kind="area" data-variant="web-tier" data-row="shared" x="40" y="260" width="164.8" height="124" fill="none" stroke="none" stroke-width="1px" />
 <text id="web-tier@left-label" data-kind="area-label" data-variant="web-tier" data-width="70.4" data-height="20" x="74" y="272" dominant-baseline="hanging" text-anchor="start" font-family="Amazon Ember" font-size="16" fill="#232f3e">Web tier</text>
-<rect id="web@left" data-kind="resource" data-variant="web" x="74" y="298" width="96.8" height="74" fill="none" stroke="none" stroke-width="1px" />
+<rect id="web@left" data-kind="resource" data-variant="web" x="74" y="298" width="96.8" height="74" fill="#37475a" stroke="none" stroke-width="1px" />
 <text id="web@left-label" data-kind="resource-label" data-variant="web" data-width="96.8" data-height="20" x="74" y="352" dominant-baseline="hanging" text-anchor="start" font-family="Amazon Ember" font-size="16" fill="#232f3e">Web servers</text>
 <rect id="web-tier@right" data-kind="area" data-variant="web-tier" data-row="shared" x="296.8" y="260" width="164.8" height="124" fill="none" stroke="none" stroke-width="1px" />
 <text id="web-tier@right-label" data-kind="area-label" data-variant="web-tier" data-width="70.4" data-height="20" x="330.8" y="272" dominant-baseline="hanging" text-anchor="start" font-family="Amazon Ember" font-size="16" fill="#232f3e">Web tier</text>
-<rect id="web@right" data-kind="resource" data-variant="web" x="330.8" y="298" width="96.8" height="74" fill="none" stroke="none" stroke-width="1px" />
+<rect id="web@right" data-kind="resource" data-variant="web" x="330.8" y="298" width="96.8" height="74" fill="#37475a" stroke="none" stroke-width="1px" />
 <text id="web@right-label" data-kind="resource-label" data-variant="web" data-width="96.8" data-height="20" x="330.8" y="352" dominant-baseline="hanging" text-anchor="start" font-family="Amazon Ember" font-size="16" fill="#232f3e">Web servers</text>
 <rect id="asg-web" data-kind="crosscut" data-variant="asg-web" data-row="shared" x="66" y="290" width="369.6" height="90" fill="none" stroke="none" stroke-width="1px" />
-<rect id="asg-web-icon" data-kind="crosscut-decoration" data-variant="asg-web-icon" x="226.8" y="298" width="48" height="48" fill="none" stroke="none" stroke-width="1px" />
+<rect id="asg-web-icon" data-kind="crosscut-decoration" data-variant="asg-web-icon" x="226.8" y="298" width="48" height="48" fill="#37475a" stroke="none" stroke-width="1px" />
 </svg>

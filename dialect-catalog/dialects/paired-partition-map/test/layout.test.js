@@ -28,7 +28,7 @@ function rectsOverlap(a, b) {
 // here since flatten() only emits area+resource pairs from DIFFERENT
 // rows/sides, whose bounding boxes should never intersect.)
 function assertNoIllegalOverlaps(layout) {
-  const boxes = flatten(layout).filter(b => ["area", "resource", "outside-resource", "center-resource", "crosscut-decoration"].includes(b.kind));
+  const boxes = flatten(layout).filter(b => ["area", "resource", "outside-resource", "center-resource", "crosscut-decoration", "outward-resource"].includes(b.kind));
   for (let i = 0; i < boxes.length; i++) {
     for (let j = i + 1; j < boxes.length; j++) {
       const a = boxes[i], b = boxes[j];
@@ -114,6 +114,38 @@ test("member-hull crosscut bounds tightly around its members, not the full row w
   // But it does span both partitions (both members contribute), so it's
   // wider than either single cell alone.
   assert.ok(cc.width > row.left.width);
+});
+
+test("CONTRACT.md §2.12: outward resources (NAT gateway) sit at each partition's own OUTER edge and are excluded from the member-hull crosscut on the same row", () => {
+  const layout = computeLayout(load("reference-a.content.json"), layoutProfile, presentation);
+  const row = layout.rows.find(r => r.id === "public");
+  assert.equal(row.outwardLeft.length, 1);
+  assert.equal(row.outwardRight.length, 1);
+
+  const natLeft = row.outwardLeft[0];
+  const natRight = row.outwardRight[0];
+  // Left partition's own outer (left) edge; right partition's own outer
+  // (right) edge - never toward the center.
+  assert.ok(natLeft.x + natLeft.width <= row.left.x, "left outward resource must sit to the LEFT of the cell, not inside it");
+  assert.ok(natRight.x >= row.right.x + row.right.width, "right outward resource must sit to the RIGHT of the cell, not inside it");
+  assert.ok(natLeft.x >= layout.partitions.left.x, "must still be inside the (now widened) left partition");
+  assert.ok(natRight.x + natRight.width <= layout.partitions.right.x + layout.partitions.right.width, "must still be inside the (now widened) right partition");
+
+  // Excluded from the crosscut hull - CONTRACT.md §2.12's whole point.
+  const cc = row.crosscut;
+  assert.ok(natLeft.x + natLeft.width <= cc.x || natLeft.x >= cc.x + cc.width, "left NAT gateway must not overlap the crosscut hull");
+  assert.ok(natRight.x + natRight.width <= cc.x || natRight.x >= cc.x + cc.width, "right NAT gateway must not overlap the crosscut hull");
+});
+
+test("CONTRACT.md §2.12: a document with an outward resource has WIDER partitions than the same content without one", () => {
+  const withOutward = load("reference-a.content.json");
+  const withoutOutward = JSON.parse(JSON.stringify(withOutward));
+  delete withoutOutward.domain.partitions.rows.find(r => r.id === "public").outward;
+
+  const a = computeLayout(withOutward, layoutProfile, presentation);
+  const b = computeLayout(withoutOutward, layoutProfile, presentation);
+  assert.ok(a.partitions.left.width > b.partitions.left.width);
+  assert.equal(a.partitions.left.width, a.partitions.right.width, "still equal-width with outward present (CONTRACT.md §2.3)");
 });
 
 test("row-span crosscut spans the full row - left cell, center, and right cell (CONTRACT.md §4)", () => {

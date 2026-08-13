@@ -16,6 +16,12 @@
   },
   "rules": [
     {
+      "selector": "resource",
+      "properties": {
+        "fill": "#37475a"
+      }
+    },
+    {
       "selector": "partition",
       "properties": {
         "fill": "transparent",
@@ -50,7 +56,8 @@
       "selector": "resource.storage",
       "properties": {
         "icon": "aws.s3",
-        "iconSize": "52px"
+        "iconSize": "52px",
+        "fill": "#37475a"
       }
     }
   ]

@@ -104,7 +104,7 @@ for (const [name, contentFile] of [["Reference A", "reference-a.content.json"], 
     // must never happen is two *different* areas overlapping, or two
     // *different* resources (from different areas/rows/stacks) overlapping.
     assert.deepEqual(findOverlaps(elements, ["area"]), []);
-    assert.deepEqual(findOverlaps(elements, ["resource", "center-resource", "outside-resource", "crosscut-decoration"]), []);
+    assert.deepEqual(findOverlaps(elements, ["resource", "center-resource", "outside-resource", "crosscut-decoration", "outward-resource"]), []);
   });
 }
 

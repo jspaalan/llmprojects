@@ -31,7 +31,13 @@
               "members": ["web"],
               "decoration": { "id": "asg-web-icon", "product": "aws.auto-scaling" }
             }
-          ]
+          ],
+          "outward": {
+            "mode": "mirrored",
+            "resources": [
+              { "id": "nat-gateway", "product": "aws.nat-gateway", "label": "NAT gateway" }
+            ]
+          }
         },
         {
           "id": "application",

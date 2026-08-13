@@ -64,7 +64,7 @@ test("noOverlap: passes for areas and for resources on all three fixtures", () =
   for (const file of ["reference-a.content.json", "reference-b.content.json", "asymmetric-row.content.json"]) {
     const scene = sceneFor(file);
     assert.equal(noOverlap(scene, ["area"]).pass, true, file);
-    assert.equal(noOverlap(scene, ["resource", "center-resource", "outside-resource", "crosscut-decoration"]).pass, true, file);
+    assert.equal(noOverlap(scene, ["resource", "center-resource", "outside-resource", "crosscut-decoration", "outward-resource"]).pass, true, file);
   }
 });
 

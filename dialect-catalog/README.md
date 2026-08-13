@@ -164,3 +164,34 @@ ImageMagick's `montage`, for on-demand visual review - output goes to the gitign
 is out of scope for v0.1 (assets are a registry of product->name mappings, not rasterized icons -
 see `assets/known-products.json`), so the side-by-side will never match pixel-for-pixel; it
 verifies structural/layout fidelity, not iconography.
+
+## Post-v0.1 extensions (in progress, 2026-08-13)
+
+Comparing rendered output to the two source images side by side (above) surfaced real gaps.
+Three items, in the order the designer chose:
+
+1. **`outward` resources (CONTRACT.md §2.12) — done.** Reference A's "NAT gateway" icons sit at
+   each partition's own OUTER edge, per row, outside both the cell content and any crosscut on
+   that row - the concrete meaning the brief's own `inward`/`outward` terminology (§5) never got
+   in v0.1 until now. A row's `outward` (`mode: mirrored`/`independent`, 0-3 resources per side)
+   widens both partitions equally (still equal-width, CONTRACT.md §2.3) and is *structurally*
+   excluded from that row's crosscut - `authoredIdsInRow` never includes outward ids, so a
+   document that tries to claim one as a `crosscut.members` entry is rejected by the normal
+   KVD-CONTENT-UNKNOWN-MEMBER check, no special-casing required. Visible icon placeholders (a
+   solid box, `resource { fill: ... }` in both presentation profiles) also landed alongside this,
+   so every resource - not just `resource.storage` - now renders as *something* rather than
+   invisible (`fill: none`) until real icon assets exist.
+2. **A second, composable dialect for the outer "AWS Cloud" domain — next.** Reference A's outer
+   black-bordered box with 3 vertical slices (each either a plain resource list or an embedded
+   sub-diagram) is a distinct dialect, not a `paired-partition-map@0.1` change -
+   `paired-partition-map@0.1` already IS the correct shape for the inner "VPC" sub-image and stays
+   untouched/immutable. Composition happens at the SVG level: each dialect compiles independently
+   to its own standalone SVG (unchanged pipeline), and the outer dialect measures the nested
+   SVG's own `width`/`height` and embeds it as `<svg x=".." y=".." width=".." height="..">` -
+   no `transform` attribute, staying inside SVG-CONTRACT.md §3's existing "no transforms" rule.
+   `paired-partition-map@0.1`'s own `outsideLeft`/`outsideRight` stay as they are, unreplaced -
+   not every diagram needs to be embedded in an outer one.
+3. **Network ACL (CONTRACT.md's Open Question 3) — last, deliberately.** Left open on purpose
+   until (2) lands, since it may turn out to need `outward` itself, a new per-cell-top decoration
+   slot, or something informed by whichever of those two arrives first. See CONTRACT.md's
+   2026-08-13 Addendum.

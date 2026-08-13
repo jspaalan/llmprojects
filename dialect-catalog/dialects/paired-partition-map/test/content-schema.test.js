@@ -99,3 +99,30 @@ test("an unknown top-level property is rejected (additionalProperties: false)", 
   doc.domain.edges = [];
   assert.equal(validate(doc), false);
 });
+
+test("CONTRACT.md §2.12: a row's outward (mode: mirrored) is accepted", () => {
+  const doc = clone(referenceB);
+  doc.domain.partitions.rows[0].outward = { mode: "mirrored", resources: [{ id: "nat", product: "aws.nat-gateway" }] };
+  assert.equal(validate(doc), true, JSON.stringify(validate.errors, null, 2));
+});
+
+test("CONTRACT.md §2.12: outward mode: independent with only one side present is accepted", () => {
+  const doc = clone(referenceB);
+  doc.domain.partitions.rows[0].outward = { mode: "independent", left: [{ id: "nat-left", product: "aws.nat-gateway" }] };
+  assert.equal(validate(doc), true, JSON.stringify(validate.errors, null, 2));
+});
+
+test("CONTRACT.md §2.12: outward mode: independent with NEITHER side present is rejected", () => {
+  const doc = clone(referenceB);
+  doc.domain.partitions.rows[0].outward = { mode: "independent" };
+  assert.equal(validate(doc), false);
+});
+
+test("CONTRACT.md §2.12: a 4th outward resource on one side is rejected (max 3)", () => {
+  const doc = clone(referenceB);
+  doc.domain.partitions.rows[0].outward = {
+    mode: "mirrored",
+    resources: [0, 1, 2, 3].map(i => ({ id: `nat-${i}`, product: "aws.nat-gateway" }))
+  };
+  assert.equal(validate(doc), false);
+});

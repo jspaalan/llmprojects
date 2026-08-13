@@ -132,8 +132,36 @@
           "default": [],
           "maxItems": 1,
           "description": "0-1 in v0.1 (CONTRACT.md §3) - neither reference shows more than one crosscut on the same row."
-        }
+        },
+        "outward": { "$ref": "#/$defs/outward" }
       }
+    },
+
+    "outward": {
+      "description": "CONTRACT.md §2.12 (added post-v0.1-freeze, see CONTRACT.md's addendum): resources anchored at a row's OUTER partition edges (left partition's own left edge; right partition's own right edge) - outside both the cell/area content AND any crosscut on that row (Reference A's 'NAT gateway' icons). Brief §5's own suggested `inward`/`outward` terminology, finally given a concrete meaning. `mode: mirrored` instantiates one authored resource list at both outer edges (suffixed @left/@right, same convention as cells.mode:mirrored); `mode: independent` allows each side its own list (or none).",
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["mode", "resources"],
+          "additionalProperties": false,
+          "properties": {
+            "mode": { "const": "mirrored" },
+            "resources": { "type": "array", "items": { "$ref": "#/$defs/resource" }, "minItems": 1, "maxItems": 3 }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["mode"],
+          "additionalProperties": false,
+          "properties": {
+            "mode": { "const": "independent" },
+            "left": { "type": "array", "items": { "$ref": "#/$defs/resource" }, "minItems": 1, "maxItems": 3 },
+            "right": { "type": "array", "items": { "$ref": "#/$defs/resource" }, "minItems": 1, "maxItems": 3 }
+          },
+          "anyOf": [{ "required": ["left"] }, { "required": ["right"] }],
+          "description": "At least one side MUST be present - matching cells' own independent-mode rule (content.schema.json's `cellsIndependent` def)."
+        }
+      ]
     },
 
     "partition": {

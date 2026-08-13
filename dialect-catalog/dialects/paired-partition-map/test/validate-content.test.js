@@ -75,6 +75,27 @@ test("a crosscut referencing an unauthored member reports the code and the row's
   assert.equal(d.suggestion, "web", "the typo should resolve to a suggestion, mirroring the brief's own worked diagnostic");
 });
 
+test("CONTRACT.md §2.12: a crosscut MUST NOT be able to claim an outward resource as a member - that's the whole point of outward existing", () => {
+  const doc = clone(load("reference-b.content.json"));
+  doc.domain.partitions.rows[0].outward = { mode: "mirrored", resources: [{ id: "nat", product: "aws.nat-gateway" }] };
+  doc.domain.partitions.rows[0].crosscuts[0].members = ["nat"]; // trying to claim the outward resource
+  const result = validateContent(doc);
+  assert.equal(result.valid, false);
+  const d = result.diagnostics.find(d => d.code === "KVD-CONTENT-UNKNOWN-MEMBER");
+  assert.ok(d, JSON.stringify(result.diagnostics, null, 2));
+  assert.equal(d.invalidValue, "nat");
+  assert.ok(!d.allowedAlternatives.includes("nat"), "outward resource ids must never appear as a valid crosscut-member suggestion");
+});
+
+test("CONTRACT.md §2.12: outward resource ids still participate in duplicate-id detection", () => {
+  const doc = clone(load("reference-b.content.json"));
+  doc.domain.partitions.rows[0].outward = { mode: "mirrored", resources: [{ id: "web", product: "aws.nat-gateway" }] }; // reuses the row's own resource id
+  const result = validateContent(doc);
+  assert.equal(result.valid, false);
+  const dupes = result.diagnostics.filter(d => d.code === "KVD-CONTENT-DUPLICATE-ID" && (d.invalidValue === "web@left" || d.invalidValue === "web@right"));
+  assert.equal(dupes.length, 4, JSON.stringify(result.diagnostics, null, 2));
+});
+
 test("a resource whose product has no known asset mapping reports the code and the known-product list", () => {
   const doc = clone(load("reference-b.content.json"));
   doc.domain.partitions.rows[0].cells.area.resources[0].product = "aws.ec2-instance"; // not in assets/known-products.json

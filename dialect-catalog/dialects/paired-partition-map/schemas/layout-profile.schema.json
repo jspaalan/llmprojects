@@ -15,7 +15,7 @@
       "required": [
         "rowGap", "partitionInnerPadding", "cellPadding", "centerMinWidth",
         "scopeInset", "crosscutInset", "outsideStackGap", "outsideStackOffset",
-        "resourceGap", "labelGap", "domainPadding"
+        "resourceGap", "labelGap", "domainPadding", "outwardGap"
       ],
       "additionalProperties": false,
       "properties": {
@@ -62,6 +62,10 @@
         "domainPadding": {
           "type": "number", "minimum": 0,
           "description": "Milestone 4 addition. Px inset between the domain's own outer boundary and everything it contains (the scope-or-partitions block, plus outsideLeft/outsideRight stacks)."
+        },
+        "outwardGap": {
+          "type": "number", "minimum": 0,
+          "description": "Post-Milestone-4 addition (CONTRACT.md §2.12). Px between a row's outward resource(s) and the cell content on that same side."
         }
       }
     },

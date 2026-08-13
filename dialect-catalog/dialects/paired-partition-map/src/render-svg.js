@@ -125,6 +125,9 @@ export function renderSVGFromLayout(layout, presentation) {
     if (row.decoration) {
       renderResource(row.decoration, "crosscut-decoration", bareId(row.decoration.id), presentation, typography, elements);
     }
+    for (const box of [...row.outwardLeft, ...row.outwardRight]) {
+      renderResource(box, "outward-resource", bareId(box.id), presentation, typography, elements);
+    }
   }
 
   for (const box of layout.outsideLeft) renderResource(box, "outside-resource", bareId(box.id), presentation, typography, elements);

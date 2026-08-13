@@ -13,7 +13,8 @@
     "outsideStackOffset": 32,
     "resourceGap": 10,
     "labelGap": 6,
-    "domainPadding": 24
+    "domainPadding": 24,
+    "outwardGap": 14
   },
   "alignment": {
     "cellContentAlign": "center"

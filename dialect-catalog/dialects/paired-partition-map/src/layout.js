@@ -18,8 +18,12 @@
 //
 // Assumes `content` already passed validate-content.js (member ids resolve,
 // cardinalities are in bounds) - this module does not re-check those.
-import { collectRows } from "./model-walk.js";
+import { collectRows, outwardEntries } from "./model-walk.js";
 import { measureText, resolveMetrics } from "./measure.js";
+
+function groupHeight(measuredList, spacing) {
+  return measuredList.reduce((s, r) => s + r.height, 0) + Math.max(0, measuredList.length - 1) * spacing.resourceGap;
+}
 
 function measureResource(resource, metrics, spacing) {
   const iconSize = metrics.iconSizeForResource(resource.id);
@@ -65,15 +69,18 @@ export function computeLayout(content, layoutProfile, presentation) {
   const hasScope = !!domain.scope;
 
   const rowsInfo = collectRows(content);
-  const measuredRows = rowsInfo.map(({ row, cellAreas }) => {
+  const measuredRows = rowsInfo.map(({ row, path, cellAreas }) => {
     const mirroredEntry = cellAreas.find(c => c.mirrored);
     const leftEntry = mirroredEntry ?? cellAreas.find(c => c.side === "left");
     const rightEntry = mirroredEntry ?? cellAreas.find(c => c.side === "right");
+    const outward = outwardEntries(row, path).map(o => ({ ...measureResource(o.resource, metrics, spacing), suffix: o.mirrored ? `@${o.side}` : "", side: o.side }));
     return {
       row,
       mirrored: !!mirroredEntry,
       leftMeasured: leftEntry ? measureArea(leftEntry.area, metrics, spacing) : null,
-      rightMeasured: rightEntry ? measureArea(rightEntry.area, metrics, spacing) : null
+      rightMeasured: rightEntry ? measureArea(rightEntry.area, metrics, spacing) : null,
+      leftOutward: outward.filter(o => o.side === "left"),
+      rightOutward: outward.filter(o => o.side === "right")
     };
   });
 
@@ -88,13 +95,26 @@ export function computeLayout(content, layoutProfile, presentation) {
     if (mr.rightMeasured) globalCellWidth = Math.max(globalCellWidth, mr.rightMeasured.contentWidth + 2 * spacing.cellPadding);
   }
 
-  // Step 3: row height = max(left, right) - CONTRACT.md §2.5/§2.7, shared
-  // vertical coordinates even when one side is absent (its height still
-  // comes from whichever side IS present).
+  // CONTRACT.md §2.12: a row's outward resources sit at the partitions'
+  // OUTER edges (left partition's own left edge; right partition's own
+  // right edge), outside the cell content and any crosscut on that row.
+  // Global (not per-row) width, same reasoning as globalCellWidth - both
+  // partitions must stay equal-width and rectangular across every row.
+  let globalOutwardWidth = 0;
+  for (const mr of measuredRows) {
+    for (const r of [...mr.leftOutward, ...mr.rightOutward]) globalOutwardWidth = Math.max(globalOutwardWidth, r.width);
+  }
+  const outwardZoneWidth = globalOutwardWidth > 0 ? globalOutwardWidth + spacing.outwardGap : 0;
+
+  // Step 3: row height = max(left, right, outward) - CONTRACT.md §2.5/§2.7,
+  // shared vertical coordinates even when one side is absent (its height
+  // still comes from whichever side IS present).
   const rowHeights = measuredRows.map(mr => {
     const lh = mr.leftMeasured ? mr.leftMeasured.contentHeight + 2 * spacing.cellPadding : 0;
     const rh = mr.rightMeasured ? mr.rightMeasured.contentHeight + 2 * spacing.cellPadding : 0;
-    return Math.max(lh, rh);
+    const loh = groupHeight(mr.leftOutward, spacing);
+    const roh = groupHeight(mr.rightOutward, spacing);
+    return Math.max(lh, rh, loh, roh);
   });
 
   const centerResourcesRaw = domain.partitions.center ?? [];
@@ -129,7 +149,7 @@ export function computeLayout(content, layoutProfile, presentation) {
   if (hasScope) x += spacing.scopeInset;
 
   const partitionLeftX = x;
-  const partitionWidth = globalCellWidth + 2 * spacing.partitionInnerPadding;
+  const partitionWidth = globalCellWidth + 2 * spacing.partitionInnerPadding + outwardZoneWidth;
   const centerX = partitionLeftX + partitionWidth;
   const partitionRightX = centerX + centerWidth;
   const rightEdgeAfterPartitions = partitionRightX + partitionWidth;
@@ -223,8 +243,30 @@ export function computeLayout(content, layoutProfile, presentation) {
     return areaBox;
   }
 
-  const leftColumnX = partitionLeftX + spacing.partitionInnerPadding;
+  // Cell content hugs the CENTER-facing inner edge of each partition;
+  // outward resources (if any exist anywhere in the document) occupy a
+  // reserved zone at each partition's own OUTER edge instead - left cells
+  // shift right to make room, right cells stay put (their outward zone is
+  // further right, past the cell, already inside the widened partition).
+  const leftColumnX = partitionLeftX + spacing.partitionInnerPadding + outwardZoneWidth;
   const rightColumnX = partitionRightX + spacing.partitionInnerPadding;
+  const leftOutwardZoneX = partitionLeftX + spacing.partitionInnerPadding;
+
+  // CONTRACT.md §2.12: outward resources are vertically centered on their
+  // row (same centering approach as a member-hull crosscut's decoration),
+  // stacked if more than one, within the shared global zone width.
+  function placeOutwardGroup(measuredList, zoneX, zoneWidth, rowY, rowHeight, side) {
+    const totalHeight = groupHeight(measuredList, spacing);
+    let ry = rowY + rowHeight / 2 - totalHeight / 2;
+    return measuredList.map(r => {
+      const box = {
+        id: r.id + r.suffix, kind: "outward-resource", side, product: r.product, label: r.label,
+        x: zoneX + (zoneWidth - r.width) / 2, y: ry, width: r.width, height: r.height
+      };
+      ry += r.height + spacing.resourceGap;
+      return box;
+    });
+  }
 
   const rows = measuredRows.map((mr, i) => {
     const rowY = rowYs[i];
@@ -241,6 +283,9 @@ export function computeLayout(content, layoutProfile, presentation) {
       id: `${mr.row.id}-empty-right`, kind: "empty-cell",
       x: rightColumnX, y: rowY, width: globalCellWidth, height: rowHeight
     };
+
+    const outwardLeft = placeOutwardGroup(mr.leftOutward, leftOutwardZoneX, globalOutwardWidth, rowY, rowHeight, "left");
+    const outwardRight = placeOutwardGroup(mr.rightOutward, rightColumnX + globalCellWidth + spacing.outwardGap, globalOutwardWidth, rowY, rowHeight, "right");
 
     // Step 8: crosscut geometry from its bounds policy - CONTRACT.md §4.
     const crosscutSrc = mr.row.crosscuts?.[0];
@@ -285,7 +330,11 @@ export function computeLayout(content, layoutProfile, presentation) {
       }
     }
 
-    return { id: mr.row.id, y: rowY, height: rowHeight, left: leftSlot, right: rightSlot, crosscut: crosscutBox, decoration: decorationBox };
+    return {
+      id: mr.row.id, y: rowY, height: rowHeight, left: leftSlot, right: rightSlot,
+      crosscut: crosscutBox, decoration: decorationBox,
+      outwardLeft, outwardRight
+    };
   });
 
   // Step 9: outside stacks - CONTRACT.md §2.10. Stack items left-aligned
@@ -347,6 +396,7 @@ export function flatten(layout) {
     if (row.right.resources) out.push(...row.right.resources);
     if (row.crosscut) out.push(row.crosscut);
     if (row.decoration) out.push(row.decoration);
+    out.push(...row.outwardLeft, ...row.outwardRight);
   }
   out.push(...layout.outsideLeft, ...layout.outsideRight);
   return out;

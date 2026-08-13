@@ -32,6 +32,8 @@ a construct with no effect anywhere is a defect in the schema, not a valid row.
 | `crosscut.label` | none beyond type-check | may reserve space if the layout profile places the label outside the boundary (Reference B) | drawn as the crosscut's label |
 | `crosscut.decoration` | same as `resource.*` above | contributes an intrinsic box placed in the crosscut's own center strip (member-hull only) | drawn as an icon inside the hull's center strip |
 | `domain.outsideLeft[]` / `outsideRight[]` | length MUST be ≤ 6 (§8 OQ1) | stacked vertically outside the partition block, sized by their own resource intrinsic sizes | drawn as a vertical icon+label stack |
+| `row.outward` (added CONTRACT.md §2.12, 2026-08-13) | each side's list length MUST be ≤ 3; `mode: independent` requires ≥1 side present | reserves a global (all-rows) zone at each partition's own OUTER edge, widening `partitionWidth`; row height also grows to fit it if taller than the cell content | drawn as `data-kind="outward-resource"` icon+label, vertically centered on the row |
+| `row.outward` members vs. `crosscut.members` | a `crosscut.members` entry MUST NOT resolve to an `outward` resource - `authoredIdsInRow` deliberately excludes them (`src/model-walk.js`) | `outward` resources never contribute to a crosscut's member-hull bounding box | an `outward` resource is never enclosed by that row's crosscut, regardless of bounds policy |
 
 ## Layout profile schema
 
@@ -46,6 +48,7 @@ a construct with no effect anywhere is a defect in the schema, not a valid row.
 | `spacing.outsideStackGap` | MUST be ≥ 0 | vertical gap within one outside stack | (indirect) |
 | `spacing.outsideStackOffset` | MUST be > 0 | horizontal gap between an outside stack and the main block | (indirect) |
 | `alignment.cellContentAlign` | MUST be `start` or `center` | resolves resource placement when an area is larger than its resources' intrinsic size | (indirect) |
+| `spacing.outwardGap` (added 2026-08-13) | MUST be ≥ 0 | gap between a row's `outward` resource(s) and the cell content on that same side | (indirect) |
 
 ## Presentation profile schema
 
