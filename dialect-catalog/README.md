@@ -24,10 +24,12 @@ dialect-catalog/
         ├── TRACEABILITY.md          Milestone 2: surface construct -> effect table
         ├── schemas/                 Milestone 2: content/layout-profile/presentation-profile
         ├── assets/known-products.json   minimal product->asset registry (Milestone 3)
-        ├── src/                     Milestone 3: validate-content.js, validate-presentation.js
+        ├── src/                     validate-content.js, validate-presentation.js (M3);
+        │                            measure.js, layout.js (M4)
         ├── examples/                hand-authored fixtures: both references' content,
-        │                            one presentation profile
-        └── test/                    schema smoke tests + validator tests (npm test)
+        │                            an asymmetric-row fixture, one presentation profile,
+        │                            one layout profile
+        └── test/                    schema smoke tests + validator tests + layout tests (npm test)
 ```
 
 ## Status
@@ -52,7 +54,19 @@ dialect-catalog/
   Milestone 3 checklist category (two categories - invalid partition references, canvas
   infeasibility - don't apply to this dialect/this milestone's decisions, and are recorded as
   such rather than silently skipped).
+- **Milestone 4** (deterministic paired-partition layout) — done. `src/measure.js` (text-width
+  approximation + presentation-metric resolution, both explicitly documented as a stand-in for
+  a future real font-metrics backend) and `src/layout.js` (the full measurement -> row-height ->
+  equal-partition-width -> center-width -> grid-placement -> scope-frame -> crosscut-geometry ->
+  outside-stacks pipeline from the brief's own Milestone 4 sequence; step 10, canvas-limit
+  validation, is N/A per CONTRACT.md §6's resolved no-bound decision). A new
+  `examples/asymmetric-row.content.json` fixture (a missing right-cell resource) plus a default
+  layout profile. 16 new tests (46 total) checking actual CONTRACT.md invariants against computed
+  geometry — equal partition widths, shared row y/height even with an absent cell, member-hull
+  vs row-span crosscut bounds, scope excluding outside stacks, determinism, and that a paint-only
+  presentation change leaves geometry untouched while a metric-affecting one (icon size) doesn't.
 
-Next: Milestone 4 (deterministic paired-partition layout) — the first milestone that produces
-actual geometry, per the brief's own suggested measurement → row-height → partition-width →
-center-width → grid-placement → crosscut-geometry sequence.
+Next: Milestone 5 (the closed presentation subset) — two paint profiles sharing one metric
+profile must produce identical geometry hashes; a metric change must force remeasurement. The
+groundwork for this (metric vs. paint-only classification, `measure.js`'s presentation-metric
+resolution) already exists from Milestone 4.

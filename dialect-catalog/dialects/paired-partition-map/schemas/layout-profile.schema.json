@@ -14,7 +14,8 @@
       "type": "object",
       "required": [
         "rowGap", "partitionInnerPadding", "cellPadding", "centerMinWidth",
-        "scopeInset", "crosscutInset", "outsideStackGap", "outsideStackOffset"
+        "scopeInset", "crosscutInset", "outsideStackGap", "outsideStackOffset",
+        "resourceGap", "labelGap", "domainPadding"
       ],
       "additionalProperties": false,
       "properties": {
@@ -49,6 +50,18 @@
         "outsideStackOffset": {
           "type": "number", "exclusiveMinimum": 0,
           "description": "Horizontal px between an outside stack and the domain's main partition block."
+        },
+        "resourceGap": {
+          "type": "number", "minimum": 0,
+          "description": "Milestone 4 addition. Vertical px between stacked resources within one area, or between stacked before-rows center resources, or between a row's own content and the crosscut-decoration-adjacent center content - see Milestone 4's layout.js."
+        },
+        "labelGap": {
+          "type": "number", "minimum": 0,
+          "description": "Milestone 4 addition. Vertical px between an area's own label text and its first resource. Reused for the same small text-to-content gap wherever it recurs (Milestone 6+ may split this if a reference ever needs the two to differ)."
+        },
+        "domainPadding": {
+          "type": "number", "minimum": 0,
+          "description": "Milestone 4 addition. Px inset between the domain's own outer boundary and everything it contains (the scope-or-partitions block, plus outsideLeft/outsideRight stacks)."
         }
       }
     },

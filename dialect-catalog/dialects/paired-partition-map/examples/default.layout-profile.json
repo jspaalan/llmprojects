@@ -1,0 +1,21 @@
+{
+  "name": "default",
+  "dialect": "paired-partition-map",
+  "dialectVersion": "0.1",
+  "spacing": {
+    "rowGap": 24,
+    "partitionInnerPadding": 16,
+    "cellPadding": 12,
+    "centerMinWidth": 60,
+    "scopeInset": 20,
+    "crosscutInset": 8,
+    "outsideStackGap": 16,
+    "outsideStackOffset": 32,
+    "resourceGap": 10,
+    "labelGap": 6,
+    "domainPadding": 24
+  },
+  "alignment": {
+    "cellContentAlign": "center"
+  }
+}

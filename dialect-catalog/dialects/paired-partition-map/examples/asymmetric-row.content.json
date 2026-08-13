@@ -1,0 +1,51 @@
+{
+  "dialect": "paired-partition-map",
+  "dialectVersion": "0.1",
+  "domain": {
+    "label": "Region",
+    "partitions": {
+      "left": { "label": "Site A" },
+      "right": { "label": "Site B" },
+      "center": [
+        { "id": "gateway", "product": "aws.vpc-peering", "slot": "before-rows" }
+      ],
+      "rows": [
+        {
+          "id": "primary-only",
+          "cells": {
+            "mode": "independent",
+            "left": {
+              "id": "primary-db",
+              "label": "Primary database",
+              "resources": [
+                { "id": "db-primary", "product": "aws.aurora", "label": "Primary" }
+              ]
+            }
+          }
+        },
+        {
+          "id": "shared",
+          "cells": {
+            "mode": "mirrored",
+            "area": {
+              "id": "web-tier",
+              "label": "Web tier",
+              "resources": [
+                { "id": "web", "product": "aws.ec2", "label": "Web servers" }
+              ]
+            }
+          },
+          "crosscuts": [
+            {
+              "id": "asg-web",
+              "bounds": "member-hull",
+              "label": "Auto Scaling Group",
+              "members": ["web"],
+              "decoration": { "id": "asg-web-icon", "product": "aws.auto-scaling" }
+            }
+          ]
+        }
+      ]
+    }
+  }
+}
