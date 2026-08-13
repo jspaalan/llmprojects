@@ -1,0 +1,18 @@
+{
+  "name": "default",
+  "dialect": "domain-slices",
+  "dialectVersion": "0.1",
+  "spacing": {
+    "domainPadding": 24,
+    "sliceGap": 32,
+    "headerGap": 20,
+    "resourceGap": 24,
+    "labelGap": 6
+  },
+  "textBounds": {
+    "resource": {
+      "maxWidth": 160,
+      "maxLines": 4
+    }
+  }
+}

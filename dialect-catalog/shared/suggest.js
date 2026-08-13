@@ -1,6 +1,8 @@
-// A single "closest match" suggestion, shared by validate-content.js and
-// validate-presentation.js, for the brief §9 diagnostic requirement ("a
-// concise correction suggestion"). Real edit distance, not a substring
+// A single "closest match" suggestion, for the brief §9 diagnostic
+// requirement ("a concise correction suggestion") - dialect-agnostic (moved
+// here from paired-partition-map/src/ once a second dialect needed the
+// exact same logic, rather than duplicating it - see shared/text-layout.js's
+// header for the same reasoning). Real edit distance, not a substring
 // check - a substring check misses common single-character typos (e.g.
 // "color.txt" vs "color.text", the brief's own example category), which
 // defeats the entire point of offering a suggestion.

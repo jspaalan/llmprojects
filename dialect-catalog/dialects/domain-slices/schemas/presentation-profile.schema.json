@@ -1,0 +1,80 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://kaavando.dev/schemas/domain-slices/presentation-profile-0.1.schema.json",
+  "title": "domain-slices presentation profile v0.1",
+  "description": "Same closed-world, statically-validated, CSS-like vocabulary as paired-partition-map's own presentation-profile schema (see that file's header for the full reasoning) - deliberately not a shared schema file, since each dialect's selector/property vocabulary is its own closed set (CONTRACT.md §7: domain MUST be presentation-selectable and drawable here, unlike paired-partition-map's own undrawn domain).",
+  "type": "object",
+  "required": ["name", "dialect", "dialectVersion", "typography", "rules"],
+  "additionalProperties": false,
+  "properties": {
+    "name": { "type": "string", "minLength": 1 },
+    "dialect": { "const": "domain-slices" },
+    "dialectVersion": { "const": "0.1" },
+    "tokens": {
+      "type": "object",
+      "additionalProperties": { "type": "string", "minLength": 1 }
+    },
+    "typography": {
+      "type": "object",
+      "required": ["family", "size", "color"],
+      "additionalProperties": false,
+      "properties": {
+        "family": { "type": "string", "minLength": 1 },
+        "size": { "$ref": "#/$defs/lengthValue" },
+        "color": { "$ref": "#/$defs/colorValue" }
+      }
+    },
+    "rules": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/rule" }
+    }
+  },
+  "$defs": {
+    "length": {
+      "type": "string",
+      "pattern": "^[0-9]+(\\.[0-9]+)?px$"
+    },
+    "lengthValue": {
+      "oneOf": [{ "$ref": "#/$defs/length" }, { "$ref": "#/$defs/tokenRef" }]
+    },
+    "colorValue": {
+      "oneOf": [
+        { "type": "string", "pattern": "^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$" },
+        { "type": "string", "const": "transparent" },
+        { "$ref": "#/$defs/tokenRef" }
+      ]
+    },
+    "tokenRef": {
+      "type": "object",
+      "required": ["token"],
+      "additionalProperties": false,
+      "properties": { "token": { "type": "string", "minLength": 1 } }
+    },
+    "selector": {
+      "type": "string",
+      "pattern": "^(domain|resource)(\\.[a-zA-Z][a-zA-Z0-9_-]*)?(:[a-zA-Z][a-zA-Z0-9_-]*)?$",
+      "description": "domain-slices' own closed vocabulary: only `domain` and `resource` are drawable/selectable roles - no partition/center/scope/area/crosscut, none of which exist in this dialect's structural skeleton."
+    },
+    "rule": {
+      "type": "object",
+      "required": ["selector", "properties"],
+      "additionalProperties": false,
+      "properties": {
+        "selector": { "$ref": "#/$defs/selector" },
+        "properties": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "fill": { "$ref": "#/$defs/colorValue" },
+            "borderColor": { "$ref": "#/$defs/colorValue" },
+            "borderWidth": { "$ref": "#/$defs/lengthValue" },
+            "borderStyle": { "enum": ["solid", "dashed"] },
+            "accentColor": { "$ref": "#/$defs/colorValue" },
+            "icon": { "type": "string", "minLength": 1 },
+            "iconSize": { "$ref": "#/$defs/lengthValue" }
+          }
+        }
+      }
+    }
+  }
+}

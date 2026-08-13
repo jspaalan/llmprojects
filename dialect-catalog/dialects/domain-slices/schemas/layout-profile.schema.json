@@ -1,0 +1,60 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://kaavando.dev/schemas/domain-slices/layout-profile-0.1.schema.json",
+  "title": "domain-slices layout profile v0.1",
+  "description": "Spacing/sizing parameters the deterministic layout algorithm consumes - see paired-partition-map/schemas/layout-profile.schema.json's own header for why this is a separate reusable-theme-for-spacing concept from a presentation profile.",
+  "type": "object",
+  "required": ["name", "dialect", "dialectVersion", "spacing"],
+  "additionalProperties": false,
+  "properties": {
+    "name": { "type": "string", "minLength": 1 },
+    "dialect": { "const": "domain-slices" },
+    "dialectVersion": { "const": "0.1" },
+    "spacing": {
+      "type": "object",
+      "required": ["domainPadding", "sliceGap", "headerGap", "resourceGap", "labelGap"],
+      "additionalProperties": false,
+      "properties": {
+        "domainPadding": {
+          "type": "number", "minimum": 0,
+          "description": "Px inset between the domain's own outer boundary and everything it contains (header row + slices)."
+        },
+        "sliceGap": {
+          "type": "number", "minimum": 0,
+          "description": "Horizontal px between adjacent slices."
+        },
+        "headerGap": {
+          "type": "number", "minimum": 0,
+          "description": "Vertical px between the domain's own label/icon row and the slices' shared content top (CONTRACT.md §2.5/§2.8)."
+        },
+        "resourceGap": {
+          "type": "number", "minimum": 0,
+          "description": "Vertical px between stacked resources within one resources-mode slice."
+        },
+        "labelGap": {
+          "type": "number", "minimum": 0,
+          "description": "Vertical px between a resource's own icon and its label, and between the domain's own icon and its label."
+        }
+      }
+    },
+    "textBounds": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Same mechanism and reasoning as paired-partition-map's own textBounds (../../../shared/text-layout.js does the wrapping; this only says how much room a given element type gets) - included from v0.1 rather than added later, since this dialect's own reference content (Reference A's outer resource lists) already demonstrably needs it (\"AWS Identity and Access Management\" etc.).",
+      "properties": {
+        "resource": { "$ref": "#/$defs/textBoundsEntry" }
+      }
+    }
+  },
+  "$defs": {
+    "textBoundsEntry": {
+      "type": "object",
+      "required": ["maxWidth"],
+      "additionalProperties": false,
+      "properties": {
+        "maxWidth": { "type": "number", "exclusiveMinimum": 0 },
+        "maxLines": { "type": "integer", "minimum": 1, "maximum": 4, "default": 4 }
+      }
+    }
+  }
+}

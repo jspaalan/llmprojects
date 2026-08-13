@@ -7,7 +7,8 @@
   "scripts": {
     "test": "node --test",
     "golden:update": "node dialects/paired-partition-map/scripts/generate-golden.mjs",
-    "compare:references": "node dialects/paired-partition-map/scripts/compare-references.mjs"
+    "compare:references": "node dialects/paired-partition-map/scripts/compare-references.mjs",
+    "golden:update:domain-slices": "node dialects/domain-slices/scripts/generate-golden.mjs"
   },
   "devDependencies": {
     "ajv": "^8.20.0"

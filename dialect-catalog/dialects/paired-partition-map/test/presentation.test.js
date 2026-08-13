@@ -11,7 +11,7 @@ import path from "node:path";
 import { computeLayout, flatten } from "../src/layout.js";
 import { validatePresentation } from "../src/validate-presentation.js";
 import { validateContent } from "../src/validate-content.js";
-import { computedPropertiesFor, metricFingerprint, paintFingerprint, geometryHash } from "../src/presentation.js";
+import { computedPropertiesFor, metricFingerprint, paintFingerprint, geometryHash } from "../../../shared/presentation.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.join(here, "..");

@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 import { computeLayout, flatten } from "../src/layout.js";
-import { geometryHash } from "../src/presentation.js";
+import { geometryHash } from "../../../shared/presentation.js";
 import { validateContent } from "../src/validate-content.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));

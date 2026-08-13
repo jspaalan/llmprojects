@@ -1,0 +1,34 @@
+{
+  "dialect": "domain-slices",
+  "dialectVersion": "0.1",
+  "domain": {
+    "label": "AWS Cloud",
+    "icon": { "product": "aws.cloud" },
+    "slices": [
+      {
+        "id": "left",
+        "mode": "resources",
+        "resources": [
+          { "id": "peering", "product": "aws.vpc-peering", "label": "Peering" },
+          { "id": "route-tables", "product": "aws.route-table", "label": "Route tables" }
+        ]
+      },
+      {
+        "id": "vpc",
+        "mode": "embedded",
+        "embedded": { "ref": "vpc" }
+      },
+      {
+        "id": "right",
+        "mode": "resources",
+        "resources": [
+          { "id": "waf", "product": "aws.waf", "label": "AWS WAF" },
+          { "id": "s3-bucket", "product": "aws.s3", "label": "Amazon S3 Bucket" },
+          { "id": "es", "product": "aws.elasticsearch", "label": "Amazon ES" },
+          { "id": "iam", "product": "aws.iam", "label": "AWS Identity and Access Management" },
+          { "id": "iam-roles", "product": "aws.iam-roles", "label": "IAM roles and permissions" }
+        ]
+      }
+    ]
+  }
+}

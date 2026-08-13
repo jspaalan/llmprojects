@@ -1,0 +1,13 @@
+{
+  "$comment": "Minimal product->asset registry for this dialect's own reference (Reference A's outer resource lists) - see paired-partition-map/assets/known-products.json's identical header for why this is deliberately narrow, not a general AWS icon catalog. Not shared with paired-partition-map's own registry: each dialect owns its own asset layer (brief §7), even when composing the same source image.",
+  "products": [
+    "aws.vpc-peering",
+    "aws.route-table",
+    "aws.waf",
+    "aws.s3",
+    "aws.elasticsearch",
+    "aws.iam",
+    "aws.iam-roles",
+    "aws.cloud"
+  ]
+}

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { closest } from "../src/suggest.js";
+import { closest } from "../suggest.js";
 
 test("finds a single-character typo", () => {
   assert.equal(closest("color.txt", ["color.text", "color.public"]), "color.text");

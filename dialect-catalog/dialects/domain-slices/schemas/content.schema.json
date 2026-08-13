@@ -1,0 +1,94 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://kaavando.dev/schemas/domain-slices/content-0.1.schema.json",
+  "title": "domain-slices content v0.1",
+  "description": "Authored semantic content: a domain divided into left-to-right slices, each either a plain resource list or a reference to an already-rendered embedded diagram (CONTRACT.md §4 - composition happens at the SVG level, never here). See CONTRACT.md and paired-partition-map/schemas/content.schema.json's own header for the content/layout/presentation/assets split this mirrors.",
+  "type": "object",
+  "required": ["dialect", "dialectVersion", "domain"],
+  "additionalProperties": false,
+  "properties": {
+    "dialect": { "const": "domain-slices" },
+    "dialectVersion": { "const": "0.1" },
+    "domain": { "$ref": "#/$defs/domain" }
+  },
+  "$defs": {
+    "id": {
+      "type": "string",
+      "pattern": "^[a-zA-Z][a-zA-Z0-9_-]*$"
+    },
+    "product": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_-]*\\.[a-z][a-z0-9._-]*$",
+      "description": "Namespaced product identity, e.g. aws.vpc-peering - see paired-partition-map's identical field for the same reasoning (never a presentation choice)."
+    },
+    "resource": {
+      "type": "object",
+      "required": ["id", "product"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "product": { "$ref": "#/$defs/product" },
+        "label": { "type": "string", "minLength": 1 }
+      }
+    },
+    "slice": {
+      "description": "CONTRACT.md §2.3: exactly one of resources/embedded, never both, never neither.",
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["id", "mode", "resources"],
+          "additionalProperties": false,
+          "properties": {
+            "id": { "$ref": "#/$defs/id" },
+            "mode": { "const": "resources" },
+            "resources": { "type": "array", "items": { "$ref": "#/$defs/resource" }, "maxItems": 6 }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["id", "mode", "embedded"],
+          "additionalProperties": false,
+          "properties": {
+            "id": { "$ref": "#/$defs/id" },
+            "mode": { "const": "embedded" },
+            "embedded": {
+              "type": "object",
+              "required": ["ref"],
+              "additionalProperties": false,
+              "properties": {
+                "ref": {
+                  "$ref": "#/$defs/id",
+                  "description": "CONTRACT.md §2.7: resolved at render time against the renderSVG() call's own `embeds` map, not checked here or by the content validator - a dangling ref is a render-time error, not a content-validity error (analogous to an external file reference elsewhere on disk)."
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "domain": {
+      "type": "object",
+      "required": ["slices"],
+      "additionalProperties": false,
+      "properties": {
+        "label": { "type": "string", "minLength": 1 },
+        "icon": {
+          "type": "object",
+          "required": ["product"],
+          "additionalProperties": false,
+          "properties": {
+            "product": { "$ref": "#/$defs/product" }
+          },
+          "description": "CONTRACT.md §2.8 - drawn once, above/outside every slice, not associated with any one slice."
+        },
+        "slices": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/slice" },
+          "minItems": 1,
+          "maxItems": 5,
+          "description": "CONTRACT.md §2.2/§3: 1-5, provisional headroom over Reference A's 3."
+        }
+      }
+    }
+  }
+}

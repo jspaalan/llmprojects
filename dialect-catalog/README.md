@@ -21,28 +21,40 @@ dialect-catalog/
 │   ├── text-layout.js               measurement + word-wrap/truncation, pure/bundlable (no Node built-ins)
 │   ├── embed-font.js                base64 @font-face embedding (Node fs - runs at render time)
 │   ├── fonts/inter/                 the one curated, license-cleared embedded font (SOURCE.md)
-│   └── test/text-layout.test.js     dialect-agnostic unit tests
+│   ├── suggest.js, diagnostics.js   edit-distance suggestions, structured diagnostic shape
+│   ├── presentation.js              style resolution + metric/paint fingerprints + geometry hash
+│   └── test/                        dialect-agnostic unit tests for all of the above
 └── dialects/
-    └── paired-partition-map/        the first dialect (brief's "Immediate next actions" #1)
-        ├── manifest.json            name, version, milestone status
-        ├── CONTRACT.md              Milestone 1: the normative visual contract
-        ├── TRACEABILITY.md          Milestone 2: surface construct -> effect table
-        ├── SVG-CONTRACT.md          Milestone 6: the verified SVG output subset
-        ├── schemas/                 Milestone 2: content/layout-profile/presentation-profile
-        ├── assets/known-products.json   minimal product->asset registry (Milestone 3)
-        ├── src/                     validate-content.js, validate-presentation.js (M3);
-        │                            measure.js, layout.js (M4); presentation.js (M5);
-        │                            render-svg.js, svg-observer.js (M6);
-        │                            assertion-kernel.js, predicates.js (M7)
-        ├── testlib/generators.js    Milestone 8: seeded generator + shrinker (test support -
-        │                            deliberately NOT under test/, see its own header)
-        ├── scripts/generate-golden.mjs   Milestone 8: regenerates test/golden/*.svg (manual only)
-        ├── examples/                hand-authored fixtures: both references' content,
-        │                            an asymmetric-row fixture, two presentation profiles
-        │                            (aws-light/aws-dark, sharing metrics), one layout profile
-        └── test/                    schema smoke + validator + layout + presentation + SVG
-                                       observer + assertion-kernel/predicate + property/metamorphic
-                                       + golden/*.svg tests (npm test)
+    ├── paired-partition-map/        the first dialect (brief's "Immediate next actions" #1)
+    │   ├── manifest.json            name, version, milestone status
+    │   ├── CONTRACT.md              Milestone 1: the normative visual contract
+    │   ├── TRACEABILITY.md          Milestone 2: surface construct -> effect table
+    │   ├── SVG-CONTRACT.md          Milestone 6: the verified SVG output subset
+    │   ├── schemas/                 Milestone 2: content/layout-profile/presentation-profile
+    │   ├── assets/known-products.json   minimal product->asset registry (Milestone 3)
+    │   ├── src/                     validate-content.js, validate-presentation.js (M3);
+    │   │                            measure.js, layout.js (M4); render-svg.js, svg-observer.js (M6);
+    │   │                            assertion-kernel.js, predicates.js (M7)
+    │   ├── testlib/generators.js    Milestone 8: seeded generator + shrinker (test support -
+    │   │                            deliberately NOT under test/, see its own header)
+    │   ├── scripts/                 generate-golden.mjs, compare-references.mjs (manual only)
+    │   ├── examples/                hand-authored fixtures: both references' content (plus a
+    │   │                            VPC-only variant for domain-slices' composed reproduction),
+    │   │                            an asymmetric-row fixture, two presentation profiles
+    │   │                            (aws-light/aws-dark, sharing metrics), one layout profile
+    │   └── test/                    schema smoke + validator + layout + presentation + SVG
+    │                                  observer + assertion-kernel/predicate + property/metamorphic
+    │                                  + golden/*.svg tests (npm test)
+    └── domain-slices/               the second dialect - proves the catalog's own composability
+        ├── manifest.json            thesis by embedding paired-partition-map@0.1 UNMODIFIED
+        ├── CONTRACT.md              Milestone 1: left-to-right slices, each a resource list or
+        ├── TRACEABILITY.md          an embedded diagram (SVG-level composition, CONTRACT.md §4)
+        ├── SVG-CONTRACT.md          nested <svg> as one opaque nested element, own id-space
+        ├── schemas/, assets/, src/  same layered structure as paired-partition-map, much smaller
+        ├── testlib/compose-reference-a.js   renders the VPC diagram, then embeds it - shared by
+        │                                    scripts/generate-golden.mjs and test/*.test.js
+        └── examples/, test/         reference-a.content.json (left: Peering/Route tables; center:
+                                       embedded VPC; right: 5 resources) + its own test suite
 ```
 
 ## Status
@@ -220,17 +232,33 @@ Three items, in the order the designer chose:
    - `npm run compare:references` (added alongside this work) renders and rasterizes both
      reference fixtures side by side with the ORIGINAL AWS images, on demand, for exactly this
      kind of visual review.
-3. **A second, composable dialect for the outer "AWS Cloud" domain — next.** Reference A's outer
-   black-bordered box with 3 vertical slices (each either a plain resource list or an embedded
+3. **A second, composable dialect for the outer "AWS Cloud" domain — done.** `dialects/
+   domain-slices/` (own CONTRACT.md/TRACEABILITY.md/SVG-CONTRACT.md/schemas/validator/layout/
+   renderer, same milestone process as `paired-partition-map`). Reference A's outer
+   black-bordered box + 3 left-to-right slices (a plain resource list, or an embedded
    sub-diagram) is a distinct dialect, not a `paired-partition-map@0.1` change -
-   `paired-partition-map@0.1` already IS the correct shape for the inner "VPC" sub-image and stays
-   untouched/immutable. Composition happens at the SVG level: each dialect compiles independently
-   to its own standalone SVG (unchanged pipeline), and the outer dialect measures the nested
-   SVG's own `width`/`height` and embeds it as `<svg x=".." y=".." width=".." height="..">` -
-   no `transform` attribute, staying inside SVG-CONTRACT.md §3's existing "no transforms" rule.
-   `paired-partition-map@0.1`'s own `outsideLeft`/`outsideRight` stay as they are, unreplaced -
-   not every diagram needs to be embedded in an outer one.
+   `paired-partition-map@0.1` stays completely unmodified, its own `outsideLeft`/`outsideRight`
+   unreplaced (not every diagram needs to be embedded in an outer one). Composition happens at
+   the SVG level exactly as planned: `paired-partition-map` compiles a "VPC-only" variant of
+   Reference A (`examples/reference-a-vpc-only.content.json` - the same content, outsideLeft/
+   outsideRight removed since domain-slices now supplies that as its own left/right slices) to a
+   completely standalone SVG through its unmodified pipeline; `domain-slices` receives that
+   SVG's own `{width, height, svg}` via an explicit `embeds` map at render time
+   (`computeLayout`/`renderSVG`'s 4th parameter, never part of content/layout/presentation) and
+   inlines it as `<svg id=".." data-kind="slice-embedded" x=".." y="..">` - own width/height/
+   content untouched, no `transform` (SVG-CONTRACT.md §2-3). `testlib/compose-reference-a.js`
+   wires this end to end; `npm run golden:update:domain-slices` regenerates the composed golden.
+   Three genuinely reusable pieces (not dialect-specific after all) moved to `shared/` while
+   building this: `suggest.js`/`diagnostics.js` (Levenshtein suggestions, the diagnostic shape)
+   and `presentation.js` (style resolution, metric/paint fingerprints, geometry hash) - all three
+   turned out to depend on nothing but each dialect's own already-identical selector/rule shape,
+   so duplicating them into `domain-slices/src/` would have been exactly the copy-paste the
+   `shared/` approach exists to avoid. The very first full rasterized composition (Inkscape,
+   `npm run compare:references`-style side-by-side against the real image) worked structurally
+   on the first try - left/embedded-VPC/right slices, header icon + label, all correctly
+   positioned - proving the brief's own composability thesis (§1) end to end, not just on paper.
 4. **Network ACL (CONTRACT.md's Open Question 3) — last, deliberately.** Left open on purpose
-   until (3) lands, since it may turn out to need `outward` itself, a new per-cell-top decoration
-   slot, or something informed by whichever of those arrives first. See CONTRACT.md's
-   2026-08-13 Addendum.
+   until now-that-(3)-has-landed can inform it, since it may turn out to need `outward` itself
+   (`paired-partition-map` CONTRACT.md §2.12), a new per-cell-top decoration slot, or a
+   `domain-slices`-style embedded micro-diagram per cell. Not yet started - see CONTRACT.md's
+   2026-08-13 Addendum for the reasoning on why this one stayed last.
