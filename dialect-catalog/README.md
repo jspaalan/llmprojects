@@ -29,11 +29,15 @@ dialect-catalog/
         │                            measure.js, layout.js (M4); presentation.js (M5);
         │                            render-svg.js, svg-observer.js (M6);
         │                            assertion-kernel.js, predicates.js (M7)
+        ├── testlib/generators.js    Milestone 8: seeded generator + shrinker (test support -
+        │                            deliberately NOT under test/, see its own header)
+        ├── scripts/generate-golden.mjs   Milestone 8: regenerates test/golden/*.svg (manual only)
         ├── examples/                hand-authored fixtures: both references' content,
         │                            an asymmetric-row fixture, two presentation profiles
         │                            (aws-light/aws-dark, sharing metrics), one layout profile
-        └── test/                    schema smoke + validator + layout + presentation +
-                                       SVG observer + assertion-kernel/predicate tests (npm test)
+        └── test/                    schema smoke + validator + layout + presentation + SVG
+                                       observer + assertion-kernel/predicate + property/metamorphic
+                                       + golden/*.svg tests (npm test)
 ```
 
 ## Status
@@ -113,6 +117,37 @@ dialect-catalog/
   (93 total): kernel primitives get dialect-agnostic unit tests; every predicate gets both a
   valid-fixture pass AND a deliberately corrupted-SVG mutant it must catch (hard constraint #12).
 
-Next: Milestone 8 (mutation, property-based, and visual testing) - generated programs within the
-dialect's hard limits, metamorphic transformations (partition swap, label-length changes), and
-pinned SVG-to-PNG golden tests reviewed on both geometry and visual diff.
+- **Milestone 8** (mutation, property-based, and visual testing) — done, and the last milestone
+  in the brief's Part II. Three pieces:
+  - `testlib/generators.js`: a from-scratch seeded generator (mulberry32 PRNG - no `fast-check`
+    available in this environment) producing documents that stay within CONTRACT.md §3's bounded
+    parameters by construction, plus a real `shrink()` loop (row/outside-stack/resource-removal
+    candidates, tried until the property stops failing). `test/property.test.js` runs 60 seeds
+    through every Milestone 7 predicate plus determinism, and proves the shrinker itself works
+    by shrinking a deliberately false property to a 1-row, no-outside-stack minimal repro (hard
+    constraint #12's "test the tests" methodology, same as Milestones 3/6/7).
+  - `test/metamorphic.test.js` (brief §16): JSON key-order independence, removing a row's other
+    side preserves the remaining side's geometry, shrinking a non-width-determining label leaves
+    every other row byte-identical, and a hand-rolled `swapPartitions()` transform proves
+    independent-mode content and outside stacks move sides correctly under a partition swap.
+    ("A paint-only theme change preserves the geometry hash" was already covered by Milestone 5.)
+  - `test/golden.test.js` + `test/golden/*.svg`: pinned golden files, scoped honestly to
+    SVG-text-level (deterministic, CI-safe, no external binaries) rather than true SVG-to-PNG
+    pixel diffing - the brief's own open questions leave the normalizer/rasterizer choice
+    unresolved, and this project doesn't otherwise depend on one. The three goldens WERE
+    rasterized and visually reviewed with Inkscape before being committed (this repo's own
+    "render and actually look" lesson), which is exactly how Milestone 8's own regeneration
+    script caught a second real bug: `scripts/generate-golden.mjs` originally lived under
+    `test/`, and node's test runner treats every file in a directory literally named `test` as a
+    test file - so it was silently re-executing (and rewriting the goldens) on every `npm test`
+    run, which would have let a real regression quietly "fix" its own golden. Moved out to
+    `scripts/` + `testlib/` (test/generators.js had the identical problem).
+  16 new tests (107 total, two fewer than the raw file count would suggest since
+  `generate-golden.mjs`/`generators.js` no longer masquerade as tests).
+
+All eight milestones from the brief's Part II are now done. What's NOT yet true, per the brief's
+own "Definition of done for the first research prototype": no `selection-card` (the brief §3
+catalog-browsing artifact), no immutable version-publishing workflow, no second dialect to prove
+the catalog pattern generalizes, and golden testing stops at SVG text rather than rasterized
+pixels. `paired-partition-map@0.1` is a complete, tested, honestly-scoped first slice of the
+pipeline the brief describes - not yet a published catalog entry.

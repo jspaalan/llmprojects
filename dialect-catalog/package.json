@@ -5,7 +5,8 @@
   "type": "module",
   "description": "Prototype for doc/spec/llm_generated_diagram_dsl_system_brief.md's catalog-of-narrow-diagram-DSLs approach - see README.md.",
   "scripts": {
-    "test": "node --test"
+    "test": "node --test",
+    "golden:update": "node dialects/paired-partition-map/scripts/generate-golden.mjs"
   },
   "devDependencies": {
     "ajv": "^8.20.0"

@@ -11,7 +11,7 @@
     "5_presentation": "done",
     "6_svg_output_contract": "done",
     "7_assertion_kernel": "done",
-    "8_mutation_and_visual_tests": "not-started"
+    "8_mutation_and_visual_tests": "done"
   },
   "references": [
     "../../doc/spec/diagram-analysis-sources/cloud-vpc-multi-az/aws-cloud-vpc-example.png",
@@ -30,5 +30,7 @@
   "render": "src/render-svg.js",
   "observer": "src/svg-observer.js",
   "assertionKernel": "src/assertion-kernel.js",
-  "predicates": "src/predicates.js"
+  "predicates": "src/predicates.js",
+  "golden": "test/golden/",
+  "generators": "testlib/generators.js"
 }
