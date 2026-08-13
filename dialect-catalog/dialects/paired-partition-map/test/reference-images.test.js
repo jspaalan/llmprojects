@@ -1,0 +1,150 @@
+// Verifies examples/reference-a.content.json and reference-b.content.json
+// against CONTRACT.md §7's own traceability spot-check table, row by row -
+// the exit criterion for Milestone 1 ("a human can classify every intended
+// element in both reference diagrams using the contract") re-expressed as
+// an executable check, so a future content-fixture edit can't silently
+// drift away from what the two real AWS reference images actually show.
+// content.schema.json cardinality/structure is already covered elsewhere
+// (content-schema.test.js, validate-content.test.js) - this file checks
+// CONTENT (labels, products, which construct each maps to), not shape.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import path from "node:path";
+import { validateContent } from "../src/validate-content.js";
+import { computeLayout } from "../src/layout.js";
+import { renderSVG } from "../src/render-svg.js";
+import { observeSVG } from "../src/svg-observer.js";
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const root = path.join(here, "..");
+const load = name => JSON.parse(readFileSync(path.join(root, "examples", name), "utf8"));
+
+const layoutProfile = load("default.layout-profile.json");
+const presentation = load("aws-light.presentation.json");
+
+function row(content, id) {
+  return content.domain.partitions.rows.find(r => r.id === id);
+}
+
+test("Reference A content matches CONTRACT.md §7's traceability table, element by element", () => {
+  const content = load("reference-a.content.json");
+  assert.deepEqual(validateContent(content).diagnostics, []);
+  const d = content.domain;
+
+  assert.equal(d.label, "AWS Cloud", `domain`);
+  assert.equal(d.scope.label, "Production VPC", `scope`);
+
+  assert.equal(d.partitions.center.length, 1);
+  assert.deepEqual(
+    { product: d.partitions.center[0].product, label: d.partitions.center[0].label, slot: d.partitions.center[0].slot },
+    { product: "aws.elastic-load-balancing", label: "Application Load Balancer", slot: "before-rows" }
+  );
+
+  assert.equal(d.partitions.left.label, "Availability Zone 1");
+  assert.equal(d.partitions.right.label, "Availability Zone 2");
+
+  // Row 1 ("Public subnet" / "EC2 instances (Web)"): area inside cell each,
+  // resource inside area, member-hull crosscut ("Auto Scaling Group").
+  const publicRow = row(content, "public");
+  assert.equal(publicRow.cells.mode, "mirrored");
+  assert.equal(publicRow.cells.area.label, "Public subnet");
+  assert.equal(publicRow.cells.area.resources[0].label, "EC2 instances (Web)");
+  assert.equal(publicRow.crosscuts[0].bounds, "member-hull");
+  assert.equal(publicRow.crosscuts[0].label, "Auto Scaling Group");
+
+  // Row 2 ("Private subnet (Application)" / "EC2 instances (App)"): same
+  // shape, also member-hull.
+  const applicationRow = row(content, "application");
+  assert.equal(applicationRow.cells.area.label, "Private subnet (Application)");
+  assert.equal(applicationRow.cells.area.resources[0].label, "EC2 instances (App)");
+  assert.equal(applicationRow.crosscuts[0].bounds, "member-hull");
+
+  // Row 3 ("Private subnet (DB)" / "Amazon Aurora"): CONTRACT.md §7 - "no
+  // crosscut on this row, confirms crosscuts are optional per row."
+  const databaseRow = row(content, "database");
+  assert.equal(databaseRow.cells.area.label, "Private subnet (DB)");
+  assert.equal(databaseRow.cells.area.resources[0].label, "Amazon Aurora");
+});
+
+test("Reference A: row 'database' really has no crosscut (not just an empty array vs. undefined quirk)", () => {
+  const content = load("reference-a.content.json");
+  const databaseRow = row(content, "database");
+  assert.ok(!databaseRow.crosscuts || databaseRow.crosscuts.length === 0);
+});
+
+test("Reference A: outside stacks match CONTRACT.md §7 exactly (2 left, 5 right - Open Question 1's count)", () => {
+  const content = load("reference-a.content.json");
+  assert.deepEqual(content.domain.outsideLeft.map(r => r.label), ["Peering", "Route tables"]);
+  assert.deepEqual(content.domain.outsideRight.map(r => r.label), [
+    "AWS WAF", "Amazon S3 Bucket", "Amazon ES", "AWS Identity and Access Management", "IAM roles and permissions"
+  ]);
+});
+
+test("Reference A: the 'Network ACL' icons are absent, per CONTRACT.md Open Question 3's resolution (out of scope for v0.1)", () => {
+  const content = load("reference-a.content.json");
+  const allProducts = JSON.stringify(content); // cheap but complete: no resource anywhere uses aws.network-acl
+  assert.ok(!allProducts.includes("aws.network-acl"), "reference-a.content.json must not silently reintroduce Network ACL resources without revisiting OQ3");
+
+  // Cross-check at the rendered/observed level too, not just the source
+  // JSON - proves the omission actually holds all the way through the
+  // pipeline, not just in the content file.
+  const scene = observeSVG(renderSVG(content, layoutProfile, presentation));
+  assert.ok(!scene.elements.some(e => e.id.includes("network-acl") || e.variant === "network-acl"));
+});
+
+test("Reference B content matches CONTRACT.md §7's traceability table, element by element", () => {
+  const content = load("reference-b.content.json");
+  assert.deepEqual(validateContent(content).diagnostics, []);
+  const d = content.domain;
+
+  assert.equal(d.scope.label, "VPC");
+
+  // "two stacked center icons... both slot: before-rows"
+  assert.equal(d.partitions.center.length, 2);
+  assert.ok(d.partitions.center.every(r => r.slot === "before-rows"));
+
+  // "Availability Zone x2 (identical label) - confirms partition labels MAY be identical"
+  assert.equal(d.partitions.left.label, "Availability Zone");
+  assert.equal(d.partitions.right.label, "Availability Zone");
+  assert.equal(d.partitions.left.label, d.partitions.right.label);
+
+  const publicRow = row(content, "public");
+  assert.equal(publicRow.cells.area.label, "Public subnet");
+  assert.equal(publicRow.cells.area.resources[0].label, "Web servers");
+  assert.equal(publicRow.crosscuts[0].bounds, "row-span");
+  assert.equal(publicRow.crosscuts[0].label, "Security group");
+
+  const privateRow = row(content, "private");
+  assert.equal(privateRow.cells.area.label, "Private subnet");
+  assert.equal(privateRow.cells.area.resources[0].label, "Database servers");
+  assert.equal(privateRow.crosscuts[0].bounds, "row-span");
+  assert.equal(privateRow.crosscuts[0].label, "Security group");
+});
+
+test("Reference B: outside stack matches CONTRACT.md §7 exactly ('S3 gateway' + bucket icon, outsideLeft only, no outsideRight)", () => {
+  const content = load("reference-b.content.json");
+  assert.equal(content.domain.outsideLeft.length, 2);
+  assert.ok(content.domain.outsideLeft.some(r => r.product === "aws.s3"), "the unlabeled S3 bucket icon");
+  assert.ok(content.domain.outsideLeft.some(r => r.label === "S3 gateway"));
+  assert.equal(content.domain.outsideRight, undefined);
+});
+
+for (const [name, file] of [["Reference A", "reference-a.content.json"], ["Reference B", "reference-b.content.json"]]) {
+  test(`${name}: every crosscut's bounds type actually produces the geometry CONTRACT.md §4 describes for that type`, () => {
+    const content = load(file);
+    const layout = computeLayout(content, layoutProfile, presentation);
+    for (const r of layout.rows) {
+      if (!r.crosscut) continue;
+      if (r.crosscut.bounds === "row-span") {
+        // spans the full row - at least as wide as one full partition column plus the center gap
+        assert.ok(r.crosscut.width >= layout.partitions.left.width + layout.partitions.center.width);
+      } else {
+        // member-hull - strictly narrower than the full row span
+        const fullRowWidth = (layout.partitions.right.x + layout.partitions.right.width) - layout.partitions.left.x;
+        assert.ok(r.crosscut.width < fullRowWidth);
+      }
+    }
+  });
+}

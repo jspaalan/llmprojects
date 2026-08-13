@@ -151,3 +151,16 @@ catalog-browsing artifact), no immutable version-publishing workflow, no second 
 the catalog pattern generalizes, and golden testing stops at SVG text rather than rasterized
 pixels. `paired-partition-map@0.1` is a complete, tested, honestly-scoped first slice of the
 pipeline the brief describes - not yet a published catalog entry.
+
+**Fidelity to the two real reference images.** `test/reference-images.test.js` checks
+`examples/reference-a.content.json`/`-b.content.json` against CONTRACT.md §7's own traceability
+table row by row (every label, product, and crosscut-bounds type it names), plus a rendered/
+observed-scene cross-check that the Network ACL omission (Open Question 3) really holds all the
+way through the pipeline, not just in the source JSON. `scripts/compare-references.mjs`
+(`npm run compare:references`) renders and rasterizes both fixtures and places each next to the
+ORIGINAL AWS reference image (`doc/spec/diagram-analysis-sources/cloud-vpc-multi-az/`) via
+ImageMagick's `montage`, for on-demand visual review - output goes to the gitignored
+`visual-review/` directory, not committed. Fixed-icon/asset rendering (the actual AWS pictograms)
+is out of scope for v0.1 (assets are a registry of product->name mappings, not rasterized icons -
+see `assets/known-products.json`), so the side-by-side will never match pixel-for-pixel; it
+verifies structural/layout fidelity, not iconography.
