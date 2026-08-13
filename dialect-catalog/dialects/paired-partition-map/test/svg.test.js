@@ -40,6 +40,23 @@ test("a presentation rule's fill:\"transparent\" is serialized as SVG fill=\"non
   assert.doesNotMatch(partitionTag, /fill="transparent"/);
 });
 
+// Regression test for a real bug found by rasterizing and looking (this
+// repo's CLAUDE.md lesson again, this time from a colleague's screenshot
+// rather than our own spot-check): every <text> is missing
+// dominant-baseline, so SVG's default "alphabetic" baseline treats y as the
+// text BASELINE rather than the box top layout.js computed - glyphs render
+// well above the intended position, landing flush against (or above) the
+// enclosing area's own top edge instead of respecting cellPadding.
+test("every <text> element sets dominant-baseline=\"hanging\" and text-anchor=\"start\" so y/x are its box's top-left, not the glyph baseline (SVG-CONTRACT.md §6)", () => {
+  const svg = renderSVG(load("reference-b.content.json"), layoutProfile, presentation);
+  const textTags = svg.match(/<text[^>]*>/g);
+  assert.ok(textTags.length > 0);
+  for (const tag of textTags) {
+    assert.match(tag, /dominant-baseline="hanging"/, tag);
+    assert.match(tag, /text-anchor="start"/, tag);
+  }
+});
+
 test("src/svg-observer.js imports nothing from the production geometry modules (hard constraint #9)", () => {
   const src = readFileSync(path.join(root, "src/svg-observer.js"), "utf8");
   const importSpecifiers = [...src.matchAll(/^\s*import\b.*?from\s+["']([^"']+)["']/gm)].map(m => m[1]);

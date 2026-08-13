@@ -61,9 +61,19 @@ function rectTag(box, kind, variant, styleAttrs, row) {
   return `<rect id="${esc(box.id)}" data-kind="${esc(kind)}"${variantAttr}${rowAttr} x="${n(box.x)}" y="${n(box.y)}" width="${n(box.width)}" height="${n(box.height)}" ${styleAttrs} />`;
 }
 
+// labelBox.y is the TOP of the label's measured ink box (measure.js/
+// layout.js's whole box model is top-left-origin throughout). SVG's <text>
+// y defaults to the BASELINE, not the box top - without dominant-baseline
+// set explicitly, glyphs render well above the intended y, which is exactly
+// this repo's own documented standalone-SVG lesson (CLAUDE.md: "text-anchor,
+// dominant-baseline... must be set as inline presentation attributes,
+// never left to rely on styles.css") showing up in a new place. `hanging`
+// anchors the text's top (not its baseline) to y, matching our box model;
+// `text-anchor="start"` is set explicitly for the same reason, even though
+// it also happens to be the SVG default for x.
 function textTag(id, kind, variant, labelBox, text, typography) {
   const variantAttr = variant ? ` data-variant="${esc(variant)}"` : "";
-  return `<text id="${esc(id)}" data-kind="${esc(kind)}"${variantAttr} data-width="${n(labelBox.width)}" data-height="${n(labelBox.height)}" x="${n(labelBox.x)}" y="${n(labelBox.y)}" font-family="${esc(typography.family)}" font-size="${n(typography.size)}" fill="${esc(typography.color)}">${esc(text)}</text>`;
+  return `<text id="${esc(id)}" data-kind="${esc(kind)}"${variantAttr} data-width="${n(labelBox.width)}" data-height="${n(labelBox.height)}" x="${n(labelBox.x)}" y="${n(labelBox.y)}" dominant-baseline="hanging" text-anchor="start" font-family="${esc(typography.family)}" font-size="${n(typography.size)}" fill="${esc(typography.color)}">${esc(text)}</text>`;
 }
 
 // Renders a resource as one rect spanning its full box (icon rasterization

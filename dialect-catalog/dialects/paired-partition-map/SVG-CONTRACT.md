@@ -21,7 +21,7 @@ their own observer support.
 |---|---|---|
 | `<svg>` | Root; canvas bounds | `width`, `height`, `xmlns`, `viewBox` |
 | `<rect>` | Every box (domain frame excluded - see §2), area, partition, center, scope, crosscut, resource icon placeholder | `id`, `data-kind`, `data-variant`?, `x`, `y`, `width`, `height`, `fill`, `stroke`, `stroke-width`, `stroke-dasharray`? |
-| `<text>` | Every label (area/resource/etc.) | `id`, `data-kind`, `data-width`, `data-height`, `x`, `y`, `font-family`, `font-size`, `fill` |
+| `<text>` | Every label (area/resource/etc.) | `id`, `data-kind`, `data-width`, `data-height`, `x`, `y`, `dominant-baseline`, `text-anchor`, `font-family`, `font-size`, `fill` |
 
 No other element is permitted: no `<g>` (no transforms in v0.1 - see §3), no `<path>`/`<line>`/
 `<image>` (no edges, no real icon rasterization yet), no `<script>`, `<animate>`/`<animateTransform>`,
@@ -85,6 +85,13 @@ the diagram, so the observer can validate text placement without re-measuring gl
 Revisit together if/when a real text-measurement backend is integrated - at that point
 `data-width`/`data-height` should be dropped in favor of the observer measuring the rendered
 `<text>` itself (closer to brief §10's spirit of an independent observation boundary).
+
+Every `<text>` MUST carry `dominant-baseline="hanging"` and `text-anchor="start"` explicitly.
+`x`/`y` are always the top-left corner of the label's own box (this dialect's whole geometry
+model is top-left-origin) - SVG's default text baseline is NOT the box top, so omitting
+`dominant-baseline` renders glyphs noticeably above the intended position (a real bug found by
+rasterizing and looking, not by any test: a label ended up flush against its enclosing area's
+top edge instead of respecting `cellPadding`).
 
 ## 7. Paint properties
 
