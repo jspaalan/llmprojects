@@ -87,6 +87,14 @@ references instantiate it; no element in either reference falls outside this ske
     position, not just an omission) and MUST NOT be enclosed by that row's crosscut, regardless of
     bounds policy. `mode: mirrored` instantiates one authored list at both edges (`@left`/`@right`
     suffix, same convention as `cell each`); `mode: independent` allows each side its own list.
+13. **(Added post-freeze, 2026-08-14 — OQ3, resolved. See Addendum below.)** An `area` MAY
+    declare a single `decoration`: one small icon badge at the area's own top-right corner
+    (Reference A's per-cell "Network ACL" icon, one per cell, every row). Unlike
+    `crosscut.decoration`, an area's own `decoration` MUST NOT affect that area's intrinsic
+    width or height (it is a paint-layer overlay positioned relative to the area's already-computed
+    box, not flow content the area sizes itself around) and MUST NOT be eligible as a
+    `crosscut.members` entry on that row, for the same reason `outward` resources aren't (§2.12) -
+    it plays no role in whatever a crosscut on this row is grouping.
 
 ## 3. Bounded parameters (dialect hard limits — MUST be enforced, values are provisional)
 
@@ -99,6 +107,7 @@ references instantiate it; no element in either reference falls outside this ske
 | `outside right` items | 5 | 0 | 0–6 (resolved OQ1, 2026-08-12) |
 | Cells per row | 2 (both present, both refs, every row) | 2 | 0–2 (both absent forbidden, §2.6) |
 | `outward` resources per side, per row | 1 (NAT gateway) | 0 | 0–3 (added post-freeze, §2.12 - 1 observed, headroom to 3) |
+| `decoration` per area | 1 (Network ACL, every cell) | 0 | 0–1 (hard cap, not a range - §2.13: exactly one badge or none, no evidence of more) |
 | Canvas | ~1650×1330 (A, approx., unscaled source) | ~610×420 (B) | unbounded in v0.1 — see §6 |
 
 ## 4. Crosscut variants (MUST support exactly these two in v0.1)
@@ -166,7 +175,7 @@ members cannot be reconciled into one hull), not a canvas ceiling.
 | A: "EC2 instances (Web)" | `resource` inside `area` | |
 | A: dashed "Auto Scaling Group" boxes (rows 1–2) | `crosscut`, `bounds: member-hull` | |
 | A: "Amazon Aurora" (row 3) | `resource`, no crosscut on this row | confirms crosscuts are optional per row |
-| A: "Network ACL" icons (one per partition, per row) | **unclassified — see Open Question 3** | still deferred, see Addendum — planned last, after §2.12 and the second dialect |
+| A: "Network ACL" icons (one per partition, per row) | `area.decoration` | resolved 2026-08-14, §2.13 - see Addendum |
 | A: "NAT gateway" icons (one per AZ, "Public subnet" row only) | `outward`, `mode: mirrored` | added post-freeze, §2.12 |
 | A: "Peering", "Route tables" | `outside left` resources | |
 | A: "AWS WAF", "S3 Bucket", "ES", "IAM", IAM-checklist | `outside right` resources | 5 items — see Open Question 1 |
@@ -193,9 +202,11 @@ wording, rather than silently folded into an existing construct.
 the designer's explicit call was not to add this constraint speculatively at all, only once a
 real need forces the question. See the rewritten §6.
 
-**OQ3 — Per-cell decoration icons (Reference A's "Network ACL"). RESOLVED: accepted as
-proposed (option 1, out of scope for v0.1).** A v0.1 fixture reproducing Reference A MAY omit
-these icons without being considered a failed reproduction.
+**OQ3 — Per-cell decoration icons (Reference A's "Network ACL"). RESOLVED 2026-08-14 (superseding
+the 2026-08-12 "option 1, out of scope" call below): option 2, a new per-area `decoration`
+slot.** See §2.13 and the 2026-08-14 Addendum entry below for why the original "out of scope"
+call didn't hold up once revisited, and why option 2 (not option 3, the `center`/`slot`
+generalization) was the one actually built.
 
 <details>
 <summary>Original open-question text (kept for context)</summary>
@@ -262,3 +273,23 @@ dialect (see `README.md`'s roadmap) FIRST, then return to Network ACL last - it 
 need `outward` itself, a per-cell-top decoration slot (OQ3's original option 2), or something
 informed by whichever of those two lands first. Deciding now would risk designing it against
 stale assumptions.
+
+## Addendum (2026-08-14): Network ACL, resolved last as planned
+
+With §2.12 (`outward`) and `domain-slices@0.1` both done, Network ACL turned out to need neither:
+it isn't anchored at a partition's own outer edge like `outward` (it sits at each individual
+cell's own top-right corner, not the partition's), and it's far too small/single-purpose to
+justify `domain-slices`-style embedding (that mechanism composes whole diagrams, not one badge
+icon). **OQ3's own original option 2** - a narrowly-scoped per-cell decoration slot, no
+label-wrapping/sizing complexity beyond an icon-only resource - turned out to be exactly right
+once actually attempted, which is precisely why it was worth waiting for `outward`/`domain-slices`
+to land first rather than guessing: their absence would have made option 2 look more attractive
+than it needed to be (a designer might have reached for it to cover a need `outward` was actually
+the better fit for, had `outward` not already existed to compare against).
+
+**§2.13 `area.decoration`.** One optional resource per `area`, positioned at that area's own
+top-right corner, inset by `cellPadding` on both edges - a paint-layer overlay that never affects
+the area's own measured width/height (unlike `crosscut.decoration`, which sits in a dedicated
+column the layout already reserves space for). Reference A's fixture now declares this on all
+three of its areas (`public-subnet`, `private-subnet-app`, `private-subnet-db`), matching "one per
+cell in every row" from the original open-question text precisely.

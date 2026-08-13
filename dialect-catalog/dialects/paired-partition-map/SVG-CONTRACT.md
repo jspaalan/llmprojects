@@ -66,7 +66,7 @@ SVG has no native "this rect represents an area vs. a crosscut" concept, and inf
 (a real independence leak, not just a style nit). Every element instead carries an explicit
 `data-kind` attribute - one of `partition | center | scope | area | crosscut |
 crosscut-decoration | resource | center-resource | outside-resource | outward-resource |
-area-label | resource-label` - and, where a presentation selector would target it by variant
+area-decoration | area-label | resource-label` - and, where a presentation selector would target it by variant
 (`area.<id>`, `crosscut.<id>`, `resource.<id>`), a `data-variant` attribute carrying that bare
 (pre-suffix) id. This is itself part of the verified subset, not an implementation leak: a
 conformant renderer for this dialect MUST emit these two attributes exactly as specified here.

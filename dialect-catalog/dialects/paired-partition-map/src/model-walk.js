@@ -83,6 +83,7 @@ export function collectFinalIds(doc) {
     for (const s of suffix) {
       add(area.id ? area.id + s : null, "area", `${path}/id`);
       (area.resources ?? []).forEach((resource, i) => add(resource.id + s, "resource", `${path}/resources/${i}/id`));
+      if (area.decoration) add(area.decoration.id + s, "resource", `${path}/decoration/id`);
     }
   }
   (doc.domain?.partitions?.center ?? []).forEach((resource, i) =>
@@ -108,6 +109,7 @@ export function collectResources(doc) {
   const out = [];
   for (const { area, path } of collectRows(doc).flatMap(r => r.cellAreas)) {
     (area.resources ?? []).forEach((resource, i) => out.push({ resource, path: `${path}/resources/${i}` }));
+    if (area.decoration) out.push({ resource: area.decoration, path: `${path}/decoration` });
   }
   (doc.domain?.partitions?.center ?? []).forEach((resource, i) =>
     out.push({ resource, path: `/domain/partitions/center/${i}` }));

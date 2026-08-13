@@ -257,8 +257,21 @@ Three items, in the order the designer chose:
    `npm run compare:references`-style side-by-side against the real image) worked structurally
    on the first try - left/embedded-VPC/right slices, header icon + label, all correctly
    positioned - proving the brief's own composability thesis (§1) end to end, not just on paper.
-4. **Network ACL (CONTRACT.md's Open Question 3) — last, deliberately.** Left open on purpose
-   until now-that-(3)-has-landed can inform it, since it may turn out to need `outward` itself
-   (`paired-partition-map` CONTRACT.md §2.12), a new per-cell-top decoration slot, or a
-   `domain-slices`-style embedded micro-diagram per cell. Not yet started - see CONTRACT.md's
-   2026-08-13 Addendum for the reasoning on why this one stayed last.
+4. **Network ACL (CONTRACT.md's Open Question 3) — done.** Waiting for (1)-(3) to land first paid
+   off: it needed neither `outward` (not anchored at a partition's own outer edge - it's per-cell)
+   nor `domain-slices`-style embedding (far too small/single-purpose for whole-diagram
+   composition). OQ3's own original option 2 - a narrowly-scoped `area.decoration` badge, no
+   label-wrapping complexity beyond an icon-only resource - turned out to be exactly right once
+   actually attempted (CONTRACT.md §2.13, 2026-08-14 Addendum). One real bug found by rasterizing
+   and looking, twice: the first placement (fully inside the area's top-right corner, at the same
+   height as the area's own label) clipped the label text of whichever area's label happens to be
+   the widest content in the whole document - that specific area has zero horizontal slack on its
+   label line by construction, so anything sharing that line collides with it. A visual "looks
+   fine" check on the WRONG row initially missed this; a targeted geometry regression test
+   (`row.left.decoration` vs `row.left.labelBox`, asserting no vertical overlap) caught it for
+   real, and rasterizing the actually-affected row confirmed the clipped text directly. Fixed by
+   straddling the area's own top border (not sitting fully inside it) with a smaller,
+   independently-configurable default icon size (`DEFAULT_DECORATION_ICON_SIZE = 24`, vs. 48 for
+   primary resources) sized so the badge's vertical span provably never reaches where the label
+   begins. All eight original brief-derived milestones' worth of scope for `paired-partition-map`,
+   plus all three of this round's post-v0.1 items, are now done.

@@ -28,7 +28,7 @@ function rectsOverlap(a, b) {
 // here since flatten() only emits area+resource pairs from DIFFERENT
 // rows/sides, whose bounding boxes should never intersect.)
 function assertNoIllegalOverlaps(layout) {
-  const boxes = flatten(layout).filter(b => ["area", "resource", "outside-resource", "center-resource", "crosscut-decoration", "outward-resource"].includes(b.kind));
+  const boxes = flatten(layout).filter(b => ["area", "resource", "outside-resource", "center-resource", "crosscut-decoration", "outward-resource", "area-decoration"].includes(b.kind));
   for (let i = 0; i < boxes.length; i++) {
     for (let j = i + 1; j < boxes.length; j++) {
       const a = boxes[i], b = boxes[j];
@@ -135,6 +135,25 @@ test("CONTRACT.md §2.12: outward resources (NAT gateway) sit at each partition'
   const cc = row.crosscut;
   assert.ok(natLeft.x + natLeft.width <= cc.x || natLeft.x >= cc.x + cc.width, "left NAT gateway must not overlap the crosscut hull");
   assert.ok(natRight.x + natRight.width <= cc.x || natRight.x >= cc.x + cc.width, "right NAT gateway must not overlap the crosscut hull");
+});
+
+// Regression test for a real bug found by rasterizing and looking: for
+// whichever area's own label is the widest content in the whole document
+// (the one that sets globalCellWidth for every area), the label already
+// fills its line edge to edge with zero horizontal slack - a decoration
+// badge sharing that same vertical band clipped the label's last few
+// characters. CONTRACT.md §2.13's fix: straddle the area's own top border
+// instead, so the badge's y-range never overlaps the label's y-range.
+test("CONTRACT.md §2.13: an area's decoration never vertically overlaps that area's own label, even for the label that defines globalCellWidth", () => {
+  const layout = computeLayout(load("reference-a.content.json"), layoutProfile, presentation);
+  for (const row of layout.rows) {
+    for (const side of [row.left, row.right]) {
+      if (!side.decoration || !side.labelBox) continue;
+      const d = side.decoration, l = side.labelBox;
+      const verticalOverlap = d.y < l.y + l.height && l.y < d.y + d.height;
+      assert.equal(verticalOverlap, false, `"${side.id}"'s decoration and label must not share a vertical band`);
+    }
+  }
 });
 
 test("CONTRACT.md §2.12: a document with an outward resource has WIDER partitions than the same content without one", () => {

@@ -60,6 +60,10 @@
           "type": "array",
           "items": { "$ref": "#/$defs/resource" },
           "default": []
+        },
+        "decoration": {
+          "allOf": [{ "$ref": "#/$defs/resource" }],
+          "description": "CONTRACT.md §2.13 (OQ3, resolved 2026-08-13): a single small icon badge at the area's own top-right corner - Reference A's per-cell 'Network ACL' icon. Deliberately icon-first (a label is schema-permitted but not evidenced by either reference and not given any wrapping/sizing budget - see layout.js). Does not affect the area's own intrinsic width/height (a paint-layer overlay, not flow content) and, unlike crosscut.decoration, is NOT eligible as a crosscut.members entry (model-walk.js's authoredIdsInRow) - it plays no role in whatever a crosscut on this row is grouping."
         }
       }
     },

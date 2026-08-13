@@ -82,16 +82,23 @@ test("Reference A: outside stacks match CONTRACT.md §7 exactly (2 left, 5 right
   ]);
 });
 
-test("Reference A: the 'Network ACL' icons are absent, per CONTRACT.md Open Question 3's resolution (out of scope for v0.1)", () => {
+test("Reference A: every area has exactly one 'Network ACL' decoration, per CONTRACT.md §2.13 (OQ3, resolved 2026-08-14)", () => {
   const content = load("reference-a.content.json");
-  const allProducts = JSON.stringify(content); // cheap but complete: no resource anywhere uses aws.network-acl
-  assert.ok(!allProducts.includes("aws.network-acl"), "reference-a.content.json must not silently reintroduce Network ACL resources without revisiting OQ3");
+  const areas = [
+    content.domain.partitions.rows.find(r => r.id === "public").cells.area,
+    content.domain.partitions.rows.find(r => r.id === "application").cells.area,
+    content.domain.partitions.rows.find(r => r.id === "database").cells.area
+  ];
+  for (const area of areas) {
+    assert.equal(area.decoration?.product, "aws.network-acl", `area "${area.id}" is missing its Network ACL decoration`);
+  }
 
   // Cross-check at the rendered/observed level too, not just the source
-  // JSON - proves the omission actually holds all the way through the
-  // pipeline, not just in the content file.
+  // JSON - proves it actually holds all the way through the pipeline, one
+  // per mirrored side (so 6 total: 3 areas x @left/@right).
   const scene = observeSVG(renderSVG(content, layoutProfile, presentation));
-  assert.ok(!scene.elements.some(e => e.id.includes("network-acl") || e.variant === "network-acl"));
+  const decorations = scene.elements.filter(e => e.kind === "area-decoration");
+  assert.equal(decorations.length, 6, JSON.stringify(decorations.map(d => d.id)));
 });
 
 test("Reference B content matches CONTRACT.md §7's traceability table, element by element", () => {

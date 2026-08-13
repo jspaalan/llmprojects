@@ -20,7 +20,8 @@
               "label": "Public subnet",
               "resources": [
                 { "id": "web", "product": "aws.ec2", "label": "EC2 instances (Web)" }
-              ]
+              ],
+              "decoration": { "id": "public-subnet-nacl", "product": "aws.network-acl" }
             }
           },
           "crosscuts": [
@@ -48,7 +49,8 @@
               "label": "Private subnet (Application)",
               "resources": [
                 { "id": "app", "product": "aws.ec2", "label": "EC2 instances (App)" }
-              ]
+              ],
+              "decoration": { "id": "private-subnet-app-nacl", "product": "aws.network-acl" }
             }
           },
           "crosscuts": [
@@ -70,7 +72,8 @@
               "label": "Private subnet (DB)",
               "resources": [
                 { "id": "db", "product": "aws.aurora", "label": "Amazon Aurora" }
-              ]
+              ],
+              "decoration": { "id": "private-subnet-db-nacl", "product": "aws.network-acl" }
             }
           }
         }

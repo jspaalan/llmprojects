@@ -33,7 +33,7 @@ function satisfiesAllProperties(doc) {
     equalPartitionWidth(scene).pass &&
     rowCellsAligned(scene).pass &&
     noOverlap(scene, ["area"]).pass &&
-    noOverlap(scene, ["resource", "center-resource", "outside-resource", "crosscut-decoration", "outward-resource"]).pass
+    noOverlap(scene, ["resource", "center-resource", "outside-resource", "crosscut-decoration", "outward-resource", "area-decoration"]).pass
   );
 }
 

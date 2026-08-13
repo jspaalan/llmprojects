@@ -19,7 +19,7 @@
 // Assumes `content` already passed validate-content.js (member ids resolve,
 // cardinalities are in bounds) - this module does not re-check those.
 import { collectRows, outwardEntries } from "./model-walk.js";
-import { measureText, measureWrappedText, resolveMetrics } from "./measure.js";
+import { measureText, measureWrappedText, resolveMetrics, DEFAULT_DECORATION_ICON_SIZE } from "./measure.js";
 
 function groupHeight(measuredList, spacing) {
   return measuredList.reduce((s, r) => s + r.height, 0) + Math.max(0, measuredList.length - 1) * spacing.resourceGap;
@@ -34,8 +34,8 @@ function groupHeight(measuredList, spacing) {
 // When textBounds is null (profile predates this field, or the dialect
 // author chose not to set one), labels stay single-line/unbounded -
 // existing profiles/fixtures behave exactly as before.
-function measureResource(resource, metrics, spacing, textBounds) {
-  const iconSize = metrics.iconSizeForResource(resource.id);
+function measureResource(resource, metrics, spacing, textBounds, iconSizeFallback) {
+  const iconSize = metrics.iconSizeForResource(resource.id, iconSizeFallback);
   let labelBox = null;
   let labelLines = null;
   if (resource.label) {
@@ -68,7 +68,11 @@ function measureArea(area, metrics, spacing, textBounds) {
     (labelBox ? labelBox.height + spacing.labelGap : 0) +
     resources.reduce((s, r) => s + r.height, 0) +
     Math.max(0, resources.length - 1) * spacing.resourceGap;
-  return { id: area.id, label: area.label ?? null, labelBox, resources, contentWidth, contentHeight };
+  // CONTRACT.md §2.13: a top-right corner badge, NOT flow content - never
+  // measured into contentWidth/contentHeight above, per the schema's own
+  // "does not affect the area's own intrinsic width/height" note.
+  const decoration = area.decoration ? measureResource(area.decoration, metrics, spacing, null, DEFAULT_DECORATION_ICON_SIZE) : null;
+  return { id: area.id, label: area.label ?? null, labelBox, resources, decoration, contentWidth, contentHeight };
 }
 
 // "center" both axes per layout-profile.schema.json's own description of
@@ -256,9 +260,28 @@ export function computeLayout(content, layoutProfile, presentation) {
       ry += r.height + spacing.resourceGap;
       return box;
     });
+    // CONTRACT.md §2.13: a top-right badge straddling the area's own top
+    // border (y centered ON boxY, not inset below it) - closer to how
+    // Reference A actually draws it, and NOT incidentally: for whichever
+    // area's own label is the widest content in the whole document (the one
+    // that sets globalCellWidth for every area), that label already fills
+    // its line edge to edge with zero horizontal slack, so a badge sharing
+    // that same vertical band inevitably clips it (found visually - the
+    // very first version sat fully inside the corner, at the label's own
+    // height, and did exactly that). Straddling the border instead keeps
+    // the badge's vertical span entirely above where the label starts
+    // (boxY + cellPadding), so their x-ranges can overlap harmlessly since
+    // their y-ranges never do.
+    const decorationBox = measured.decoration
+      ? {
+          id: measured.decoration.id + suffix, kind: "area-decoration", product: measured.decoration.product, label: measured.decoration.label,
+          x: boxX + boxW - spacing.cellPadding - measured.decoration.width, y: boxY - measured.decoration.height / 2,
+          width: measured.decoration.width, height: measured.decoration.height
+        }
+      : null;
     const areaBox = {
       id: measured.id + suffix, kind: "area", label: measured.label,
-      x: boxX, y: boxY, width: boxW, height: boxH, labelBox, resources
+      x: boxX, y: boxY, width: boxW, height: boxH, labelBox, resources, decoration: decorationBox
     };
     authoredMap[measured.id] = areaBox;
     areaBox.authoredMap = authoredMap;
@@ -416,6 +439,8 @@ export function flatten(layout) {
     out.push(row.left, row.right);
     if (row.left.resources) out.push(...row.left.resources);
     if (row.right.resources) out.push(...row.right.resources);
+    if (row.left.decoration) out.push(row.left.decoration);
+    if (row.right.decoration) out.push(row.right.decoration);
     if (row.crosscut) out.push(row.crosscut);
     if (row.decoration) out.push(row.decoration);
     out.push(...row.outwardLeft, ...row.outwardRight);

@@ -16,6 +16,14 @@ export { LINE_HEIGHT_EM };
 
 export const DEFAULT_FONT_SIZE = 16;
 export const DEFAULT_ICON_SIZE = 48;
+// CONTRACT.md §2.13: an area.decoration badge straddles the area's own top
+// border, so its default size must fit within the available clearance
+// above where the area's own label begins (boxY + cellPadding) without
+// resorting to a wider straddle than the layout profile's rowGap leaves
+// room for - see layout.js's placeArea for the exact math. Deliberately
+// smaller than DEFAULT_ICON_SIZE regardless: a "Network ACL" badge is
+// visually a small compliance/networking marker, not a primary resource.
+export const DEFAULT_DECORATION_ICON_SIZE = 24;
 
 // Unbounded, single-line measurement - still used for area/crosscut labels,
 // which have no `textBounds` entry (and hence no wrapping) yet; see
@@ -58,10 +66,15 @@ export function resolveMetrics(presentation) {
   const fontSize = presentation ? resolveLength(presentation.typography?.size, tokens, DEFAULT_FONT_SIZE) : DEFAULT_FONT_SIZE;
   const rules = presentation?.rules ?? [];
 
-  function iconSizeForResource(resourceId) {
+  // `fallback` lets a caller ask for a different default when no
+  // presentation rule overrides it - CONTRACT.md §2.13's area.decoration
+  // badge is deliberately smaller by default than a primary resource icon
+  // (see DEFAULT_DECORATION_ICON_SIZE below), while still respecting an
+  // explicit `resource.<id>` rule if a profile author sets one.
+  function iconSizeForResource(resourceId, fallback = DEFAULT_ICON_SIZE) {
     const rule = rules.find(r => r.selector === `resource.${resourceId}`);
     const raw = rule?.properties?.iconSize;
-    return raw !== undefined ? resolveLength(raw, tokens, DEFAULT_ICON_SIZE) : DEFAULT_ICON_SIZE;
+    return raw !== undefined ? resolveLength(raw, tokens, fallback) : fallback;
   }
 
   return { fontSize, iconSizeForResource };

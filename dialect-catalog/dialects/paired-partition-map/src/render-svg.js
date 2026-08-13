@@ -135,6 +135,9 @@ export function renderSVGFromLayout(layout, presentation) {
       for (const resource of side.resources) {
         renderResource(resource, "resource", bareId(resource.id), presentation, typography, elements);
       }
+      if (side.decoration) {
+        renderResource(side.decoration, "area-decoration", bareId(side.decoration.id), presentation, typography, elements);
+      }
     }
     if (row.crosscut) {
       const variant = row.crosscut.id;
