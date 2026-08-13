@@ -55,9 +55,10 @@ function paintAttrs(selectorKind, variant, presentation) {
   return `fill="${esc(fill)}" stroke="${esc(stroke)}" stroke-width="${esc(strokeWidth)}"${dash}`;
 }
 
-function rectTag(box, kind, variant, styleAttrs) {
+function rectTag(box, kind, variant, styleAttrs, row) {
   const variantAttr = variant ? ` data-variant="${esc(variant)}"` : "";
-  return `<rect id="${esc(box.id)}" data-kind="${esc(kind)}"${variantAttr} x="${n(box.x)}" y="${n(box.y)}" width="${n(box.width)}" height="${n(box.height)}" ${styleAttrs} />`;
+  const rowAttr = row ? ` data-row="${esc(row)}"` : "";
+  return `<rect id="${esc(box.id)}" data-kind="${esc(kind)}"${variantAttr}${rowAttr} x="${n(box.x)}" y="${n(box.y)}" width="${n(box.width)}" height="${n(box.height)}" ${styleAttrs} />`;
 }
 
 function textTag(id, kind, variant, labelBox, text, typography) {
@@ -101,7 +102,7 @@ export function renderSVGFromLayout(layout, presentation) {
     for (const side of [row.left, row.right]) {
       if (side.kind === "empty-cell") continue;
       const variant = bareId(side.id);
-      elements.push(rectTag(side, "area", variant, paintAttrs("area", variant, presentation)));
+      elements.push(rectTag(side, "area", variant, paintAttrs("area", variant, presentation), row.id));
       if (side.labelBox) elements.push(textTag(`${side.id}-label`, "area-label", variant, side.labelBox, side.label, typography));
       for (const resource of side.resources) {
         renderResource(resource, "resource", bareId(resource.id), presentation, typography, elements);
@@ -109,7 +110,7 @@ export function renderSVGFromLayout(layout, presentation) {
     }
     if (row.crosscut) {
       const variant = row.crosscut.id;
-      elements.push(rectTag(row.crosscut, "crosscut", variant, paintAttrs("crosscut", variant, presentation)));
+      elements.push(rectTag(row.crosscut, "crosscut", variant, paintAttrs("crosscut", variant, presentation), row.id));
     }
     if (row.decoration) {
       renderResource(row.decoration, "crosscut-decoration", bareId(row.decoration.id), presentation, typography, elements);

@@ -27,12 +27,13 @@ dialect-catalog/
         ├── assets/known-products.json   minimal product->asset registry (Milestone 3)
         ├── src/                     validate-content.js, validate-presentation.js (M3);
         │                            measure.js, layout.js (M4); presentation.js (M5);
-        │                            render-svg.js, svg-observer.js (M6)
+        │                            render-svg.js, svg-observer.js (M6);
+        │                            assertion-kernel.js, predicates.js (M7)
         ├── examples/                hand-authored fixtures: both references' content,
         │                            an asymmetric-row fixture, two presentation profiles
         │                            (aws-light/aws-dark, sharing metrics), one layout profile
         └── test/                    schema smoke + validator + layout + presentation +
-                                       SVG observer tests (npm test)
+                                       SVG observer + assertion-kernel/predicate tests (npm test)
 ```
 
 ## Status
@@ -97,6 +98,21 @@ dialect-catalog/
   attribute, a missing id, an injected `<script>` tag, a `transform=` attribute, a duplicate id)
   without touching `content`/`layoutProfile`/`presentation` is caught by the observer every time.
 
-Next: Milestone 7 (the universal visual assertion kernel) — a small box-relation algebra
-(inside/disjoint/touches/aligned/etc.) built on top of `svg-observer.js`'s scene model, then the
-standard diagram predicates. Milestone 8 (mutation/property/golden testing) follows after that.
+- **Milestone 7** (the universal visual assertion kernel) — done. `src/assertion-kernel.js`: a
+  dialect-agnostic box-relation algebra (`inside`/`contains`/`intersects`/`disjoint`/`touches`/
+  `clearance`/`leftOf`/`rightOf`/`above`/`below`/`alignedX`/`alignedY`) operating on
+  `svg-observer.js`'s *observed* scene, not `layout.js`'s production object - real verification,
+  not the compiler grading its own homework. `src/predicates.js`: five CONTRACT.md-derived
+  predicates (`equalPartitionWidth`, `rowCellsAligned`, `noOverlap`, `crosscutContainsMembers`,
+  `scopeExcludesOutside`) built ONLY by composing kernel primitives, replacing the bespoke
+  overlap/alignment math earlier milestones' tests wrote by hand. Added `data-row` to
+  SVG-CONTRACT.md so row-alignment checks don't have to infer row membership from id shape.
+  The brief's own "standard diagram predicates" list (valid-target-contact, arrowhead-fits,
+  distinct-target-routes, etc.) is entirely edge/marker-specific and, like Milestone 6's observer
+  scope, has no target in an edge-free dialect (CONTRACT.md §5) - noted, not built. 22 new tests
+  (93 total): kernel primitives get dialect-agnostic unit tests; every predicate gets both a
+  valid-fixture pass AND a deliberately corrupted-SVG mutant it must catch (hard constraint #12).
+
+Next: Milestone 8 (mutation, property-based, and visual testing) - generated programs within the
+dialect's hard limits, metamorphic transformations (partition swap, label-length changes), and
+pinned SVG-to-PNG golden tests reviewed on both geometry and visual diff.

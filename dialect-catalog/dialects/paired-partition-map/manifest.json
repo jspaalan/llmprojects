@@ -10,7 +10,7 @@
     "4_layout": "done",
     "5_presentation": "done",
     "6_svg_output_contract": "done",
-    "7_assertion_kernel": "not-started",
+    "7_assertion_kernel": "done",
     "8_mutation_and_visual_tests": "not-started"
   },
   "references": [
@@ -28,5 +28,7 @@
   "presentation": "src/presentation.js",
   "svgContract": "SVG-CONTRACT.md",
   "render": "src/render-svg.js",
-  "observer": "src/svg-observer.js"
+  "observer": "src/svg-observer.js",
+  "assertionKernel": "src/assertion-kernel.js",
+  "predicates": "src/predicates.js"
 }

@@ -84,6 +84,7 @@ export function observeSVG(svgText) {
       id: attrs.id,
       kind: attrs["data-kind"],
       variant: attrs["data-variant"] ?? null,
+      row: attrs["data-row"] ?? null,
       tag,
       x, y, width, height,
       text: textContent !== undefined ? unescapeXmlText(textContent) : null

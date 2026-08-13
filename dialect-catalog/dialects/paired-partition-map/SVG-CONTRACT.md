@@ -66,6 +66,16 @@ resource-label` - and, where a presentation selector would target it by variant
 (pre-suffix) id. This is itself part of the verified subset, not an implementation leak: a
 conformant renderer for this dialect MUST emit these two attributes exactly as specified here.
 
+**Milestone 7 addition:** `area` and `crosscut` elements additionally carry `data-row`, the
+owning row's own authored id (CONTRACT.md's row model - `predicates.js`'s row-alignment
+predicate groups elements by this attribute rather than inferring row membership from `id`
+shape, for the same independence reason `data-kind`/`data-variant` exist). A row's empty-cell
+slot (CONTRACT.md §2.7) is not drawn as any element at all (there is nothing to give it a fill/
+stroke/label), so `data-row` grouping only ever finds the side(s) that actually have content -
+row-alignment predicates can verify two present sides agree, but cannot yet visually assert
+anything about a row with only one side present. Recorded as a known limitation, not silently
+elided.
+
 ## 6. Text handling
 
 No real glyph/font-metrics library is wired up yet (measure.js's own documented limitation -
