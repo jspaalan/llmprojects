@@ -314,9 +314,28 @@ export function computeLayout(content, layoutProfile, presentation) {
     let ry = boxY + spacing.cellPadding + dy;
     let labelBox = null;
     let headerIcon = null;
+    // A header (icon+label, OR the plain label-only title every area had
+    // before iconLabelLayout existed) is the area's own top-left TITLE, not
+    // "cell content" - cellContentAlign's own schema description scopes it
+    // to "a cell's RESOURCES" specifically, so a header must stay pinned at
+    // the area's own inset corner (boxX/boxY + cellPadding) regardless of
+    // `align`, never picking up alignOffset's dx/dy the way resources
+    // legitimately do below. Found as a real, MEASURED bug, not a taste
+    // call: reference-a.content.json's own public-subnet/private-subnet-db
+    // areas (each narrower than their sibling private-subnet-app, which
+    // sets the shared column width every area stretches to) had their
+    // header drift 25-41px right of the area's own left edge before this
+    // fix - present even for the plain label-only case, predating the
+    // icon+label feature entirely and never caught because no existing test
+    // checked a header's position against its own area's corner, only
+    // against its own label (icon-label-layout.test.js's prior "vertically
+    // centered against its label" test used a single-area fixture with no
+    // sibling to create the width difference that exposes this).
+    const headerX = boxX + spacing.cellPadding;
+    const headerY = boxY + spacing.cellPadding;
     if (measured.header) {
       const h = measured.header;
-      headerIcon = { id: `${measured.id}${suffix}-icon`, kind: "area-icon", product: h.iconProduct, x: contentX, y: ry, width: h.iconSize, height: h.iconSize };
+      headerIcon = { id: `${measured.id}${suffix}-icon`, kind: "area-icon", product: h.iconProduct, x: headerX, y: headerY, width: h.iconSize, height: h.iconSize };
       // Vertically centered against the icon, never against the whole
       // header height being taller for some OTHER reason - h.height is
       // already max(iconSize, labelBox.height), so this centers the
@@ -326,14 +345,14 @@ export function computeLayout(content, layoutProfile, presentation) {
       // resourceTextAlign.
       if (h.labelBox) {
         labelBox = {
-          text: measured.label, x: contentX + h.iconSize + (spacing.iconLabelGap ?? 8),
-          y: ry + (h.height - h.labelBox.height) / 2, width: h.labelBox.width, height: h.labelBox.height
+          text: measured.label, x: headerX + h.iconSize + (spacing.iconLabelGap ?? 8),
+          y: headerY + (h.height - h.labelBox.height) / 2, width: h.labelBox.width, height: h.labelBox.height
         };
       }
-      ry += h.height + spacing.labelGap;
+      ry = headerY + h.height + spacing.labelGap;
     } else if (measured.labelBox) {
-      labelBox = { text: measured.label, x: contentX, y: ry, width: measured.labelBox.width, height: measured.labelBox.height };
-      ry += labelBox.height + spacing.labelGap;
+      labelBox = { text: measured.label, x: headerX, y: headerY, width: measured.labelBox.width, height: measured.labelBox.height };
+      ry = headerY + labelBox.height + spacing.labelGap;
     }
     const authoredMap = {};
     const resources = measured.resources.map(r => {

@@ -104,6 +104,79 @@ test("a headerIcon never overlaps its own area's label or its first resource", (
   assert.deepEqual(overlaps, []);
 });
 
+// Two rows whose own content widths genuinely differ (a short "Web
+// servers" label vs. a much longer "Database servers behind a private
+// subnet" one) - the exact condition that exposes the header-drift bug
+// below (a single-area fixture, or two areas of EQUAL width, never
+// triggers cellContentAlign's dx at all, so it can't catch this).
+function contentWithTwoDifferentWidthAreas() {
+  return {
+    dialect: "paired-partition-map", dialectVersion: "0.1",
+    domain: {
+      partitions: {
+        left: { label: "Site A" }, right: { label: "Site B" }, center: [],
+        rows: [
+          {
+            id: "row-1",
+            cells: {
+              mode: "independent",
+              left: {
+                id: "narrow-area", label: "Web tier", icon: "aws.vpc-subnet-public",
+                resources: [{ id: "web", product: "aws.ec2", label: "Web servers" }]
+              }
+            }
+          },
+          {
+            id: "row-2",
+            cells: {
+              mode: "independent",
+              left: {
+                id: "wide-area", label: "DB tier", icon: "aws.vpc-subnet-private",
+                resources: [{ id: "db", product: "aws.aurora", label: "Database servers behind a private subnet" }]
+              }
+            }
+          }
+        ]
+      }
+    }
+  };
+}
+
+test("a header (icon+label) sits flush at its OWN area's top-left corner (0px beyond cellPadding) even when a sibling area's wider content would otherwise shift cellContentAlign's centered content block - regression test for a real measured bug (found by directly computing headerIcon.x/y against every area in reference-a.content.json, not by eyeballing a render: public-subnet/private-subnet-db had drifted 25-41px right of their own left edge because the header was reusing the RESOURCES' centered contentX/ry instead of the area's own fixed corner)", () => {
+  const layoutProfile = load("default.layout-profile.json"); // cellContentAlign: "center", iconLabelLayout.area: "inline"
+  const content = contentWithTwoDifferentWidthAreas();
+  const layout = computeLayout(content, layoutProfile, presentation);
+
+  const narrow = layout.rows[0].left;
+  const wide = layout.rows[1].left;
+  // Precondition: the two areas' own content widths must actually differ,
+  // and share a column (globalCellWidth) wider than the narrower one's own
+  // content - otherwise cellContentAlign's dx is 0 for both and this test
+  // would pass even with the bug still present.
+  assert.ok(narrow.width === wide.width, "both areas share globalCellWidth");
+  assert.ok(narrow.headerIcon.width < wide.width - layoutProfile.spacing.cellPadding * 2, "narrow area's header must be narrower than the shared column for dx to be nonzero");
+
+  for (const area of [narrow, wide]) {
+    assert.equal(area.headerIcon.x, area.x + layoutProfile.spacing.cellPadding, `${area.id}.headerIcon.x`);
+    assert.equal(area.headerIcon.y, area.y + layoutProfile.spacing.cellPadding, `${area.id}.headerIcon.y`);
+  }
+});
+
+test("a plain label-only header (iconLabelLayout.area: \"none\", no icon authored) is ALSO pinned flush at its own area's top-left corner, not just the icon+label case - the same underlying bug predates iconLabelLayout entirely", () => {
+  const layoutProfile = load("default.layout-profile.json");
+  const noneProfile = { ...layoutProfile, iconLabelLayout: { area: "none" } };
+  const content = contentWithTwoDifferentWidthAreas();
+  const layout = computeLayout(content, noneProfile, presentation);
+
+  const narrow = layout.rows[0].left;
+  const wide = layout.rows[1].left;
+  assert.ok(narrow.labelBox.width < wide.width - layoutProfile.spacing.cellPadding * 2, "narrow area's title must be narrower than the shared column for dx to be nonzero");
+  for (const area of [narrow, wide]) {
+    assert.equal(area.labelBox.x, area.x + layoutProfile.spacing.cellPadding, `${area.id}.labelBox.x`);
+    assert.equal(area.labelBox.y, area.y + layoutProfile.spacing.cellPadding, `${area.id}.labelBox.y`);
+  }
+});
+
 test("a fixture with no area.icon authored (asymmetric-row - reference-a/b now DO author one, see their own commit) is byte-identical whether or not iconLabelLayout.area is \"inline\" - the feature is fully additive", () => {
   const layoutProfile = load("default.layout-profile.json");
   const content = load("asymmetric-row.content.json");
