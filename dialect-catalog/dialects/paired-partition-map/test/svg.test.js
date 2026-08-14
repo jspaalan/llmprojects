@@ -65,9 +65,16 @@ test("area labels stay text-anchor=\"start\" regardless of the profile's resourc
   assert.ok(areaLabelTags.length > 0);
   for (const tag of areaLabelTags) assert.match(tag, /text-anchor="start"/, tag);
 
-  const resourceLabelTags = svg.match(/<text[^>]*data-kind="resource-label"[^>]*>/g);
-  assert.ok(resourceLabelTags.length > 0);
-  for (const tag of resourceLabelTags) assert.match(tag, /text-anchor="middle"/, tag);
+  // reference-b's outsideLeft carries "s3-gateway", which the default
+  // profile's iconLabelLayout.outsideResource: "inline" renders always
+  // text-anchor="start" (see icon-label-layout.test.js) - "resource-label"
+  // is shared across every resource-family kind (cell resource, outside,
+  // outward, decorations, ...), so scope this assertion to an actual CELL
+  // resource id ("web"/"database") to avoid asserting something that isn't
+  // true of every "resource-label" tag in the document.
+  const cellResourceLabelTags = svg.match(/<text id="(web|database)@(left|right)-label"[^>]*>/g);
+  assert.ok(cellResourceLabelTags.length > 0);
+  for (const tag of cellResourceLabelTags) assert.match(tag, /text-anchor="middle"/, tag);
 });
 
 // The parent <text>'s own x/data-width must keep meaning "box's left edge/width" even

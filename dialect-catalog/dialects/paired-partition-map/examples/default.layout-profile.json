@@ -19,10 +19,12 @@
   },
   "alignment": {
     "cellContentAlign": "center",
-    "resourceTextAlign": "center"
+    "resourceTextAlign": "center",
+    "outsideStackAlign": "center"
   },
   "iconLabelLayout": {
-    "area": "inline"
+    "area": "inline",
+    "outsideResource": "inline"
   },
   "textBounds": {
     "resource": {

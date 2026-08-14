@@ -122,6 +122,24 @@ function renderResource(box, kind, variant, presentation, typography, elements, 
   }
 }
 
+// iconLabelLayout.outsideResource === "inline" (layout-profile.schema.json):
+// an outsideLeft/outsideRight item carries its own headerIcon/labelBox
+// instead of the plain product/label renderResource expects - same split
+// as an area's own inline header (renderSVGFromLayout's area loop below),
+// reused here rather than duplicated further.
+function renderOutsideResource(box, presentation, typography, elements, textAlign) {
+  if (!box.headerIcon) {
+    renderResource(box, "outside-resource", bareId(box.id), presentation, typography, elements, textAlign);
+    return;
+  }
+  const variant = bareId(box.id);
+  elements.push(rectTag(box.headerIcon, "outside-resource", variant, paintAttrs("resource", variant, presentation)));
+  if (box.labelBox) {
+    const lines = box.labelBox.lines ?? [box.labelBox.text];
+    elements.push(textTag(`${box.id}-label`, "resource-label", variant, box.labelBox, lines, typography));
+  }
+}
+
 export function renderSVGFromLayout(layout, presentation) {
   const typography = resolveTypography(presentation);
   const textAlign = layout.resourceTextAlign ?? "start";
@@ -172,8 +190,8 @@ export function renderSVGFromLayout(layout, presentation) {
     }
   }
 
-  for (const box of layout.outsideLeft) renderResource(box, "outside-resource", bareId(box.id), presentation, typography, elements, textAlign);
-  for (const box of layout.outsideRight) renderResource(box, "outside-resource", bareId(box.id), presentation, typography, elements, textAlign);
+  for (const box of layout.outsideLeft) renderOutsideResource(box, presentation, typography, elements, textAlign);
+  for (const box of layout.outsideRight) renderOutsideResource(box, presentation, typography, elements, textAlign);
 
   const w = n(layout.domain.width);
   const h = n(layout.domain.height);

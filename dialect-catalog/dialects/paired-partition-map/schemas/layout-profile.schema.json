@@ -86,6 +86,11 @@
           "enum": ["start", "center"],
           "default": "start",
           "description": "Horizontal alignment of a resource's own label within its icon-box (the 'icon fills the box, label overlaid near the bottom' pattern renderResource draws - NOT the area's own top-left title text, which stays left-aligned regardless of this setting). Defaults to 'start' so profiles authored before this field existed keep their exact prior behavior; a profile MAY set 'center' to avoid the visible slack a wide icon-driven box leaves beside a narrower label (found visually - a resource's box width is max(iconSize, labelWidth), so whenever the icon sets the width, left-aligned text leaves a gap that reads as sloppy). Only applies when the resource uses the 'stacked' iconLabelLayout below - 'inline' resources are always left-aligned within their own text sub-area (see iconLabelLayout's own description)."
+        },
+        "outsideStackAlign": {
+          "enum": ["start", "center"],
+          "default": "start",
+          "description": "Horizontal alignment of each outsideLeft/outsideRight item within its own stack's shared width (CONTRACT.md §2.10) - a real AWS reference diagram centers these on a common vertical line rather than left-aligning them, which otherwise leaves a ragged edge wherever item widths differ (found from a side-by-side comparison). Defaults to 'start' (v0.1's original placeOutsideStack behavior) so profiles authored before this field existed keep their exact prior rendering; this dialect's own default profile opts into 'center'."
         }
       }
     },
@@ -102,7 +107,12 @@
         "resource": {
           "enum": ["stacked", "inline"],
           "default": "stacked",
-          "description": "'stacked' is the original v0.1 renderResource pattern (icon fills the box, label overlaid near the bottom - governed by resourceTextAlign above). 'inline' draws the same small-icon-then-label-beside-it arrangement as an area's own 'inline' header, for resources whose role is closer to a small labeled marker than a primary service icon. Not evidenced as needed by either reference for ordinary resources yet (both always use 'stacked') - included for schema symmetry with `area` and left at its safe default; a profile SHOULD only set this to 'inline' once a concrete reference actually calls for it (hard constraint #15)."
+          "description": "'stacked' is the original v0.1 renderResource pattern (icon fills the box, label overlaid near the bottom - governed by resourceTextAlign above). 'inline' draws the same small-icon-then-label-beside-it arrangement as an area's own 'inline' header, for resources whose role is closer to a small labeled marker than a primary service icon. Governs `resource` (an area's own cell content), `center-resource`, `outward-resource`, `area-decoration`, and `crosscut-decoration` - NOT `outside-resource`, which has its own `outsideResource` setting below (found from a real AWS reference: cell-internal service icons and standalone outside-the-VPC icons consistently use DIFFERENT patterns, so one shared flag for every resource-family kind would be wrong). Not evidenced as needed for this setting's own remaining kinds yet - included for schema symmetry and left at its safe default; a profile SHOULD only set this to 'inline' once a concrete reference actually calls for it (hard constraint #15)."
+        },
+        "outsideResource": {
+          "enum": ["stacked", "inline"],
+          "default": "stacked",
+          "description": "Same choice as `resource` above, but specifically for domain.outsideLeft/outsideRight items (CONTRACT.md §2.10). Defaults to 'stacked' (v0.1's original behavior) so existing profiles keep their exact prior rendering; this dialect's own default profile opts into 'inline' - a real AWS reference draws standalone services sitting outside the VPC (WAF, S3, IAM) as a small icon with its label beside it, not as a big icon-filled box, the same visual role an area's own 'inline' header plays (found from a side-by-side comparison, not invented speculatively)."
         }
       }
     },

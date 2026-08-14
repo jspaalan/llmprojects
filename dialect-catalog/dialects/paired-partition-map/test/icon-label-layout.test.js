@@ -116,3 +116,71 @@ test("a fixture with no area.icon authored (asymmetric-row - reference-a/b now D
 
   assert.equal(svgWithInline, svgNone);
 });
+
+// Second feedback round: iconLabelLayout.outsideResource ("inline" - a
+// standalone outsideLeft/outsideRight item gets a small icon + label beside
+// it, same pattern as an area's own header) and alignment.outsideStackAlign
+// ("center" - every item's icon shares one vertical line instead of
+// v0.1's ragged left-aligned box edges). Both found from a real AWS
+// reference diagram, not invented speculatively - see the commit introducing
+// them for the full reasoning and a rasterized before/after.
+function contentWithOutsideRight(items) {
+  return {
+    dialect: "paired-partition-map", dialectVersion: "0.1",
+    domain: {
+      partitions: {
+        left: { label: "Site A" }, right: { label: "Site B" }, center: [],
+        rows: [{ id: "row-1", cells: { mode: "independent", left: { id: "a", resources: [{ id: "r", product: "aws.ec2" }] } } }]
+      },
+      outsideRight: items
+    }
+  };
+}
+
+test("outsideResource: \"stacked\" (the schema default) keeps renderResource's original icon-fills-the-box rendering - no headerIcon on the box", () => {
+  const layoutProfile = load("default.layout-profile.json");
+  const stackedProfile = { ...layoutProfile, iconLabelLayout: { ...layoutProfile.iconLabelLayout, outsideResource: "stacked" } };
+  const content = contentWithOutsideRight([{ id: "waf", product: "aws.waf", label: "AWS WAF" }]);
+  const layout = computeLayout(content, stackedProfile, presentation);
+  assert.equal(layout.outsideRight[0].headerIcon, undefined);
+});
+
+test("outsideResource: \"inline\" (this dialect's own default) gives each item a headerIcon distinct from its label, and every icon shares the same x when outsideStackAlign is \"center\" regardless of label width", () => {
+  const layoutProfile = load("default.layout-profile.json"); // outsideResource: "inline", outsideStackAlign: "center"
+  const content = contentWithOutsideRight([
+    { id: "waf", product: "aws.waf", label: "AWS WAF" },
+    { id: "iam", product: "aws.iam", label: "AWS Identity and Access Management" }
+  ]);
+  const layout = computeLayout(content, layoutProfile, presentation);
+  const [waf, iam] = layout.outsideRight;
+  assert.ok(waf.headerIcon && iam.headerIcon);
+  // "AWS Identity and Access Management" is a far wider label than "AWS WAF" -
+  // if centering were applied to the whole icon+label box (the bug this
+  // regression test guards against - found by rendering and looking, see
+  // the commit's own history), the two icons would land at different x.
+  assert.equal(waf.headerIcon.x, iam.headerIcon.x);
+});
+
+test("outsideResource inline items never overlap each other's icon or label", () => {
+  const layoutProfile = load("default.layout-profile.json");
+  const content = contentWithOutsideRight([
+    { id: "waf", product: "aws.waf", label: "AWS WAF" },
+    { id: "s3", product: "aws.s3", label: "Amazon S3 Bucket" },
+    { id: "iam", product: "aws.iam", label: "AWS Identity and Access Management" }
+  ]);
+  const layout = computeLayout(content, layoutProfile, presentation);
+  const svg = renderSVGFromLayout(layout, presentation);
+  const scene = observeSVG(svg);
+  assert.deepEqual(noOverlap(scene, ["outside-resource", "resource-label"]).findings, []);
+});
+
+test("an outsideRight fixture with a single item (no width variance to expose the centering bug) is byte-identical whether outsideStackAlign is \"start\" or \"center\" - sanity check that centering a uniform-width stack is a true no-op", () => {
+  const layoutProfile = load("default.layout-profile.json");
+  const content = contentWithOutsideRight([{ id: "waf", product: "aws.waf", label: "AWS WAF" }]);
+
+  const centerLayout = computeLayout(content, layoutProfile, presentation);
+  const startProfile = { ...layoutProfile, alignment: { ...layoutProfile.alignment, outsideStackAlign: "start" } };
+  const startLayout = computeLayout(content, startProfile, presentation);
+
+  assert.equal(renderSVGFromLayout(centerLayout, presentation), renderSVGFromLayout(startLayout, presentation));
+});

@@ -144,6 +144,20 @@ can be), vertically centered against the icon's own height. An area with no `ico
 its label-only header exactly as before even when the profile is `"inline"` - purely additive, not
 a behavior change for existing content.
 
+**Post-Milestone-7 addition - `iconLabelLayout.outsideResource` (outside-stack inline icons):** the
+same "inline" pattern, applied instead to `domain.outsideLeft`/`domain.outsideRight` items
+(CONTRACT.md §2.10) per `iconLabelLayout.outsideResource` (layout-profile.schema.json). When
+active, an outside item's drawn `<rect>` keeps `data-kind="outside-resource"` and its own bare id
+either way (unlike an area's headerIcon, an outside item has no separate competing rect that would
+need a distinct kind/id - the icon rect IS the item's only shape, "stacked" or "inline"), just
+narrower (icon-sized, not box-sized) with its label `<text data-kind="resource-label">` beside it
+rather than overlaid near the bottom, `text-anchor="start"` always. When inactive (the schema
+default), an outside item keeps `renderResource`'s original icon-fills-the-box pattern exactly as
+before. Independently, `alignment.outsideStackAlign` (also layout-profile.schema.json) controls
+whether each stack item is left-aligned within the stack's own shared width (`"start"`, v0.1's
+original behavior - ragged wherever item widths differ) or centered on one shared vertical line
+(`"center"`) - orthogonal to whether the item itself is `"stacked"` or `"inline"`.
+
 ## 7. Paint properties
 
 `fill`, `stroke`, `stroke-width`, `stroke-dasharray` (only ever `"6 4"` for `borderStyle:
