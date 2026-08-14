@@ -153,7 +153,21 @@ function contentWithTwoDifferentWidthAreas() {
 // in isolation can't reveal a bug whose symptom is "wrong relative to a
 // sibling"). Root cause: placeArea reused contentX/ry (the RESOURCES' own
 // cellContentAlign-centered coordinates) for the header too.
-test("DSL contract: an area with icon+label explicated via iconLabelLayout.area:\"inline\" renders that icon+label sub-area flush against the area's own top-left corner (x/y exactly boxX/boxY + cellPadding, never cellContentAlign's centering offset)", () => {
+//
+// CORRECTED once already: the first version of this test asserted
+// headerIcon.x === area.x + cellPadding - internally consistent (every
+// area got the SAME offset), so it passed, but it was still asserting the
+// wrong number. The actual requirement (stated explicitly, more than
+// once) is 0px of ANY gap - the header sits flush at the area's own
+// literal corner, not inset by cellPadding at all (cellPadding still
+// governs the RESOURCES below the header, unchanged - it's just never the
+// header's own offset). A test that encodes the wrong expected value
+// cannot catch the bug that value itself represents - this is why "the
+// test passes" was not the same claim as "the geometry is right", and
+// exactly the failure mode a directly-computed regression test is meant
+// to rule out, so getting the expected value itself wrong here was a real
+// gap in this test, not just a wording issue.
+test("DSL contract: an area with icon+label explicated via iconLabelLayout.area:\"inline\" renders that icon+label sub-area flush against the area's own literal top-left corner - x/y exactly boxX/boxY, 0px of any gap, never cellPadding's usual inset and never cellContentAlign's centering offset", () => {
   const layoutProfile = load("default.layout-profile.json"); // cellContentAlign: "center", iconLabelLayout.area: "inline"
   const content = contentWithTwoDifferentWidthAreas();
   const layout = computeLayout(content, layoutProfile, presentation);
@@ -163,13 +177,13 @@ test("DSL contract: an area with icon+label explicated via iconLabelLayout.area:
   // Precondition: the two areas' own content widths must actually differ,
   // and share a column (globalCellWidth) wider than the narrower one's own
   // content - otherwise cellContentAlign's dx is 0 for both and this test
-  // would pass even with the bug still present.
+  // would pass even with the drift-from-sibling-width bug still present.
   assert.ok(narrow.width === wide.width, "both areas share globalCellWidth");
   assert.ok(narrow.headerIcon.width < wide.width - layoutProfile.spacing.cellPadding * 2, "narrow area's header must be narrower than the shared column for dx to be nonzero");
 
   for (const area of [narrow, wide]) {
-    assert.equal(area.headerIcon.x, area.x + layoutProfile.spacing.cellPadding, `${area.id}.headerIcon.x`);
-    assert.equal(area.headerIcon.y, area.y + layoutProfile.spacing.cellPadding, `${area.id}.headerIcon.y`);
+    assert.equal(area.headerIcon.x, area.x, `${area.id}.headerIcon.x`);
+    assert.equal(area.headerIcon.y, area.y, `${area.id}.headerIcon.y`);
   }
 });
 
@@ -177,10 +191,10 @@ test("DSL contract: an area with icon+label explicated via iconLabelLayout.area:
 // (no icon authored, or iconLabelLayout.area: "none"), the header pattern
 // every area has had since before iconLabelLayout existed. Included
 // because placeArea's fix applies to both branches identically (same
-// contentX/ry variable was wrong for both) - not a claim that this is the
-// icon+label case, just proof the same corner-pinning contract also holds
-// for v0.1's original title-only header.
-test("DSL contract: an area's plain label-only title (no icon authored) ALSO renders flush against the area's own top-left corner - the same contentX/ry bug affected this older, icon-less header pattern too", () => {
+// headerX/headerY variable is shared by both) - not a claim that this is
+// the icon+label case, just proof the same 0px-flush-at-the-corner
+// contract also holds for v0.1's original title-only header.
+test("DSL contract: an area's plain label-only title (no icon authored) is ALSO flush at the area's own literal top-left corner (0px gap) - the same corner-pinning code path serves this older, icon-less header pattern too", () => {
   const layoutProfile = load("default.layout-profile.json");
   const noneProfile = { ...layoutProfile, iconLabelLayout: { area: "none" } };
   const content = contentWithTwoDifferentWidthAreas();
@@ -190,8 +204,8 @@ test("DSL contract: an area's plain label-only title (no icon authored) ALSO ren
   const wide = layout.rows[1].left;
   assert.ok(narrow.labelBox.width < wide.width - layoutProfile.spacing.cellPadding * 2, "narrow area's title must be narrower than the shared column for dx to be nonzero");
   for (const area of [narrow, wide]) {
-    assert.equal(area.labelBox.x, area.x + layoutProfile.spacing.cellPadding, `${area.id}.labelBox.x`);
-    assert.equal(area.labelBox.y, area.y + layoutProfile.spacing.cellPadding, `${area.id}.labelBox.y`);
+    assert.equal(area.labelBox.x, area.x, `${area.id}.labelBox.x`);
+    assert.equal(area.labelBox.y, area.y, `${area.id}.labelBox.y`);
   }
 });
 

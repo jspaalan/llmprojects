@@ -318,21 +318,18 @@ export function computeLayout(content, layoutProfile, presentation) {
     // before iconLabelLayout existed) is the area's own top-left TITLE, not
     // "cell content" - cellContentAlign's own schema description scopes it
     // to "a cell's RESOURCES" specifically, so a header must stay pinned at
-    // the area's own inset corner (boxX/boxY + cellPadding) regardless of
-    // `align`, never picking up alignOffset's dx/dy the way resources
-    // legitimately do below. Found as a real, MEASURED bug, not a taste
-    // call: reference-a.content.json's own public-subnet/private-subnet-db
-    // areas (each narrower than their sibling private-subnet-app, which
-    // sets the shared column width every area stretches to) had their
-    // header drift 25-41px right of the area's own left edge before this
-    // fix - present even for the plain label-only case, predating the
-    // icon+label feature entirely and never caught because no existing test
-    // checked a header's position against its own area's corner, only
-    // against its own label (icon-label-layout.test.js's prior "vertically
-    // centered against its label" test used a single-area fixture with no
-    // sibling to create the width difference that exposes this).
-    const headerX = boxX + spacing.cellPadding;
-    const headerY = boxY + spacing.cellPadding;
+    // the area's own corner regardless of `align`, never picking up
+    // alignOffset's dx/dy the way resources legitimately do below. An
+    // earlier version of this fix pinned the header to boxX/boxY +
+    // cellPadding (internally consistent, but still inset - the same
+    // cellPadding RESOURCES get) - that was itself wrong per explicit,
+    // repeated instruction: the header sits flush at the area's own
+    // literal corner, 0px of any kind of gap, not cellPadding's usual
+    // inset. cellPadding remains exactly what it always was for
+    // resources/content below the header - this is deliberately a
+    // SEPARATE, always-zero offset that only the header ever uses.
+    const headerX = boxX;
+    const headerY = boxY;
     if (measured.header) {
       const h = measured.header;
       headerIcon = { id: `${measured.id}${suffix}-icon`, kind: "area-icon", product: h.iconProduct, x: headerX, y: headerY, width: h.iconSize, height: h.iconSize };
@@ -365,22 +362,24 @@ export function computeLayout(content, layoutProfile, presentation) {
       ry += r.height + spacing.resourceGap;
       return box;
     });
-    // CONTRACT.md §2.13: a top-right badge straddling the area's own top
-    // border (y centered ON boxY, not inset below it) - closer to how
-    // Reference A actually draws it, and NOT incidentally: for whichever
-    // area's own label is the widest content in the whole document (the one
-    // that sets globalCellWidth for every area), that label already fills
-    // its line edge to edge with zero horizontal slack, so a badge sharing
-    // that same vertical band inevitably clips it (found visually - the
-    // very first version sat fully inside the corner, at the label's own
-    // height, and did exactly that). Straddling the border instead keeps
-    // the badge's vertical span entirely above where the label starts
-    // (boxY + cellPadding), so their x-ranges can overlap harmlessly since
-    // their y-ranges never do.
+    // CONTRACT.md §2.13: a top-right badge sitting just above the area's
+    // own top border - NOT straddling it (an earlier version centered the
+    // badge ON boxY, half in/half out, closer to how Reference A draws it
+    // visually) - because the header (this function's headerX/headerY,
+    // now flush at the area's own literal corner per explicit instruction)
+    // occupies that same y-band starting at boxY with no inset to spare,
+    // and an area's own label is NEVER wrapped/width-capped (measureArea's
+    // own comment: unlike a resource's textBounds, "area and crosscut
+    // labels are not wrapped in v0.1"), so it can extend arbitrarily far
+    // right - x-based separation from the header can't be relied on in
+    // general, only a real y-band gap can. Sitting fully above (bottom
+    // edge exactly at boxY, touching but never crossing it) keeps that
+    // guarantee regardless of label length, at the cost of a slightly
+    // different straddle than the original AWS reference's own icon.
     const decorationBox = measured.decoration
       ? {
           id: measured.decoration.id + suffix, kind: "area-decoration", product: measured.decoration.product, label: measured.decoration.label,
-          x: boxX + boxW - spacing.cellPadding - measured.decoration.width, y: boxY - measured.decoration.height / 2,
+          x: boxX + boxW - spacing.cellPadding - measured.decoration.width, y: boxY - measured.decoration.height,
           width: measured.decoration.width, height: measured.decoration.height
         }
       : null;
