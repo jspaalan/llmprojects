@@ -66,7 +66,7 @@ SVG has no native "this rect represents an area vs. a crosscut" concept, and inf
 (a real independence leak, not just a style nit). Every element instead carries an explicit
 `data-kind` attribute - one of `partition | center | scope | area | crosscut |
 crosscut-decoration | resource | center-resource | outside-resource | outward-resource |
-area-decoration | area-label | resource-label` - and, where a presentation selector would target it by variant
+area-decoration | area-icon | area-label | resource-label` - and, where a presentation selector would target it by variant
 (`area.<id>`, `crosscut.<id>`, `resource.<id>`), a `data-variant` attribute carrying that bare
 (pre-suffix) id. This is itself part of the verified subset, not an implementation leak: a
 conformant renderer for this dialect MUST emit these two attributes exactly as specified here.
@@ -129,6 +129,20 @@ because a resource's box width is `max(iconSize, labelWidth)`; whenever the icon
 left-aligned label leaves a visible gap that reads as sloppy (found from a real screenshot) -
 `"center"` closes that gap. `"start"` remains the schema default so profiles authored before this
 field existed keep their exact prior rendering.
+
+**Post-Milestone-7 addition - `iconLabelLayout` (area header icon):** real AWS reference diagrams
+draw container-like elements (a VPC, a subnet) with a small icon and its label side by side, not
+`renderResource`'s icon-fills-the-box pattern. An area authored with its own `icon`
+(content.schema.json) under a layout profile whose `iconLabelLayout.area` is `"inline"`
+(layout-profile.schema.json) gets a `<rect data-kind="area-icon">` at its own top-left corner,
+painted via the `resource`/`resource.<areaId>` selector (not `area` - that selector already governs
+the area's own big background fill/border, the wrong paint for a small icon glyph). The area's own
+label `<text data-kind="area-label">` sits immediately to its right, `text-anchor="start"` ALWAYS
+(never `"middle"`, regardless of `resourceTextAlign` above - an inline label sits beside a
+fixed-position icon in its own sub-area, not centered inside a shared box the way a resource label
+can be), vertically centered against the icon's own height. An area with no `icon` authored renders
+its label-only header exactly as before even when the profile is `"inline"` - purely additive, not
+a behavior change for existing content.
 
 ## 7. Paint properties
 

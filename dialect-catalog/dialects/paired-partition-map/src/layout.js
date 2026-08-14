@@ -60,19 +60,42 @@ function measureResource(resource, metrics, spacing, textBounds, iconSizeFallbac
   };
 }
 
-function measureArea(area, metrics, spacing, textBounds) {
+// layout-profile.schema.json's iconLabelLayout.area === "inline": an area
+// authored with its own `icon` (content.schema.json) gets a small icon at
+// its own top-left, its label placed to the right on the same line and
+// vertically centered against the icon - rather than the plain
+// label-only header every area used before this existed. `header.width`/
+// `header.height` replace what `labelBox` alone contributed to the area's
+// intrinsic size; `header.iconSize`/`header.labelBox` are what placeArea
+// needs to actually position the icon rect and label text independently
+// (unlike a resource's label, this one is never centered under the icon -
+// SVG-CONTRACT.md's alignment addendum: inline labels sit beside a
+// fixed-position icon, in their own sub-area, always left-aligned there).
+function measureAreaHeader(area, metrics, spacing, iconLabelLayoutArea) {
   const labelBox = area.label ? measureText(area.label, metrics.fontSize) : null;
+  if (!area.icon || iconLabelLayoutArea !== "inline") return { labelBox, header: null };
+  const iconSize = metrics.iconSizeForArea(area.id);
+  const gap = spacing.iconLabelGap ?? 8;
+  const width = iconSize + (labelBox ? gap + labelBox.width : 0);
+  const height = Math.max(iconSize, labelBox ? labelBox.height : 0);
+  return { labelBox: null, header: { iconSize, iconProduct: area.icon, labelBox, width, height } };
+}
+
+function measureArea(area, metrics, spacing, textBounds, iconLabelLayoutArea) {
+  const { labelBox, header } = measureAreaHeader(area, metrics, spacing, iconLabelLayoutArea);
+  const headerWidth = header ? header.width : (labelBox ? labelBox.width : 0);
+  const headerHeight = header ? header.height : (labelBox ? labelBox.height : 0);
   const resources = (area.resources ?? []).map(r => measureResource(r, metrics, spacing, textBounds));
-  const contentWidth = Math.max(labelBox ? labelBox.width : 0, ...resources.map(r => r.width), 0);
+  const contentWidth = Math.max(headerWidth, ...resources.map(r => r.width), 0);
   const contentHeight =
-    (labelBox ? labelBox.height + spacing.labelGap : 0) +
+    (headerHeight > 0 ? headerHeight + spacing.labelGap : 0) +
     resources.reduce((s, r) => s + r.height, 0) +
     Math.max(0, resources.length - 1) * spacing.resourceGap;
   // CONTRACT.md §2.13: a top-right corner badge, NOT flow content - never
   // measured into contentWidth/contentHeight above, per the schema's own
   // "does not affect the area's own intrinsic width/height" note.
   const decoration = area.decoration ? measureResource(area.decoration, metrics, spacing, null, DEFAULT_DECORATION_ICON_SIZE) : null;
-  return { id: area.id, label: area.label ?? null, labelBox, resources, decoration, contentWidth, contentHeight };
+  return { id: area.id, label: area.label ?? null, labelBox, header, resources, decoration, contentWidth, contentHeight };
 }
 
 // "center" both axes per layout-profile.schema.json's own description of
@@ -90,6 +113,7 @@ export function computeLayout(content, layoutProfile, presentation) {
   const spacing = layoutProfile.spacing;
   const align = layoutProfile.alignment?.cellContentAlign ?? "center";
   const resourceTextAlign = layoutProfile.alignment?.resourceTextAlign ?? "start";
+  const iconLabelLayoutArea = layoutProfile.iconLabelLayout?.area ?? "none";
   const metrics = resolveMetrics(presentation);
   const domain = content.domain;
   const hasScope = !!domain.scope;
@@ -104,8 +128,8 @@ export function computeLayout(content, layoutProfile, presentation) {
     return {
       row,
       mirrored: !!mirroredEntry,
-      leftMeasured: leftEntry ? measureArea(leftEntry.area, metrics, spacing, textBounds) : null,
-      rightMeasured: rightEntry ? measureArea(rightEntry.area, metrics, spacing, textBounds) : null,
+      leftMeasured: leftEntry ? measureArea(leftEntry.area, metrics, spacing, textBounds, iconLabelLayoutArea) : null,
+      rightMeasured: rightEntry ? measureArea(rightEntry.area, metrics, spacing, textBounds, iconLabelLayoutArea) : null,
       leftOutward: outward.filter(o => o.side === "left"),
       rightOutward: outward.filter(o => o.side === "right")
     };
@@ -246,10 +270,29 @@ export function computeLayout(content, layoutProfile, presentation) {
     const { dx, dy } = alignOffset(measured.contentWidth, measured.contentHeight, innerW, innerH, align);
     const contentX = boxX + spacing.cellPadding + dx;
     let ry = boxY + spacing.cellPadding + dy;
-    const labelBox = measured.labelBox
-      ? { text: measured.label, x: contentX, y: ry, width: measured.labelBox.width, height: measured.labelBox.height }
-      : null;
-    if (labelBox) ry += labelBox.height + spacing.labelGap;
+    let labelBox = null;
+    let headerIcon = null;
+    if (measured.header) {
+      const h = measured.header;
+      headerIcon = { id: `${measured.id}${suffix}-icon`, product: h.iconProduct, x: contentX, y: ry, width: h.iconSize, height: h.iconSize };
+      // Vertically centered against the icon, never against the whole
+      // header height being taller for some OTHER reason - h.height is
+      // already max(iconSize, labelBox.height), so this centers the
+      // shorter of the two against the taller. Never horizontally centered
+      // (SVG-CONTRACT.md's alignment addendum): an inline label always
+      // starts immediately after the icon + iconLabelGap, regardless of
+      // resourceTextAlign.
+      if (h.labelBox) {
+        labelBox = {
+          text: measured.label, x: contentX + h.iconSize + (spacing.iconLabelGap ?? 8),
+          y: ry + (h.height - h.labelBox.height) / 2, width: h.labelBox.width, height: h.labelBox.height
+        };
+      }
+      ry += h.height + spacing.labelGap;
+    } else if (measured.labelBox) {
+      labelBox = { text: measured.label, x: contentX, y: ry, width: measured.labelBox.width, height: measured.labelBox.height };
+      ry += labelBox.height + spacing.labelGap;
+    }
     const authoredMap = {};
     const resources = measured.resources.map(r => {
       const rx = contentX + (measured.contentWidth - r.width) / 2;
@@ -282,7 +325,7 @@ export function computeLayout(content, layoutProfile, presentation) {
       : null;
     const areaBox = {
       id: measured.id + suffix, kind: "area", label: measured.label,
-      x: boxX, y: boxY, width: boxW, height: boxH, labelBox, resources, decoration: decorationBox
+      x: boxX, y: boxY, width: boxW, height: boxH, labelBox, headerIcon, resources, decoration: decorationBox
     };
     authoredMap[measured.id] = areaBox;
     areaBox.authoredMap = authoredMap;
@@ -441,6 +484,8 @@ export function flatten(layout) {
     out.push(row.left, row.right);
     if (row.left.resources) out.push(...row.left.resources);
     if (row.right.resources) out.push(...row.right.resources);
+    if (row.left.headerIcon) out.push(row.left.headerIcon);
+    if (row.right.headerIcon) out.push(row.right.headerIcon);
     if (row.left.decoration) out.push(row.left.decoration);
     if (row.right.decoration) out.push(row.right.decoration);
     if (row.crosscut) out.push(row.crosscut);

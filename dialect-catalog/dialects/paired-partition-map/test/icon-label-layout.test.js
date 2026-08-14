@@ -1,0 +1,118 @@
+// Point 2 of the DSL-specific alignment/layout feedback round (see git log
+// for the resourceTextAlign commit's own header for Point 1): real AWS
+// reference diagrams consistently draw container-like elements (a VPC, a
+// subnet) with a small icon and its label side by side, left-aligned -
+// distinct from a resource's own "icon fills the box, label centered near
+// the bottom" pattern. layout-profile.schema.json's iconLabelLayout.area
+// captures this as a per-element-TYPE default (same precedent as
+// textBounds.resource), additive on top of an area's new optional `icon`
+// field (content.schema.json) - existing content/profiles that never set
+// either one keep rendering exactly as v0.1 always has.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import path from "node:path";
+import { computeLayout, flatten } from "../src/layout.js";
+import { renderSVGFromLayout } from "../src/render-svg.js";
+import { observeSVG, findOverlaps } from "../src/svg-observer.js";
+import { noOverlap } from "../src/predicates.js";
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const root = path.join(here, "..");
+const load = name => JSON.parse(readFileSync(path.join(root, "examples", name), "utf8"));
+
+const presentation = load("aws-light.presentation.json");
+
+function contentWithAreaIcon() {
+  return {
+    dialect: "paired-partition-map", dialectVersion: "0.1",
+    domain: {
+      partitions: {
+        left: { label: "Site A" }, right: { label: "Site B" }, center: [],
+        rows: [{
+          id: "row-1",
+          cells: {
+            mode: "mirrored",
+            area: {
+              id: "public-subnet", label: "Public subnet", icon: "aws.vpc-subnet-public",
+              resources: [{ id: "web", product: "aws.ec2", label: "Web servers" }]
+            }
+          }
+        }]
+      }
+    }
+  };
+}
+
+test("an area's icon is ignored (label-only header, no headerIcon) when the profile's iconLabelLayout.area is \"none\" (the default)", () => {
+  const layoutProfile = load("default.layout-profile.json");
+  delete layoutProfile.iconLabelLayout; // simulate a profile authored before this field existed
+  const layout = computeLayout(contentWithAreaIcon(), layoutProfile, presentation);
+  const area = layout.rows[0].left;
+  assert.equal(area.headerIcon, null);
+  assert.ok(area.labelBox, "label-only header should still render");
+});
+
+test("an area with no icon still gets a label-only header even when the profile's iconLabelLayout.area is \"inline\"", () => {
+  const layoutProfile = load("default.layout-profile.json"); // area: "inline"
+  const content = contentWithAreaIcon();
+  delete content.domain.partitions.rows[0].cells.area.icon;
+  const layout = computeLayout(content, layoutProfile, presentation);
+  const area = layout.rows[0].left;
+  assert.equal(area.headerIcon, null);
+  assert.ok(area.labelBox);
+});
+
+test("an area with an icon under iconLabelLayout.area: \"inline\" gets a headerIcon box, vertically centered against its label", () => {
+  const layoutProfile = load("default.layout-profile.json");
+  const layout = computeLayout(contentWithAreaIcon(), layoutProfile, presentation);
+  const area = layout.rows[0].left;
+  assert.ok(area.headerIcon, "expected a headerIcon box");
+  assert.ok(area.labelBox);
+  // Label sits strictly to the right of the icon, with the profile's own
+  // iconLabelGap between them (not touching, not overlapping).
+  assert.equal(area.labelBox.x, area.headerIcon.x + area.headerIcon.width + layoutProfile.spacing.iconLabelGap);
+  // Vertically centered against each other: the shorter of the two (here,
+  // the label, since DEFAULT_FONT_SIZE * LINE_HEIGHT_EM < the icon's 24px)
+  // sits centered within the taller one's own vertical span.
+  const iconMid = area.headerIcon.y + area.headerIcon.height / 2;
+  const labelMid = area.labelBox.y + area.labelBox.height / 2;
+  assert.ok(Math.abs(iconMid - labelMid) < 0.01, `expected vertically centered, got iconMid=${iconMid} labelMid=${labelMid}`);
+});
+
+test("the rendered SVG emits the header icon as its own <rect data-kind=\"area-icon\"> and the label's <tspan> starts at the label box's own left edge (never centered, regardless of resourceTextAlign)", () => {
+  const layoutProfile = load("default.layout-profile.json"); // resourceTextAlign: "center", iconLabelLayout.area: "inline"
+  const layout = computeLayout(contentWithAreaIcon(), layoutProfile, presentation);
+  const svg = renderSVGFromLayout(layout, presentation);
+
+  const iconTag = svg.match(/<rect[^>]*data-kind="area-icon"[^>]*\/>/);
+  assert.ok(iconTag, svg);
+
+  const area = layout.rows[0].left;
+  const labelTag = svg.match(new RegExp(`<text id="${area.id}-label"[^]*?</text>`))[0];
+  assert.match(labelTag, /text-anchor="start"/);
+  assert.match(labelTag, new RegExp(`<tspan x="${Math.round(area.labelBox.x * 1000) / 1000}"`));
+});
+
+test("a headerIcon never overlaps its own area's label or its first resource", () => {
+  const layoutProfile = load("default.layout-profile.json");
+  const layout = computeLayout(contentWithAreaIcon(), layoutProfile, presentation);
+  const svg = renderSVGFromLayout(layout, presentation);
+  const scene = observeSVG(svg);
+  const overlaps = findOverlaps(scene.elements.filter(e => ["area-icon", "resource"].includes(e.kind)), ["area-icon", "resource"]);
+  assert.deepEqual(overlaps, []);
+});
+
+test("existing golden fixtures (no area.icon authored) are byte-identical whether or not iconLabelLayout.area is \"inline\" - the feature is fully additive", () => {
+  const layoutProfile = load("default.layout-profile.json");
+  const content = load("reference-b.content.json");
+  const layout = computeLayout(content, layoutProfile, presentation);
+  const svgWithInline = renderSVGFromLayout(layout, presentation);
+
+  const noneProfile = { ...layoutProfile, iconLabelLayout: { area: "none" } };
+  const layoutNone = computeLayout(content, noneProfile, presentation);
+  const svgNone = renderSVGFromLayout(layoutNone, presentation);
+
+  assert.equal(svgWithInline, svgNone);
+});

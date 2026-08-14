@@ -141,6 +141,17 @@ export function renderSVGFromLayout(layout, presentation) {
       if (side.kind === "empty-cell") continue;
       const variant = bareId(side.id);
       elements.push(rectTag(side, "area", variant, paintAttrs("area", variant, presentation), row.id));
+      // layout-profile.schema.json's iconLabelLayout.area === "inline": an
+      // area authored with its own `icon` gets a small header icon at its
+      // top-left. Painted via the "resource" selector (not "area" - that one
+      // already governs this area's own big background fill/border, which is
+      // the wrong paint for a small icon glyph) so a profile can reuse the
+      // ordinary default resource look, or override just this area's icon
+      // with a `resource.<areaId>` rule - no new selector vocabulary needed.
+      if (side.headerIcon) elements.push(rectTag(side.headerIcon, "area-icon", variant, paintAttrs("resource", variant, presentation)));
+      // Always text-anchor="start" (textTag's own default) regardless of
+      // resourceTextAlign - SVG-CONTRACT.md's alignment addendum: an area's
+      // own header label, inline or not, is never centered.
       if (side.labelBox) elements.push(textTag(`${side.id}-label`, "area-label", variant, side.labelBox, [side.label], typography));
       for (const resource of side.resources) {
         renderResource(resource, "resource", bareId(resource.id), presentation, typography, elements, textAlign);

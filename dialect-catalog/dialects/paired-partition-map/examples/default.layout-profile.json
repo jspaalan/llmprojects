@@ -14,11 +14,15 @@
     "resourceGap": 10,
     "labelGap": 6,
     "domainPadding": 24,
-    "outwardGap": 14
+    "outwardGap": 14,
+    "iconLabelGap": 8
   },
   "alignment": {
     "cellContentAlign": "center",
     "resourceTextAlign": "center"
+  },
+  "iconLabelLayout": {
+    "area": "inline"
   },
   "textBounds": {
     "resource": {

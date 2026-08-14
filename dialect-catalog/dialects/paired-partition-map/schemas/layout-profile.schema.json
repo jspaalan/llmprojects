@@ -66,6 +66,10 @@
         "outwardGap": {
           "type": "number", "minimum": 0,
           "description": "Post-Milestone-4 addition (CONTRACT.md §2.12). Px between a row's outward resource(s) and the cell content on that same side."
+        },
+        "iconLabelGap": {
+          "type": "number", "minimum": 0, "default": 8,
+          "description": "Post-Milestone-4 addition. Horizontal px between an inline header's icon and its label (iconLabelLayout.area/resource === \"inline\" below). Optional/not in the required list above - profiles authored before iconLabelLayout existed, or that never set it to \"inline\", never need this; code falls back to 8 when omitted."
         }
       }
     },
@@ -81,7 +85,24 @@
         "resourceTextAlign": {
           "enum": ["start", "center"],
           "default": "start",
-          "description": "Horizontal alignment of a resource's own label within its icon-box (the 'icon fills the box, label overlaid near the bottom' pattern renderResource draws - NOT the area's own top-left title text, which stays left-aligned regardless of this setting). Defaults to 'start' so profiles authored before this field existed keep their exact prior behavior; a profile MAY set 'center' to avoid the visible slack a wide icon-driven box leaves beside a narrower label (found visually - a resource's box width is max(iconSize, labelWidth), so whenever the icon sets the width, left-aligned text leaves a gap that reads as sloppy)."
+          "description": "Horizontal alignment of a resource's own label within its icon-box (the 'icon fills the box, label overlaid near the bottom' pattern renderResource draws - NOT the area's own top-left title text, which stays left-aligned regardless of this setting). Defaults to 'start' so profiles authored before this field existed keep their exact prior behavior; a profile MAY set 'center' to avoid the visible slack a wide icon-driven box leaves beside a narrower label (found visually - a resource's box width is max(iconSize, labelWidth), so whenever the icon sets the width, left-aligned text leaves a gap that reads as sloppy). Only applies when the resource uses the 'stacked' iconLabelLayout below - 'inline' resources are always left-aligned within their own text sub-area (see iconLabelLayout's own description)."
+        }
+      }
+    },
+    "iconLabelLayout": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Per-element-TYPE choice of icon+label arrangement (same 'one setting per element type, not one global setting' precedent as textBounds below) - real AWS reference diagrams consistently use TWO different arrangements depending on an element's ROLE, not by arbitrary per-instance choice: container-like elements (a VPC, a subnet, an account boundary - this dialect's `area`) show a small icon with its label immediately to the RIGHT on the same line ('inline'); leaf service instances (this dialect's `resource` - EC2, RDS, a load balancer) show a larger icon filling most of the box with the label overlaid near the bottom, centered under it ('stacked'). Both default to v0.1's original single behavior, so no existing profile's rendering changes unless it opts in.",
+      "properties": {
+        "area": {
+          "enum": ["none", "inline"],
+          "default": "none",
+          "description": "'none': an area with no `icon` set (content.schema.json), or a profile that hasn't opted in yet, renders exactly as v0.1 always has - label only, top-left. 'inline': an area WITH an authored `icon` renders that icon at a fixed small size at its own top-left corner, with the label vertically centered beside it to the right (text-anchor=\"start\" within its own sub-area, regardless of resourceTextAlign above - inline labels are never centered, since they sit beside a fixed-position icon rather than inside a shared box). An area authored with no `icon` still falls back to the label-only header even when this is 'inline' - the field is additive per-area, not a hard requirement."
+        },
+        "resource": {
+          "enum": ["stacked", "inline"],
+          "default": "stacked",
+          "description": "'stacked' is the original v0.1 renderResource pattern (icon fills the box, label overlaid near the bottom - governed by resourceTextAlign above). 'inline' draws the same small-icon-then-label-beside-it arrangement as an area's own 'inline' header, for resources whose role is closer to a small labeled marker than a primary service icon. Not evidenced as needed by either reference for ordinary resources yet (both always use 'stacked') - included for schema symmetry with `area` and left at its safe default; a profile SHOULD only set this to 'inline' once a concrete reference actually calls for it (hard constraint #15)."
         }
       }
     },

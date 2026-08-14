@@ -56,6 +56,10 @@
       "properties": {
         "id": { "$ref": "#/$defs/id" },
         "label": { "type": "string", "minLength": 1 },
+        "icon": {
+          "allOf": [{ "$ref": "#/$defs/product" }],
+          "description": "Optional product identity for the area's OWN header icon (e.g. a VPC or subnet's own small corner icon, distinct from anything in `resources`) - same content-layer-fact/presentation-maps-the-asset split as a resource's `product` (CONTRACT.md's own reasoning, reused here rather than invented fresh). Only meaningful when the active layout profile's `alignment.iconLabelLayout.area` is `\"inline\"` (layout-profile.schema.json) - an area authored with `icon` under a profile that doesn't render it stays exactly as before (label-only header), so this is additive, not a behavior change for existing content."
+        },
         "resources": {
           "type": "array",
           "items": { "$ref": "#/$defs/resource" },

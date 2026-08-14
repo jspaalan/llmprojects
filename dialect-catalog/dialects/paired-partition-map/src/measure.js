@@ -24,6 +24,12 @@ export const DEFAULT_ICON_SIZE = 48;
 // smaller than DEFAULT_ICON_SIZE regardless: a "Network ACL" badge is
 // visually a small compliance/networking marker, not a primary resource.
 export const DEFAULT_DECORATION_ICON_SIZE = 24;
+// layout-profile.schema.json's iconLabelLayout "inline" pattern (small icon,
+// label beside it) - deliberately the same small scale as a decoration
+// badge, not DEFAULT_ICON_SIZE: an inline header icon is a small marker
+// identifying the container (a VPC, a subnet), not a primary resource the
+// diagram is about.
+export const DEFAULT_INLINE_ICON_SIZE = 24;
 
 // Unbounded, single-line measurement - still used for area/crosscut labels,
 // which have no `textBounds` entry (and hence no wrapping) yet; see
@@ -77,5 +83,14 @@ export function resolveMetrics(presentation) {
     return raw !== undefined ? resolveLength(raw, tokens, fallback) : fallback;
   }
 
-  return { fontSize, iconSizeForResource };
+  // Same selector convention as iconSizeForResource above, keyed off
+  // `area.<id>` (the selector paintAttrs("area", variant, presentation)
+  // already resolves against) rather than inventing a separate namespace.
+  function iconSizeForArea(areaId, fallback = DEFAULT_INLINE_ICON_SIZE) {
+    const rule = rules.find(r => r.selector === `area.${areaId}`);
+    const raw = rule?.properties?.iconSize;
+    return raw !== undefined ? resolveLength(raw, tokens, fallback) : fallback;
+  }
+
+  return { fontSize, iconSizeForResource, iconSizeForArea };
 }
