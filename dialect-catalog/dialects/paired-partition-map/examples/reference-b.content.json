@@ -19,6 +19,7 @@
             "area": {
               "id": "public-subnet",
               "label": "Public subnet",
+              "icon": "aws.vpc-subnet-public",
               "resources": [
                 { "id": "web", "product": "aws.ec2", "label": "Web servers" }
               ]
@@ -40,6 +41,7 @@
             "area": {
               "id": "private-subnet",
               "label": "Private subnet",
+              "icon": "aws.vpc-subnet-private",
               "resources": [
                 { "id": "database", "product": "aws.aurora", "label": "Database servers" }
               ]

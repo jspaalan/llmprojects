@@ -104,9 +104,9 @@ test("a headerIcon never overlaps its own area's label or its first resource", (
   assert.deepEqual(overlaps, []);
 });
 
-test("existing golden fixtures (no area.icon authored) are byte-identical whether or not iconLabelLayout.area is \"inline\" - the feature is fully additive", () => {
+test("a fixture with no area.icon authored (asymmetric-row - reference-a/b now DO author one, see their own commit) is byte-identical whether or not iconLabelLayout.area is \"inline\" - the feature is fully additive", () => {
   const layoutProfile = load("default.layout-profile.json");
-  const content = load("reference-b.content.json");
+  const content = load("asymmetric-row.content.json");
   const layout = computeLayout(content, layoutProfile, presentation);
   const svgWithInline = renderSVGFromLayout(layout, presentation);
 
