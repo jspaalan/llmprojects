@@ -13,42 +13,36 @@
 // page (the same file://-loadable, no-CORS pattern jsviz/docs/STANDALONE.md
 // already uses for that project) without needing a Node-specific shim.
 //
-// No real glyph-metrics/font-shaping library is wired up (same documented
-// limitation as the per-dialect measure.js modules that call into this one -
-// still on the brief's own "Decisions that remain open" list: "whether text
-// is tested using glyph outlines, measured ink rectangles, or both"). A
-// single flat average-glyph-width multiplier (this module's first version)
-// undershoots badly for uppercase/wide-letter-heavy short strings - "AWS
-// WAF" measured comfortably under budget by the average but its real "W"/
-// "F" glyphs still poked past the box (found visually, after font embedding
-// finally made this specific box visible enough to notice - CONTRACT.md's
-// Addendum). A per-character-class table is still an approximation, but a
-// much better one: narrow characters (i, l, punctuation) and wide ones
-// (M, W, uppercase generally) get their own multiplier instead of being
-// averaged away. Every value is deliberately biased conservative (wide) -
-// an overestimate wastes a little box space; an underestimate is what
-// causes real visible overflow.
-const CHAR_WIDTH_EM = {
-  space: 0.30,
-  veryNarrow: 0.32, // i l j I ' . , : ; ! | - the narrowest common glyphs
-  narrow: 0.42, // f t r - the next-narrowest common lowercase letters
-  digit: 0.60,
-  upper: 0.72, // uppercase letters generally, other than the very-wide ones below
-  veryWide: 0.98, // M W m w - the widest common glyphs in most sans faces
-  default: 0.56 // lowercase default and anything else not classified above
-};
-const VERY_NARROW_CHARS = new Set([..."iIljI'.,:;!|"]);
-const NARROW_CHARS = new Set([..."ftr"]);
-const VERY_WIDE_CHARS = new Set([..."MWmw"]);
+// Real per-character advance widths, read directly from the SAME font file
+// shared/embed-font.js embeds into every rendered SVG
+// (shared/scripts/generate-font-metrics.mjs generates this JSON from
+// shared/fonts/inter/Inter-Regular-latin.woff2 - see that script's own
+// header). This finally closes the loop the brief's own "Decisions that
+// remain open" left unresolved ("whether text is tested using glyph
+// outlines, measured ink rectangles, or both") - not an approximation of a
+// font we hope resembles the real one, but the real one's own numbers.
+//
+// This module still stays free of Node built-ins and any *runtime*
+// font-parsing dependency (fontkit is a devDependency used only by the
+// generation script) - importing a static JSON file is plain ES module
+// loading, not filesystem access, so the "bundlable into one standalone
+// page" goal in this file's own header still holds.
+//
+// A prior version of this module used a hand-tuned character-class
+// heuristic (narrow/default/uppercase/very-wide buckets) instead - it was
+// closer than a single flat average (which undershot badly for
+// uppercase/wide-letter-heavy strings like "AWS WAF" - CONTRACT.md's
+// Addendum), but still a guess. `FALLBACK_WIDTH_EM` reuses that same
+// heuristic's own overall average as a safety net for any character
+// outside the generated table (non-Latin text - not evidenced as needed by
+// any current fixture, see known-products.json's assets).
+import metricsData from "./fonts/inter/metrics.json" with { type: "json" };
+
+const CHAR_WIDTH_EM = metricsData.metrics;
+const FALLBACK_WIDTH_EM = 0.56;
 
 function charWidthEm(ch) {
-  if (ch === " ") return CHAR_WIDTH_EM.space;
-  if (VERY_NARROW_CHARS.has(ch)) return CHAR_WIDTH_EM.veryNarrow;
-  if (VERY_WIDE_CHARS.has(ch)) return CHAR_WIDTH_EM.veryWide;
-  if (NARROW_CHARS.has(ch)) return CHAR_WIDTH_EM.narrow;
-  if (ch >= "0" && ch <= "9") return CHAR_WIDTH_EM.digit;
-  if (ch >= "A" && ch <= "Z") return CHAR_WIDTH_EM.upper;
-  return CHAR_WIDTH_EM.default;
+  return CHAR_WIDTH_EM[ch] ?? FALLBACK_WIDTH_EM;
 }
 
 // 1.25 (a common CSS default line-height) left zero headroom below the
