@@ -36,7 +36,17 @@ for (const { name, contentFile, original } of pairs) {
   const sideBySidePath = path.join(outDir, `${name}-side-by-side.png`);
 
   writeFileSync(svgPath, renderSVG(load(contentFile), layoutProfile, presentation));
-  execFileSync("inkscape", [svgPath, "--export-type=png", `--export-filename=${renderedPngPath}`, "--export-width=1200"]);
+  // Match the ORIGINAL image's own width, not a fixed constant: a fixed
+  // 1200px actually DOWNSCALED reference-a's SVG (native ~1472px wide),
+  // making small details (a 24px inline header icon, its label) render
+  // soft/compressed enough to look like they overlap in the composed
+  // side-by-side even when the real geometry does not - but a fixed 2400
+  // then wildly over-scaled reference-b against its own much smaller
+  // (611x421) original, unbalancing that pair's comparison the other way.
+  // Every reference source image has a different native resolution, so
+  // the render's own export width has to follow suit each time.
+  const originalWidth = Number(execFileSync("identify", ["-format", "%w", original]).toString().trim());
+  execFileSync("inkscape", [svgPath, "--export-type=png", `--export-filename=${renderedPngPath}`, `--export-width=${originalWidth}`]);
   execFileSync("montage", [
     original, renderedPngPath,
     "-tile", "2x1", "-geometry", "+20+20", "-background", "white",
