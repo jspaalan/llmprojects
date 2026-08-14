@@ -47,14 +47,42 @@ test("a presentation rule's fill:\"transparent\" is serialized as SVG fill=\"non
 // text BASELINE rather than the box top layout.js computed - glyphs render
 // well above the intended position, landing flush against (or above) the
 // enclosing area's own top edge instead of respecting cellPadding.
-test("every <text> element sets dominant-baseline=\"text-before-edge\" and text-anchor=\"start\" so y/x are its box's top-left, not the glyph baseline (SVG-CONTRACT.md §6)", () => {
+test("every <text> element sets dominant-baseline=\"text-before-edge\" so y is its box's top, not the glyph baseline (SVG-CONTRACT.md §6)", () => {
   const svg = renderSVG(load("reference-b.content.json"), layoutProfile, presentation);
   const textTags = svg.match(/<text[^>]*>/g);
   assert.ok(textTags.length > 0);
   for (const tag of textTags) {
     assert.match(tag, /dominant-baseline="text-before-edge"/, tag);
-    assert.match(tag, /text-anchor="start"/, tag);
   }
+});
+
+// The default profile (loaded above) sets alignment.resourceTextAlign: "center" -
+// resource labels get text-anchor="middle" (SVG-CONTRACT.md §6's alignment addendum), but
+// area labels have no such per-profile knob in v0.1 and stay text-anchor="start" always.
+test("area labels stay text-anchor=\"start\" regardless of the profile's resourceTextAlign, resource labels follow it", () => {
+  const svg = renderSVG(load("reference-b.content.json"), layoutProfile, presentation);
+  const areaLabelTags = svg.match(/<text[^>]*data-kind="area-label"[^>]*>/g);
+  assert.ok(areaLabelTags.length > 0);
+  for (const tag of areaLabelTags) assert.match(tag, /text-anchor="start"/, tag);
+
+  const resourceLabelTags = svg.match(/<text[^>]*data-kind="resource-label"[^>]*>/g);
+  assert.ok(resourceLabelTags.length > 0);
+  for (const tag of resourceLabelTags) assert.match(tag, /text-anchor="middle"/, tag);
+});
+
+// The parent <text>'s own x/data-width must keep meaning "box's left edge/width" even
+// when text-anchor="middle" - src/svg-observer.js's whole box model depends on this, and
+// it's the reason centering is done via each <tspan>'s own x rather than the parent's.
+test("a centered resource label's own x/data-width still equal the label box's left edge/width, only its <tspan>s move", () => {
+  const layout = computeLayout(load("reference-b.content.json"), layoutProfile, presentation);
+  const svg = renderSVGFromLayout(layout, presentation);
+  const resourceBox = layout.rows[0].left.resources[0];
+  const tag = svg.match(new RegExp(`<text id="${resourceBox.id}-label"[^]*?</text>`))[0];
+  const expectedX = round3(resourceBox.x);
+  assert.match(tag, new RegExp(`x="${expectedX}"`));
+  assert.match(tag, new RegExp(`data-width="${round3(resourceBox.width)}"`));
+  const tspanXs = [...tag.matchAll(/<tspan x="([\d.]+)"/g)].map(m => Number(m[1]));
+  assert.ok(tspanXs.every(x => x > expectedX), "centered tspan x should sit right of the box's own left edge");
 });
 
 // Regression test for a second, related bug: "hanging" is a real SVG

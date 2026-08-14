@@ -77,6 +77,11 @@
           "enum": ["start", "center"],
           "default": "center",
           "description": "How a cell's resources are aligned within its area when the area is wider/taller than its resources' own intrinsic size (both references show centered content)."
+        },
+        "resourceTextAlign": {
+          "enum": ["start", "center"],
+          "default": "start",
+          "description": "Horizontal alignment of a resource's own label within its icon-box (the 'icon fills the box, label overlaid near the bottom' pattern renderResource draws - NOT the area's own top-left title text, which stays left-aligned regardless of this setting). Defaults to 'start' so profiles authored before this field existed keep their exact prior behavior; a profile MAY set 'center' to avoid the visible slack a wide icon-driven box leaves beside a narrower label (found visually - a resource's box width is max(iconSize, labelWidth), so whenever the icon sets the width, left-aligned text leaves a gap that reads as sloppy)."
         }
       }
     },

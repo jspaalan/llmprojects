@@ -104,17 +104,31 @@ subsequent one. Area and crosscut labels are not wrapped in v0.1 (no `textBounds
 for them yet - CONTRACT.md's Addendum explains why resource labels landed first) but still use
 this same one-`<tspan>` shape, for a single element shape the observer has to handle.
 
-Every `<text>` MUST carry `dominant-baseline="text-before-edge"` and `text-anchor="start"`
-explicitly. (NOT `dominant-baseline="hanging"` - despite the name, `hanging` is the
-Devanagari-style hanging baseline near cap-height, not "top of the text box"; a first version of
-this renderer used it, which looked plausible for top-anchored area labels but caused real
-bottom-edge overflow for resource labels, whose `y` is computed backward from a precise
-`box.y + box.height - labelHeight`.) `x`/`y` are always the top-left corner of the label's own box
-(this dialect's whole geometry model is top-left-origin) - SVG's default text baseline is NOT the
-box top, so omitting
-`dominant-baseline` renders glyphs noticeably above the intended position (a real bug found by
-rasterizing and looking, not by any test: a label ended up flush against its enclosing area's
-top edge instead of respecting `cellPadding`).
+Every `<text>` MUST carry `dominant-baseline="text-before-edge"` explicitly. (NOT
+`dominant-baseline="hanging"` - despite the name, `hanging` is the Devanagari-style hanging
+baseline near cap-height, not "top of the text box"; a first version of this renderer used it,
+which looked plausible for top-anchored area labels but caused real bottom-edge overflow for
+resource labels, whose `y` is computed backward from a precise `box.y + box.height - labelHeight`.)
+`x`/`y` on the `<text>` element itself are ALWAYS the top-left corner of the label's own box (this
+dialect's whole geometry model is top-left-origin), regardless of `text-anchor` below - SVG's
+default text baseline is NOT the box top, so omitting `dominant-baseline` renders glyphs noticeably
+above the intended position (a real bug found by rasterizing and looking, not by any test: a label
+ended up flush against its enclosing area's top edge instead of respecting `cellPadding`).
+
+`text-anchor` is `"start"` for area/crosscut labels always (v0.1 has no per-profile alignment
+concept for them). For resource labels (the `renderResource` icon-fills-the-box,
+label-overlaid-near-the-bottom pattern - `data-kind` one of `resource`, `center-resource`,
+`outward-resource`, `outside-resource`, `area-decoration`, `crosscut-decoration`) `text-anchor` is
+`"start"` or `"middle"` per the active layout profile's `alignment.resourceTextAlign`
+(`layout-profile.schema.json`). When it's `"middle"`, each `<tspan>`'s own `x` is set to the label
+box's horizontal CENTER instead of its left edge - a child `<tspan>` with an explicit `x` overrides
+the parent `<text>`'s positioning for that line (SVG semantics), so the parent `<text>`'s own `x`/
+`data-width` still literally describe the box's left edge/width either way, and `src/svg-observer.js`'s
+box model reading those two attributes is unaffected by which alignment is active. This exists
+because a resource's box width is `max(iconSize, labelWidth)`; whenever the icon sets the width, a
+left-aligned label leaves a visible gap that reads as sloppy (found from a real screenshot) -
+`"center"` closes that gap. `"start"` remains the schema default so profiles authored before this
+field existed keep their exact prior rendering.
 
 ## 7. Paint properties
 

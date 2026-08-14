@@ -86,12 +86,21 @@ function rectTag(box, kind, variant, styleAttrs, row) {
 // one tspan per <text>). Each tspan repeats `x` (SVG only advances the
 // cursor horizontally without it - we want every line left-aligned, not
 // appended to the previous one) and steps down by one line-height via `dy`.
-function textTag(id, kind, variant, labelBox, lines, typography) {
+// `align` only ever changes where each <tspan> puts its OWN x (and the
+// parent <text>'s text-anchor to match) - the parent <text>'s own x/
+// data-width stay the label box's literal left edge/width regardless, since
+// src/svg-observer.js reads those two attributes as the box model and a
+// child tspan's explicit x overrides the parent's for that line's
+// positioning (SVG semantics), so this never disturbs the observer's
+// geometry contract.
+function textTag(id, kind, variant, labelBox, lines, typography, align = "start") {
   const variantAttr = variant ? ` data-variant="${esc(variant)}"` : "";
+  const tspanX = align === "center" ? labelBox.x + labelBox.width / 2 : labelBox.x;
+  const anchor = align === "center" ? "middle" : "start";
   const tspans = lines
-    .map((line, i) => `<tspan x="${n(labelBox.x)}" dy="${i === 0 ? "0" : `${LINE_HEIGHT_EM}em`}">${esc(line)}</tspan>`)
+    .map((line, i) => `<tspan x="${n(tspanX)}" dy="${i === 0 ? "0" : `${LINE_HEIGHT_EM}em`}">${esc(line)}</tspan>`)
     .join("");
-  return `<text id="${esc(id)}" data-kind="${esc(kind)}"${variantAttr} data-width="${n(labelBox.width)}" data-height="${n(labelBox.height)}" x="${n(labelBox.x)}" y="${n(labelBox.y)}" dominant-baseline="text-before-edge" text-anchor="start" font-family="${esc(typography.family)}" font-size="${n(typography.size)}" fill="${esc(typography.color)}">${tspans}</text>`;
+  return `<text id="${esc(id)}" data-kind="${esc(kind)}"${variantAttr} data-width="${n(labelBox.width)}" data-height="${n(labelBox.height)}" x="${n(labelBox.x)}" y="${n(labelBox.y)}" dominant-baseline="text-before-edge" text-anchor="${anchor}" font-family="${esc(typography.family)}" font-size="${n(typography.size)}" fill="${esc(typography.color)}">${tspans}</text>`;
 }
 
 // Renders a resource as one rect spanning its full box (icon rasterization
@@ -103,18 +112,19 @@ function textTag(id, kind, variant, labelBox, lines, typography) {
 // addendum, layout.js's measureResource/measureWrappedText). `box.height`
 // already reserves exactly `labelGap + labelHeight` of extra space for
 // however many lines that label needed.
-function renderResource(box, kind, variant, presentation, typography, elements) {
+function renderResource(box, kind, variant, presentation, typography, elements, textAlign = "start") {
   elements.push(rectTag(box, kind, variant, paintAttrs("resource", variant, presentation)));
   if (box.label) {
     const lines = box.labelLines ?? [box.label];
     const labelHeight = lines.length * typography.size * LINE_HEIGHT_EM;
     const labelBox = { x: box.x, y: box.y + box.height - labelHeight, width: box.width, height: labelHeight };
-    elements.push(textTag(`${box.id}-label`, "resource-label", variant, labelBox, lines, typography));
+    elements.push(textTag(`${box.id}-label`, "resource-label", variant, labelBox, lines, typography, textAlign));
   }
 }
 
 export function renderSVGFromLayout(layout, presentation) {
   const typography = resolveTypography(presentation);
+  const textAlign = layout.resourceTextAlign ?? "start";
   const elements = [];
 
   elements.push(rectTag(layout.partitions.left, "partition", null, paintAttrs("partition", null, presentation)));
@@ -123,7 +133,7 @@ export function renderSVGFromLayout(layout, presentation) {
   if (layout.scope) elements.push(rectTag(layout.scope, "scope", null, paintAttrs("scope", null, presentation)));
 
   for (const box of layout.centerResources) {
-    renderResource(box, "center-resource", bareId(box.id), presentation, typography, elements);
+    renderResource(box, "center-resource", bareId(box.id), presentation, typography, elements, textAlign);
   }
 
   for (const row of layout.rows) {
@@ -133,10 +143,10 @@ export function renderSVGFromLayout(layout, presentation) {
       elements.push(rectTag(side, "area", variant, paintAttrs("area", variant, presentation), row.id));
       if (side.labelBox) elements.push(textTag(`${side.id}-label`, "area-label", variant, side.labelBox, [side.label], typography));
       for (const resource of side.resources) {
-        renderResource(resource, "resource", bareId(resource.id), presentation, typography, elements);
+        renderResource(resource, "resource", bareId(resource.id), presentation, typography, elements, textAlign);
       }
       if (side.decoration) {
-        renderResource(side.decoration, "area-decoration", bareId(side.decoration.id), presentation, typography, elements);
+        renderResource(side.decoration, "area-decoration", bareId(side.decoration.id), presentation, typography, elements, textAlign);
       }
     }
     if (row.crosscut) {
@@ -144,15 +154,15 @@ export function renderSVGFromLayout(layout, presentation) {
       elements.push(rectTag(row.crosscut, "crosscut", variant, paintAttrs("crosscut", variant, presentation), row.id));
     }
     if (row.decoration) {
-      renderResource(row.decoration, "crosscut-decoration", bareId(row.decoration.id), presentation, typography, elements);
+      renderResource(row.decoration, "crosscut-decoration", bareId(row.decoration.id), presentation, typography, elements, textAlign);
     }
     for (const box of [...row.outwardLeft, ...row.outwardRight]) {
-      renderResource(box, "outward-resource", bareId(box.id), presentation, typography, elements);
+      renderResource(box, "outward-resource", bareId(box.id), presentation, typography, elements, textAlign);
     }
   }
 
-  for (const box of layout.outsideLeft) renderResource(box, "outside-resource", bareId(box.id), presentation, typography, elements);
-  for (const box of layout.outsideRight) renderResource(box, "outside-resource", bareId(box.id), presentation, typography, elements);
+  for (const box of layout.outsideLeft) renderResource(box, "outside-resource", bareId(box.id), presentation, typography, elements, textAlign);
+  for (const box of layout.outsideRight) renderResource(box, "outside-resource", bareId(box.id), presentation, typography, elements, textAlign);
 
   const w = n(layout.domain.width);
   const h = n(layout.domain.height);

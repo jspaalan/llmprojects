@@ -89,6 +89,7 @@ function alignOffset(contentW, contentH, boxW, boxH, align) {
 export function computeLayout(content, layoutProfile, presentation) {
   const spacing = layoutProfile.spacing;
   const align = layoutProfile.alignment?.cellContentAlign ?? "center";
+  const resourceTextAlign = layoutProfile.alignment?.resourceTextAlign ?? "start";
   const metrics = resolveMetrics(presentation);
   const domain = content.domain;
   const hasScope = !!domain.scope;
@@ -420,7 +421,8 @@ export function computeLayout(content, layoutProfile, presentation) {
     centerResources: centerResourceBoxes,
     rows,
     outsideLeft: outsideLeftBoxes,
-    outsideRight: outsideRightBoxes
+    outsideRight: outsideRightBoxes,
+    resourceTextAlign
   };
 }
 

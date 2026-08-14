@@ -17,7 +17,8 @@
     "outwardGap": 14
   },
   "alignment": {
-    "cellContentAlign": "center"
+    "cellContentAlign": "center",
+    "resourceTextAlign": "center"
   },
   "textBounds": {
     "resource": {
