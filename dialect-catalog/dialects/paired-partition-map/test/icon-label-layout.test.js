@@ -289,3 +289,62 @@ test("an outsideRight fixture with a single item (no width variance to expose th
 
   assert.equal(renderSVGFromLayout(centerLayout, presentation), renderSVGFromLayout(startLayout, presentation));
 });
+
+// Third feedback round: v0.1 never rendered domain.scope.label at all, in
+// ANY mode - CONTRACT.md §2.11 always allowed the field, but render-svg.js
+// simply never drew it. A scope is a cross-cutting container spanning BOTH
+// partitions (e.g. a VPC enclosing every Availability Zone), playing the
+// same "top-left icon+label header" role an area plays for one partition's
+// own cell - reuses the identical corner-pinning geometry (0px flush at
+// the scope frame's own literal corner), not a separate implementation.
+function contentWithScope(scope) {
+  return {
+    dialect: "paired-partition-map", dialectVersion: "0.1",
+    domain: {
+      scope,
+      partitions: {
+        left: { label: "Site A" }, right: { label: "Site B" }, center: [],
+        rows: [{ id: "row-1", cells: { mode: "independent", left: { id: "a", resources: [{ id: "r", product: "aws.ec2" }] } } }]
+      }
+    }
+  };
+}
+
+test("a scope's label renders even with iconLabelLayout.scope: \"none\" (the default) and no icon authored - regression test for v0.1's real, always-present gap: no prior version ever rendered a scope's label in ANY mode", () => {
+  const layoutProfile = load("default.layout-profile.json");
+  const noneProfile = { ...layoutProfile, iconLabelLayout: { ...layoutProfile.iconLabelLayout, scope: "none" } };
+  const layout = computeLayout(contentWithScope({ label: "VPC" }), noneProfile, presentation);
+  assert.equal(layout.scope.headerIcon, null);
+  assert.ok(layout.scope.labelBox, "scope label must render even in label-only mode");
+  const svg = renderSVGFromLayout(layout, presentation);
+  assert.match(svg, /<text id="scope-label"[^]*?>VPC</);
+});
+
+test("DSL contract: a scope with icon+label explicated via iconLabelLayout.scope:\"inline\" renders that icon+label flush against the scope frame's own literal corner (x/y exactly scope.x/scope.y, 0px of any gap)", () => {
+  const layoutProfile = load("default.layout-profile.json"); // iconLabelLayout.scope: "inline"
+  const layout = computeLayout(contentWithScope({ label: "VPC", icon: "aws.vpc" }), layoutProfile, presentation);
+  assert.ok(layout.scope.headerIcon, "expected a scope headerIcon");
+  assert.equal(layout.scope.headerIcon.x, layout.scope.x);
+  assert.equal(layout.scope.headerIcon.y, layout.scope.y);
+});
+
+test("a scope header (icon+label) never overlaps the partition block it encloses", () => {
+  const layoutProfile = load("default.layout-profile.json");
+  const layout = computeLayout(contentWithScope({ label: "VPC", icon: "aws.vpc" }), layoutProfile, presentation);
+  const svg = renderSVGFromLayout(layout, presentation);
+  const scene = observeSVG(svg);
+  assert.deepEqual(noOverlap(scene, ["scope-icon", "scope-label", "partition"]).findings, []);
+});
+
+test("a fixture with no scope authored is byte-identical whether or not iconLabelLayout.scope is \"inline\" - the feature is fully additive", () => {
+  const layoutProfile = load("default.layout-profile.json");
+  const content = load("asymmetric-row.content.json"); // no domain.scope
+  const layout = computeLayout(content, layoutProfile, presentation);
+  const svgWithInline = renderSVGFromLayout(layout, presentation);
+
+  const noneProfile = { ...layoutProfile, iconLabelLayout: { ...layoutProfile.iconLabelLayout, scope: "none" } };
+  const layoutNone = computeLayout(content, noneProfile, presentation);
+  const svgNone = renderSVGFromLayout(layoutNone, presentation);
+
+  assert.equal(svgWithInline, svgNone);
+});

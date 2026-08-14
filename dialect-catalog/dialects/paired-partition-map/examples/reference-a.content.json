@@ -3,7 +3,7 @@
   "dialectVersion": "0.1",
   "domain": {
     "label": "AWS Cloud",
-    "scope": { "label": "Production VPC" },
+    "scope": { "label": "Production VPC", "icon": "aws.vpc" },
     "partitions": {
       "left": { "label": "Availability Zone 1" },
       "right": { "label": "Availability Zone 2" },

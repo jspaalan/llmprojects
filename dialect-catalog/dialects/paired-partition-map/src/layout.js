@@ -93,6 +93,22 @@ function measureAreaHeader(area, metrics, spacing, iconLabelLayoutArea) {
   return { labelBox: null, header: { ...inline, iconProduct: area.icon } };
 }
 
+// Same shape as measureAreaHeader, for CONTRACT.md §2.11's scope frame
+// (e.g. a VPC) - a cross-cutting container spanning BOTH partitions, not
+// scoped to one cell, but the same "top-left icon+label header" role.
+// UNLIKE an area, a scope's OWN box size never depends on its header
+// (CONTRACT.md §2.11: sized from the partition block it encloses, not
+// from its own label) - so this only measures the header, it never feeds
+// back into scopeBox's own width/height the way measureArea's
+// contentWidth/contentHeight do.
+function measureScopeHeader(scope, metrics, spacing, iconLabelLayoutScope) {
+  const labelBox = scope.label ? measureText(scope.label, metrics.fontSize) : null;
+  if (!scope.icon || iconLabelLayoutScope !== "inline") return { labelBox, header: null };
+  const iconSize = metrics.iconSizeForScope();
+  const inline = measureInlineIconLabel(iconSize, labelBox, spacing);
+  return { labelBox: null, header: { ...inline, iconProduct: scope.icon } };
+}
+
 // iconLabelLayout.outsideResource === "inline" (layout-profile.schema.json):
 // an outsideLeft/outsideRight item gets the same small-icon-then-label
 // arrangement as an area's own inline header, instead of measureResource's
@@ -153,6 +169,7 @@ export function computeLayout(content, layoutProfile, presentation) {
   const outsideStackAlign = layoutProfile.alignment?.outsideStackAlign ?? "start";
   const iconLabelLayoutArea = layoutProfile.iconLabelLayout?.area ?? "none";
   const outsideResourceLayout = layoutProfile.iconLabelLayout?.outsideResource ?? "stacked";
+  const iconLabelLayoutScope = layoutProfile.iconLabelLayout?.scope ?? "none";
   const metrics = resolveMetrics(presentation);
   const domain = content.domain;
   const hasScope = !!domain.scope;
@@ -273,17 +290,41 @@ export function computeLayout(content, layoutProfile, presentation) {
   // Step 7: scope frame - CONTRACT.md §2.11, encloses partitions + center's
   // before-rows content, MUST NOT enclose outsideLeft/outsideRight (so it's
   // sized from the partition block alone, not from the outside stacks).
-  const scopeBox = hasScope
-    ? {
-        id: "scope",
-        kind: "scope",
-        label: domain.scope.label ?? null,
-        x: partitionLeftX - spacing.scopeInset,
-        y: blockTopY - spacing.scopeInset,
-        width: rightEdgeAfterPartitions - partitionLeftX + 2 * spacing.scopeInset,
-        height: blockHeight + 2 * spacing.scopeInset
+  let scopeBox = null;
+  if (hasScope) {
+    const scopeX = partitionLeftX - spacing.scopeInset;
+    const scopeY = blockTopY - spacing.scopeInset;
+    const { labelBox: plainLabelBox, header: scopeHeader } = measureScopeHeader(domain.scope, metrics, spacing, iconLabelLayoutScope);
+    // Flush at the scope frame's own literal corner (0px), same
+    // corner-pinning contract an area's header has (placeArea's
+    // headerX/headerY) - v0.1 never rendered a scope's label at all, in
+    // any mode, so this is the first time it exists, not a migration from
+    // some other offset.
+    let scopeLabelBox = null;
+    let scopeHeaderIcon = null;
+    if (scopeHeader) {
+      scopeHeaderIcon = { id: "scope-icon", kind: "scope-icon", product: scopeHeader.iconProduct, x: scopeX, y: scopeY, width: scopeHeader.iconSize, height: scopeHeader.iconSize };
+      if (scopeHeader.labelBox) {
+        scopeLabelBox = {
+          text: domain.scope.label, x: scopeX + scopeHeader.iconSize + (spacing.iconLabelGap ?? 8),
+          y: scopeY + (scopeHeader.height - scopeHeader.labelBox.height) / 2, width: scopeHeader.labelBox.width, height: scopeHeader.labelBox.height
+        };
       }
-    : null;
+    } else if (plainLabelBox) {
+      scopeLabelBox = { text: domain.scope.label, x: scopeX, y: scopeY, width: plainLabelBox.width, height: plainLabelBox.height };
+    }
+    scopeBox = {
+      id: "scope",
+      kind: "scope",
+      label: domain.scope.label ?? null,
+      x: scopeX,
+      y: scopeY,
+      width: rightEdgeAfterPartitions - partitionLeftX + 2 * spacing.scopeInset,
+      height: blockHeight + 2 * spacing.scopeInset,
+      headerIcon: scopeHeaderIcon,
+      labelBox: scopeLabelBox
+    };
+  }
 
   const partitionLeftBox = {
     id: "partition-left", kind: "partition", side: "left", label: domain.partitions.left?.label ?? null,
@@ -575,7 +616,10 @@ export function computeLayout(content, layoutProfile, presentation) {
 // tree shape.
 export function flatten(layout) {
   const out = [layout.domain];
-  if (layout.scope) out.push(layout.scope);
+  if (layout.scope) {
+    out.push(layout.scope);
+    if (layout.scope.headerIcon) out.push(layout.scope.headerIcon);
+  }
   out.push(layout.partitions.left, layout.partitions.right, layout.partitions.center);
   out.push(...layout.centerResources);
   for (const row of layout.rows) {

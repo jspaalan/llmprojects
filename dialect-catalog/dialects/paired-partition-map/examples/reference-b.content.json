@@ -3,7 +3,7 @@
   "dialectVersion": "0.1",
   "domain": {
     "label": "Region",
-    "scope": { "label": "VPC" },
+    "scope": { "label": "VPC", "icon": "aws.vpc" },
     "partitions": {
       "left": { "label": "Availability Zone" },
       "right": { "label": "Availability Zone" },

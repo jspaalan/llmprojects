@@ -37,7 +37,7 @@
         },
         "scopeInset": {
           "type": "number", "minimum": 0,
-          "description": "Px between the scope frame's boundary and the partitions+center block it encloses, when a scope is present."
+          "description": "Px between the scope frame's boundary and the partitions+center block it encloses, when a scope is present. Post-Milestone-7 addition: this is also the ONLY vertical clearance available for the scope's own header (its label, and icon when iconLabelLayout.scope is \"inline\") - the header sits flush at the scope frame's own top-left corner (0px offset, same corner-pinning contract an area's header has), so scopeInset must be large enough for that header's own height (an inline header's icon size, or a label-only header's line height) plus a little breathing room before the partition block starts, or the header will visually collide with the partitions below it."
         },
         "crosscutInset": {
           "type": "number", "minimum": 0,
@@ -113,6 +113,11 @@
           "enum": ["stacked", "inline"],
           "default": "stacked",
           "description": "Same choice as `resource` above, but specifically for domain.outsideLeft/outsideRight items (CONTRACT.md §2.10). Defaults to 'stacked' (v0.1's original behavior) so existing profiles keep their exact prior rendering; this dialect's own default profile opts into 'inline' - a real AWS reference draws standalone services sitting outside the VPC (WAF, S3, IAM) as a small icon with its label beside it, not as a big icon-filled box, the same visual role an area's own 'inline' header plays (found from a side-by-side comparison, not invented speculatively)."
+        },
+        "scope": {
+          "enum": ["none", "inline"],
+          "default": "none",
+          "description": "Same choice as `area` above, but for CONTRACT.md §2.11's scope frame (e.g. a VPC enclosing every Availability Zone) - a cross-cutting container spanning BOTH partitions, not scoped to a single cell, but the same 'top-left icon+label header' role. UNLIKE area's own 'none', this does NOT control whether scope's label renders at all - v0.1 never rendered a scope's label in ANY mode (a real, always-present gap, not a behavior this field preserves) - render-svg.js now always draws it. This field only controls whether an authored scope `icon` (content.schema.json) additionally renders beside that label; 'none' or no `icon` authored keeps the label-only header. Needs more vertical clearance than a resource's decoration badge does - see `spacing.scopeInset`'s own note."
         }
       }
     },

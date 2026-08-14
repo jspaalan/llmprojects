@@ -92,5 +92,14 @@ export function resolveMetrics(presentation) {
     return raw !== undefined ? resolveLength(raw, tokens, fallback) : fallback;
   }
 
-  return { fontSize, iconSizeForResource, iconSizeForArea };
+  // Same selector convention again, keyed off the bare "scope" selector
+  // (paintAttrs("scope", null, presentation)'s own selector) - there is
+  // only ever one scope per domain, so no per-id variant is needed.
+  function iconSizeForScope(fallback = DEFAULT_INLINE_ICON_SIZE) {
+    const rule = rules.find(r => r.selector === "scope");
+    const raw = rule?.properties?.iconSize;
+    return raw !== undefined ? resolveLength(raw, tokens, fallback) : fallback;
+  }
+
+  return { fontSize, iconSizeForResource, iconSizeForArea, iconSizeForScope };
 }

@@ -66,7 +66,7 @@ SVG has no native "this rect represents an area vs. a crosscut" concept, and inf
 (a real independence leak, not just a style nit). Every element instead carries an explicit
 `data-kind` attribute - one of `partition | center | scope | area | crosscut |
 crosscut-decoration | resource | center-resource | outside-resource | outward-resource |
-area-decoration | area-icon | area-label | resource-label` - and, where a presentation selector would target it by variant
+area-decoration | area-icon | scope-icon | area-label | scope-label | resource-label` - and, where a presentation selector would target it by variant
 (`area.<id>`, `crosscut.<id>`, `resource.<id>`), a `data-variant` attribute carrying that bare
 (pre-suffix) id. This is itself part of the verified subset, not an implementation leak: a
 conformant renderer for this dialect MUST emit these two attributes exactly as specified here.
@@ -157,6 +157,22 @@ before. Independently, `alignment.outsideStackAlign` (also layout-profile.schema
 whether each stack item is left-aligned within the stack's own shared width (`"start"`, v0.1's
 original behavior - ragged wherever item widths differ) or centered on one shared vertical line
 (`"center"`) - orthogonal to whether the item itself is `"stacked"` or `"inline"`.
+
+**Post-Milestone-7 addition - the scope frame's own label/icon:** v0.1 never rendered
+`domain.scope.label` at all, in any mode - CONTRACT.md §2.11 always allowed the field, but
+render-svg.js simply never drew it (a real, always-present gap, found and fixed together with the
+other two additions on this list, not a regression from either of them). A scope now ALWAYS gets a
+`<text data-kind="scope-label">`, flush at the scope frame's own literal corner (0px offset, the
+same corner-pinning contract §6's alignment addendum gives an area's header) - independent of
+`iconLabelLayout.scope` below. That field only controls whether an authored scope `icon`
+(content.schema.json) ADDITIONALLY draws a `<rect data-kind="scope-icon">` beside the label (paint
+via the `resource` selector, same reasoning as `area-icon`: `scope` itself already governs the
+frame's own big background/border). A cross-cutting container spanning BOTH partitions (e.g. a
+VPC) plays the exact same "top-left icon+label header" role an area plays for one partition's own
+cell, so this reuses the identical geometry function, not a separate implementation. Because the
+header is flush at the scope's own corner with zero inset, `spacing.scopeInset` is now also the
+only vertical clearance available for it - see that field's own note in
+layout-profile.schema.json.
 
 ## 7. Paint properties
 

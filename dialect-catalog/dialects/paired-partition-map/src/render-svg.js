@@ -148,7 +148,20 @@ export function renderSVGFromLayout(layout, presentation) {
   elements.push(rectTag(layout.partitions.left, "partition", null, paintAttrs("partition", null, presentation)));
   elements.push(rectTag(layout.partitions.right, "partition", null, paintAttrs("partition", null, presentation)));
   elements.push(rectTag(layout.partitions.center, "center", null, paintAttrs("center", null, presentation)));
-  if (layout.scope) elements.push(rectTag(layout.scope, "scope", null, paintAttrs("scope", null, presentation)));
+  if (layout.scope) {
+    elements.push(rectTag(layout.scope, "scope", null, paintAttrs("scope", null, presentation)));
+    // v0.1 never rendered a scope's label at all, in any mode - a real,
+    // always-present gap (CONTRACT.md §2.11 always allowed `label`, but
+    // render-svg.js simply never drew it). Always drawn now, flush at the
+    // scope's own literal corner (layout.js's scopeX/scopeY, 0px offset,
+    // same corner-pinning contract an area's header has) - the icon is
+    // additional, only present when iconLabelLayout.scope is "inline" and
+    // an icon was authored (paintAttrs("resource", ...) for the same
+    // reason area-icon uses it: "scope" itself already governs the scope
+    // frame's own big background/border, the wrong paint for a small icon).
+    if (layout.scope.headerIcon) elements.push(rectTag(layout.scope.headerIcon, "scope-icon", null, paintAttrs("resource", null, presentation)));
+    if (layout.scope.labelBox) elements.push(textTag("scope-label", "scope-label", null, layout.scope.labelBox, [layout.scope.labelBox.text], typography));
+  }
 
   for (const box of layout.centerResources) {
     renderResource(box, "center-resource", bareId(box.id), presentation, typography, elements, textAlign);
