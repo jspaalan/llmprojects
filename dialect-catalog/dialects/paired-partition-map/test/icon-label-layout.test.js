@@ -142,7 +142,18 @@ function contentWithTwoDifferentWidthAreas() {
   };
 }
 
-test("a header (icon+label) sits flush at its OWN area's top-left corner (0px beyond cellPadding) even when a sibling area's wider content would otherwise shift cellContentAlign's centered content block - regression test for a real measured bug (found by directly computing headerIcon.x/y against every area in reference-a.content.json, not by eyeballing a render: public-subnet/private-subnet-db had drifted 25-41px right of their own left edge because the header was reusing the RESOURCES' centered contentX/ry instead of the area's own fixed corner)", () => {
+// Regression test for a real bug, found not by eyeballing a render but by
+// directly computing headerIcon.x/y against every area in
+// reference-a.content.json: public-subnet/private-subnet-db (each
+// narrower than their sibling private-subnet-app, which sets the shared
+// column width every area stretches to) had their header drift 25-41px
+// right of their own left edge - private-subnet-app itself showed 0px
+// drift purely because it happened to be the widest area, which is why
+// this stayed invisible in every prior visual check (eyeballing one row
+// in isolation can't reveal a bug whose symptom is "wrong relative to a
+// sibling"). Root cause: placeArea reused contentX/ry (the RESOURCES' own
+// cellContentAlign-centered coordinates) for the header too.
+test("DSL contract: an area with icon+label explicated via iconLabelLayout.area:\"inline\" renders that icon+label sub-area flush against the area's own top-left corner (x/y exactly boxX/boxY + cellPadding, never cellContentAlign's centering offset)", () => {
   const layoutProfile = load("default.layout-profile.json"); // cellContentAlign: "center", iconLabelLayout.area: "inline"
   const content = contentWithTwoDifferentWidthAreas();
   const layout = computeLayout(content, layoutProfile, presentation);
@@ -162,7 +173,14 @@ test("a header (icon+label) sits flush at its OWN area's top-left corner (0px be
   }
 });
 
-test("a plain label-only header (iconLabelLayout.area: \"none\", no icon authored) is ALSO pinned flush at its own area's top-left corner, not just the icon+label case - the same underlying bug predates iconLabelLayout entirely", () => {
+// A DIFFERENT DSL construct from the test above - a plain text-only title
+// (no icon authored, or iconLabelLayout.area: "none"), the header pattern
+// every area has had since before iconLabelLayout existed. Included
+// because placeArea's fix applies to both branches identically (same
+// contentX/ry variable was wrong for both) - not a claim that this is the
+// icon+label case, just proof the same corner-pinning contract also holds
+// for v0.1's original title-only header.
+test("DSL contract: an area's plain label-only title (no icon authored) ALSO renders flush against the area's own top-left corner - the same contentX/ry bug affected this older, icon-less header pattern too", () => {
   const layoutProfile = load("default.layout-profile.json");
   const noneProfile = { ...layoutProfile, iconLabelLayout: { area: "none" } };
   const content = contentWithTwoDifferentWidthAreas();
