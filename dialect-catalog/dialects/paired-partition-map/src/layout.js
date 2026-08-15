@@ -134,6 +134,39 @@ function measureInlineResource(resource, metrics, spacing, textBounds, iconSizeF
   return { id: resource.id, product: resource.product, label: resource.label ?? null, labelLines, ...inline, inline: true };
 }
 
+// content.schema.json's domain.scope.edgeAttachments: a resource's icon is
+// centered ON the scope frame's own border line (half inside, half
+// outside - CONTRACT.md §2.11's cross-cutting-container framing extended
+// to gateway-style resources the reference diagrams draw straddling a
+// VPC's own boundary), grouped by edge, stacked and vertically centered
+// as a group on that edge - the same vertical-stacking shape
+// placeOutsideStack uses, but anchored to the scope's own border instead
+// of floating in a separate column. The label always continues OUTWARD
+// from the icon (away from the scope's own content) so it can never
+// overlap the partition block sitting just behind the icon's inner half.
+function placeScopeEdgeAttachments(measured, scopeX, scopeY, scopeWidth, scopeHeight, spacing) {
+  const out = [];
+  for (const edge of ["left", "right"]) {
+    const items = measured.filter(a => a.edge === edge);
+    const totalHeight = groupHeight(items, spacing);
+    let y = scopeY + scopeHeight / 2 - totalHeight / 2;
+    for (const a of items) {
+      const iconX = edge === "left" ? scopeX - a.iconSize / 2 : scopeX + scopeWidth - a.iconSize / 2;
+      const gap = spacing.iconLabelGap ?? 8;
+      const headerIcon = { id: a.id, kind: "scope-edge-attachment", product: a.product, x: iconX, y, width: a.iconSize, height: a.iconSize };
+      const labelBox = a.labelBox
+        ? {
+            text: a.label, y: y + (a.height - a.labelBox.height) / 2, width: a.labelBox.width, height: a.labelBox.height, lines: a.labelLines,
+            x: edge === "left" ? iconX - gap - a.labelBox.width : iconX + a.iconSize + gap
+          }
+        : null;
+      out.push({ id: a.id, kind: "scope-edge-attachment", edge, x: iconX, y, width: a.width, height: a.height, headerIcon, labelBox });
+      y += a.height + spacing.outsideStackGap;
+    }
+  }
+  return out;
+}
+
 function measureArea(area, metrics, spacing, textBounds, iconLabelLayoutArea) {
   const { labelBox, header } = measureAreaHeader(area, metrics, spacing, iconLabelLayoutArea);
   const headerWidth = header ? header.width : (labelBox ? labelBox.width : 0);
@@ -174,6 +207,21 @@ export function computeLayout(content, layoutProfile, presentation) {
   const domain = content.domain;
   const hasScope = !!domain.scope;
   const textBounds = layoutProfile.textBounds?.resource ?? null;
+
+  // Measured early (before Step 6 places the grid) because an edge
+  // attachment's label extends OUTWARD from the scope's own border - a
+  // left-edge attachment needs extra room to the LEFT of everything else,
+  // the same way domain.outsideLeft's own width already does. Without
+  // this, the domain's own canvas simply isn't wide enough and a
+  // left-edge label gets clipped at x=0 (found by rendering and looking:
+  // "Transit gateway"/"S3 gateway" read as "t gateway"/"3 gateway",
+  // silently cut off, not merely wrapped - CLAUDE.md's own lesson about
+  // trusting a render without actually looking at it, again).
+  const scopeEdgeAttachments = (domain.scope?.edgeAttachments ?? []).map(a => ({ ...measureInlineResource(a, metrics, spacing, textBounds), edge: a.edge }));
+  const gapForEdgeAttachments = spacing.iconLabelGap ?? 8;
+  const protrusion = items => items.reduce((m, a) => Math.max(m, a.iconSize / 2 + (a.labelBox ? gapForEdgeAttachments + a.labelBox.width : 0)), 0);
+  const leftEdgeProtrusion = protrusion(scopeEdgeAttachments.filter(a => a.edge === "left"));
+  const rightEdgeProtrusion = protrusion(scopeEdgeAttachments.filter(a => a.edge === "right"));
 
   const rowsInfo = collectRows(content);
   const measuredRows = rowsInfo.map(({ row, path, cellAreas }) => {
@@ -256,6 +304,7 @@ export function computeLayout(content, layoutProfile, presentation) {
   // Step 6: place the three-column grid, left to right.
   let x = spacing.domainPadding;
   if (measuredOutsideLeft.length) x += outsideLeftWidth + spacing.outsideStackOffset;
+  x += leftEdgeProtrusion;
   if (hasScope) x += spacing.scopeInset;
 
   const partitionLeftX = x;
@@ -266,6 +315,7 @@ export function computeLayout(content, layoutProfile, presentation) {
 
   let domainWidth = rightEdgeAfterPartitions;
   if (hasScope) domainWidth += spacing.scopeInset;
+  domainWidth += rightEdgeProtrusion;
   if (measuredOutsideRight.length) domainWidth += spacing.outsideStackOffset + outsideRightWidth;
   domainWidth += spacing.domainPadding;
 
@@ -313,16 +363,19 @@ export function computeLayout(content, layoutProfile, presentation) {
     } else if (plainLabelBox) {
       scopeLabelBox = { text: domain.scope.label, x: scopeX, y: scopeY, width: plainLabelBox.width, height: plainLabelBox.height };
     }
+    const scopeWidth = rightEdgeAfterPartitions - partitionLeftX + 2 * spacing.scopeInset;
+    const scopeHeight = blockHeight + 2 * spacing.scopeInset;
     scopeBox = {
       id: "scope",
       kind: "scope",
       label: domain.scope.label ?? null,
       x: scopeX,
       y: scopeY,
-      width: rightEdgeAfterPartitions - partitionLeftX + 2 * spacing.scopeInset,
-      height: blockHeight + 2 * spacing.scopeInset,
+      width: scopeWidth,
+      height: scopeHeight,
       headerIcon: scopeHeaderIcon,
-      labelBox: scopeLabelBox
+      labelBox: scopeLabelBox,
+      edgeAttachments: placeScopeEdgeAttachments(scopeEdgeAttachments, scopeX, scopeY, scopeWidth, scopeHeight, spacing)
     };
   }
 
@@ -619,6 +672,7 @@ export function flatten(layout) {
   if (layout.scope) {
     out.push(layout.scope);
     if (layout.scope.headerIcon) out.push(layout.scope.headerIcon);
+    for (const a of layout.scope.edgeAttachments ?? []) out.push(a.headerIcon);
   }
   out.push(layout.partitions.left, layout.partitions.right, layout.partitions.center);
   out.push(...layout.centerResources);

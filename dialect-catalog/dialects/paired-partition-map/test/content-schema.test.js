@@ -77,7 +77,12 @@ test("CONTRACT.md §4: a crosscut bounds policy other than member-hull/row-span 
 
 test("CONTRACT.md §3: a 7th outsideLeft item is rejected (max 6)", () => {
   const doc = clone(referenceB);
-  for (let i = 0; i < 5; i++) doc.domain.outsideLeft.push({ id: `extra-${i}`, product: "aws.s3" });
+  // Push however many are needed to reach exactly 7, rather than a fixed
+  // count - referenceB's own outsideLeft length is content, not a schema
+  // constant, and has already changed once (its former "S3 gateway" item
+  // moved to scope.edgeAttachments - a different construct entirely, see
+  // that commit) without this test's own intent changing at all.
+  while (doc.domain.outsideLeft.length < 7) doc.domain.outsideLeft.push({ id: `extra-${doc.domain.outsideLeft.length}`, product: "aws.s3" });
   assert.equal(doc.domain.outsideLeft.length, 7);
   assert.equal(validate(doc), false);
 });

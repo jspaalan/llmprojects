@@ -3,7 +3,14 @@
   "dialectVersion": "0.1",
   "domain": {
     "label": "Region",
-    "scope": { "label": "VPC", "icon": "aws.vpc" },
+    "scope": {
+      "label": "VPC",
+      "icon": "aws.vpc",
+      "edgeAttachments": [
+        { "id": "transit-gateway", "product": "aws.transit-gateway", "label": "Transit gateway", "edge": "left" },
+        { "id": "s3-gateway", "product": "aws.s3-gateway", "label": "S3 gateway", "edge": "left" }
+      ]
+    },
     "partitions": {
       "left": { "label": "Availability Zone" },
       "right": { "label": "Availability Zone" },
@@ -59,8 +66,7 @@
       ]
     },
     "outsideLeft": [
-      { "id": "storage", "product": "aws.s3" },
-      { "id": "s3-gateway", "product": "aws.s3-gateway", "label": "S3 gateway" }
+      { "id": "storage", "product": "aws.s3" }
     ]
   }
 }

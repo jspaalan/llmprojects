@@ -66,7 +66,8 @@ SVG has no native "this rect represents an area vs. a crosscut" concept, and inf
 (a real independence leak, not just a style nit). Every element instead carries an explicit
 `data-kind` attribute - one of `partition | center | scope | area | crosscut |
 crosscut-decoration | resource | center-resource | outside-resource | outward-resource |
-area-decoration | area-icon | scope-icon | area-label | scope-label | resource-label` - and, where a presentation selector would target it by variant
+area-decoration | area-icon | scope-icon | scope-edge-attachment | area-label | scope-label |
+resource-label` - and, where a presentation selector would target it by variant
 (`area.<id>`, `crosscut.<id>`, `resource.<id>`), a `data-variant` attribute carrying that bare
 (pre-suffix) id. This is itself part of the verified subset, not an implementation leak: a
 conformant renderer for this dialect MUST emit these two attributes exactly as specified here.
@@ -173,6 +174,18 @@ cell, so this reuses the identical geometry function, not a separate implementat
 header is flush at the scope's own corner with zero inset, `spacing.scopeInset` is now also the
 only vertical clearance available for it - see that field's own note in
 layout-profile.schema.json.
+
+**Post-Milestone-7 addition - `domain.scope.edgeAttachments`:** a DIFFERENT construct from
+`domain.outsideLeft`/`outsideRight` (CONTRACT.md §2.10) - those float in their own column with no
+visual relationship to the scope's own border; an edge attachment's `<rect
+data-kind="scope-edge-attachment">` is instead centered ON the scope frame's own left or right
+border line (half its width inside the scope, half outside - a real AWS reference draws gateway-
+style resources, e.g. an S3 gateway or a transit/VPN gateway, straddling a VPC's own boundary this
+way). Grouped by `edge`, stacked and vertically centered as a group on that edge (same vertical-
+stacking shape `domain.outsideLeft` itself uses, just anchored differently). The label
+(`<text data-kind="resource-label">`) always continues OUTWARD from the icon, away from the
+scope's own content - `edge: "left"` puts the label to the icon's LEFT, `edge: "right"` to its
+RIGHT - so it can never overlap the partition block sitting just behind the icon's inner half.
 
 ## 7. Paint properties
 

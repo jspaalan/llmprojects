@@ -189,6 +189,27 @@
         "icon": {
           "allOf": [{ "$ref": "#/$defs/product" }],
           "description": "Optional product identity for the scope's OWN header icon (e.g. a VPC's own corner icon) - same content-fact/presentation-maps-the-asset split as an area's `icon` (content.schema.json's own reasoning, reused here). CONTRACT.md §2.11's scope frame is a cross-cutting container spanning BOTH partitions (e.g. a VPC enclosing every Availability Zone), the same 'container with a top-left icon+label header' role an area plays for a single partition's own cell - only meaningful when the active layout profile's `iconLabelLayout.scope` is `\"inline\"` (layout-profile.schema.json)."
+        },
+        "edgeAttachments": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/scopeEdgeAttachment" },
+          "default": [],
+          "description": "Resources anchored to (and visually straddling) the scope frame's own left or right border - e.g. a VPC's own gateway icons (an S3 gateway, a transit/VPN gateway) that AWS reference diagrams draw half-inside/half-outside the VPC boundary. A DIFFERENT construct from `domain.outsideLeft`/`outsideRight` (CONTRACT.md §2.10), which float in their own column with no visual relationship to the scope's border at all - these are deliberately border-attached, 0..n per edge, stacked and vertically centered on that edge."
+        }
+      }
+    },
+
+    "scopeEdgeAttachment": {
+      "type": "object",
+      "required": ["id", "product", "edge"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "product": { "$ref": "#/$defs/product" },
+        "label": { "type": "string", "minLength": 1 },
+        "edge": {
+          "enum": ["left", "right"],
+          "description": "Which of the scope frame's own vertical borders this resource straddles - its icon is centered ON that border line (half inside the scope, half outside), with its label continuing OUTWARD from there (away from the scope's own content, so it never overlaps the partition block behind the icon)."
         }
       }
     },

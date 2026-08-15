@@ -161,6 +161,18 @@ export function renderSVGFromLayout(layout, presentation) {
     // frame's own big background/border, the wrong paint for a small icon).
     if (layout.scope.headerIcon) elements.push(rectTag(layout.scope.headerIcon, "scope-icon", null, paintAttrs("resource", null, presentation)));
     if (layout.scope.labelBox) elements.push(textTag("scope-label", "scope-label", null, layout.scope.labelBox, [layout.scope.labelBox.text], typography));
+    // content.schema.json's domain.scope.edgeAttachments - a gateway-style
+    // resource straddling the scope frame's own left/right border. Painted
+    // via "resource"/"resource.<id>" (same reasoning as scope-icon/area-icon:
+    // "scope" itself already governs the frame's own big background/border).
+    for (const a of layout.scope.edgeAttachments ?? []) {
+      const variant = bareId(a.id);
+      elements.push(rectTag(a.headerIcon, "scope-edge-attachment", variant, paintAttrs("resource", variant, presentation)));
+      if (a.labelBox) {
+        const lines = a.labelBox.lines ?? [a.labelBox.text];
+        elements.push(textTag(`${a.id}-label`, "resource-label", variant, a.labelBox, lines, typography));
+      }
+    }
   }
 
   for (const box of layout.centerResources) {

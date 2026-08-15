@@ -348,3 +348,61 @@ test("a fixture with no scope authored is byte-identical whether or not iconLabe
 
   assert.equal(svgWithInline, svgNone);
 });
+
+// Point 3 of the same feedback round: domain.scope.edgeAttachments - a
+// gateway-style resource straddling the scope frame's own border, a
+// DIFFERENT construct from domain.outsideLeft/outsideRight (which float
+// in their own column with no relationship to the scope's border at all).
+function contentWithScopeAndEdgeAttachments(edgeAttachments) {
+  return {
+    dialect: "paired-partition-map", dialectVersion: "0.1",
+    domain: {
+      scope: { label: "VPC", edgeAttachments },
+      partitions: {
+        left: { label: "Site A" }, right: { label: "Site B" }, center: [],
+        rows: [{ id: "row-1", cells: { mode: "independent", left: { id: "a", resources: [{ id: "r", product: "aws.ec2" }] } } }]
+      }
+    }
+  };
+}
+
+test("an edge attachment's icon is centered exactly ON the scope frame's own border line, half inside/half outside", () => {
+  const layoutProfile = load("default.layout-profile.json");
+  const content = contentWithScopeAndEdgeAttachments([{ id: "tgw", product: "aws.transit-gateway", label: "Transit gateway", edge: "left" }]);
+  const layout = computeLayout(content, layoutProfile, presentation);
+  const a = layout.scope.edgeAttachments[0];
+  const iconCenterX = a.headerIcon.x + a.headerIcon.width / 2;
+  assert.equal(iconCenterX, layout.scope.x, "left-edge attachment's icon must be centered exactly on scope.x");
+});
+
+test("a left-edge attachment's label sits to the LEFT of its icon (outward, away from the scope's own content); a right-edge one sits to the RIGHT", () => {
+  const layoutProfile = load("default.layout-profile.json");
+  const leftContent = contentWithScopeAndEdgeAttachments([{ id: "tgw", product: "aws.transit-gateway", label: "Transit gateway", edge: "left" }]);
+  const leftLayout = computeLayout(leftContent, layoutProfile, presentation);
+  const leftAttachment = leftLayout.scope.edgeAttachments[0];
+  assert.ok(leftAttachment.labelBox.x + leftAttachment.labelBox.width <= leftAttachment.headerIcon.x, "left-edge label must end at or before the icon's own left edge");
+
+  const rightContent = contentWithScopeAndEdgeAttachments([{ id: "tgw", product: "aws.transit-gateway", label: "Transit gateway", edge: "right" }]);
+  const rightLayout = computeLayout(rightContent, layoutProfile, presentation);
+  const rightAttachment = rightLayout.scope.edgeAttachments[0];
+  assert.ok(rightAttachment.labelBox.x >= rightAttachment.headerIcon.x + rightAttachment.headerIcon.width, "right-edge label must start at or after the icon's own right edge");
+});
+
+test("multiple edge attachments on the same edge stack vertically without overlapping each other, and never overlap the partition block behind them", () => {
+  const layoutProfile = load("default.layout-profile.json");
+  const content = contentWithScopeAndEdgeAttachments([
+    { id: "tgw", product: "aws.transit-gateway", label: "Transit gateway", edge: "left" },
+    { id: "s3gw", product: "aws.s3-gateway", label: "S3 gateway", edge: "left" }
+  ]);
+  const layout = computeLayout(content, layoutProfile, presentation);
+  const svg = renderSVGFromLayout(layout, presentation);
+  const scene = observeSVG(svg);
+  assert.deepEqual(noOverlap(scene, ["scope-edge-attachment", "partition"]).findings, []);
+});
+
+test("a scope with no edgeAttachments authored renders byte-identical to one with an explicit empty array - the feature is fully additive", () => {
+  const layoutProfile = load("default.layout-profile.json");
+  const withEmpty = computeLayout(contentWithScopeAndEdgeAttachments([]), layoutProfile, presentation);
+  const withoutField = computeLayout({ ...contentWithScopeAndEdgeAttachments([]), domain: { ...contentWithScopeAndEdgeAttachments([]).domain, scope: { label: "VPC" } } }, layoutProfile, presentation);
+  assert.equal(renderSVGFromLayout(withEmpty, presentation), renderSVGFromLayout(withoutField, presentation));
+});

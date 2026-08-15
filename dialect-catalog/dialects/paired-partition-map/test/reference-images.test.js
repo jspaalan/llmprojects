@@ -130,12 +130,14 @@ test("Reference B content matches CONTRACT.md §7's traceability table, element 
   assert.equal(privateRow.crosscuts[0].label, "Security group");
 });
 
-test("Reference B: outside stack matches CONTRACT.md §7 exactly ('S3 gateway' + bucket icon, outsideLeft only, no outsideRight)", () => {
+test("Reference B: outside stack matches CONTRACT.md §7 exactly (unlabeled S3 bucket icon, outsideLeft only, no outsideRight) - 'S3 gateway' now lives in scope.edgeAttachments, a different construct (border-straddling, not a floating stack - see that commit)", () => {
   const content = load("reference-b.content.json");
-  assert.equal(content.domain.outsideLeft.length, 2);
+  assert.equal(content.domain.outsideLeft.length, 1);
   assert.ok(content.domain.outsideLeft.some(r => r.product === "aws.s3"), "the unlabeled S3 bucket icon");
-  assert.ok(content.domain.outsideLeft.some(r => r.label === "S3 gateway"));
   assert.equal(content.domain.outsideRight, undefined);
+
+  assert.ok(content.domain.scope.edgeAttachments.some(a => a.label === "S3 gateway" && a.edge === "left"));
+  assert.ok(content.domain.scope.edgeAttachments.some(a => a.label === "Transit gateway" && a.edge === "left"));
 });
 
 for (const [name, file] of [["Reference A", "reference-a.content.json"], ["Reference B", "reference-b.content.json"]]) {
