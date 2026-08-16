@@ -57,6 +57,40 @@ dialect-catalog/
                                        embedded VPC; right: 5 resources) + its own test suite
 ```
 
+## Concept vocabulary: icon/label boxes
+
+Every dialect in this catalog ends up drawing the same handful of "a small icon, optionally
+next to or above a text label" shapes, in a few different roles (a resource's own icon, an
+area's header, a scope's header, a gateway straddling a border...). The terms below name those
+shapes and roles so we can talk about them precisely across dialects and across sessions,
+independent of how completely any one dialect's code currently models them. A dialect's DSL
+(the JSON authors actually write) is free to stay at a higher abstraction level than this table -
+e.g. `content.schema.json` just says `"icon": "aws.vpc"`, not `arrangement: "inline"` - but the
+LAYOUT/RENDER code implementing that DSL should be built from these named primitives rather than
+reinventing an ad hoc shape per call site, which is what happened before this table existed (see
+the gap noted in the last row).
+
+| Term | Definition | Current implementation (`paired-partition-map`) |
+| --- | --- | --- |
+| **Resource** | A leaf content node: a `product` (icon reference) plus an optional `label`. The atomic "thing with an icon" that everything else in this table is built from. | `content.schema.json`'s `resource` def; `measureResource`/`measureInlineResource` in `layout.js`. |
+| **Icon** | The visual glyph standing for a resource's `product`. | **Not actually rasterized anywhere yet.** Every icon in every dialect is one solid-filled placeholder `<rect>` sized `iconSize × iconSize` (`assets/known-products.json` maps product -> display name only, no glyph). Real per-product pictograms are still out of scope for v0.1 (README's own "Post-v0.1 extensions" §3 note). |
+| **Label** | A resource's or container's text caption, real-font-metric-measured, optionally word-wrapped (`shared/text-layout.js`, `layoutProfile.textBounds`). | `measureText`/`measureWrappedText` in `measure.js`. |
+| **Inline arrangement** | Icon and label side by side on one row, vertically centered against whichever of the two is taller; rendered as two independent elements (own `<rect>` + own `<text>`). | `measureInlineIconLabel(iconSize, labelBox, spacing)` in `layout.js` - the one shared primitive every "side by side" case below is built from. |
+| **Stacked arrangement** | Icon-sized region above the label; the icon region and the label's background are the SAME single filled rect (label text painted on top of it, not beside a second element). | `measureResource`/`renderResource` in `layout.js`/`render-svg.js` - the older, v0.1-era path. |
+| **Icon-only** | Degenerate case of either arrangement with no `label`. | Works in both arrangements today (label branch is simply skipped). |
+| **Label-only** | Degenerate case with no icon at all - just a text box, no icon-sized rect drawn. | Only exists for **headers** (below): `measureAreaHeader`/`measureScopeHeader` fall back to a plain `labelBox` when `area.icon`/`scope.icon` is absent. A plain `resource` has no label-only mode - `iconSize` is always computed and always drawn, even for resources with no real icon asset. |
+| **Header** | An *inline* icon+label, corner-pinned flush (0px, no padding) at a container's own top-left corner - `headerX = boxX; headerY = boxY` exactly, not `boxX + cellPadding` (a bug fixed this session: the container's OWN content padding must never leak into where its own header sits). | `measureAreaHeader`/`measureScopeHeader` + `placeArea`'s `headerX`/`headerY`. Applies to `area` and `scope` only - `iconLabelLayout.{area,scope}` in `layout-profile.schema.json`. |
+| **Edge attachment** | A resource whose icon is centered exactly ON a container's own border line (half inside, half outside), with its label always pointing outward, away from the container's content. | `domain.scope.edgeAttachments` + `placeScopeEdgeAttachments` - currently only for `scope`'s left/right border. |
+| **Outside stack item** | A resource floating in its own column beside the partition grid, with no border relationship to anything - just a vertically stacked group, optionally inline. | `domain.outsideLeft`/`outsideRight` + `iconLabelLayout.outsideResource`. |
+| **Decoration** | A small corner badge attached to a container, positioned OUTSIDE that container's own content flow (doesn't affect its measured content size). | `area.decoration` (e.g. the "Network ACL" badge) - always stacked arrangement, fixed top-right corner. |
+
+**Known gap, not yet fixed:** `iconLabelLayout` only offers an `"inline"` option for `area`,
+`outsideResource`, and `scope` - there is no way to opt a plain in-cell `resource` (e.g. "EC2
+instances (Web)") into the inline arrangement. Every in-cell/center/crosscut-decoration/outward
+resource is still stuck on the stacked arrangement's one-rect-for-everything rendering, which is
+why those boxes currently render as one solid-colored block with no icon distinguishable from the
+label's background (diagnosed in chat 2026-08-16, not yet fixed in code).
+
 ## Status
 
 - **Milestone 1** (normative visual contract) — done. `dialects/paired-partition-map/

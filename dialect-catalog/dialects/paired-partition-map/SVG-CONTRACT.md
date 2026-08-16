@@ -24,14 +24,23 @@ their own observer support.
 | `<text>` | Every label (area/resource/etc.) | `id`, `data-kind`, `data-width`, `data-height`, `x`, `y`, `dominant-baseline`, `text-anchor`, `font-family`, `font-size`, `fill` |
 | `<tspan>` | One line of a (possibly wrapped) `<text>` label - §6 | `x`, `dy` |
 | `<style>` | Exactly one, first child of `<svg>` - font embedding, §8 | none (content is checked, not attributes) |
+| `<g>` | Purely structural: wraps an icon+label pair (a header, an edge attachment, an inline outside-resource, or any resource with a label) so an SVG editor treats the two as one selectable/movable object - added 2026-08-16, see the addendum below | `id`, `data-kind` (no `x`/`y`/`width`/`height` - it never carries geometry of its own; its children's coordinates stay absolute, per §3) |
 
-No other element is permitted: no `<g>` (no transforms in v0.1 - see §3), no `<path>`/`<line>`/
-`<image>` (no edges, no real icon rasterization yet), no `<script>`, `<animate>`/`<animateTransform>`,
-`<filter>`, `<foreignObject>`, or any `on*` event-handler attribute. `src/svg-observer.js`'s
-`validateSvgSubset()` treats every one of these as a conformance violation, not a silent no-op -
-including a `<style>` present more than once, or containing anything other than exactly the one
-`@font-face` rule §8 specifies (arbitrary CSS is still not part of the verified subset just
-because one narrow `<style>` use case now exists).
+No other element is permitted: no `<path>`/`<line>`/`<image>` (no edges, no real icon
+rasterization yet), no `<script>`, `<animate>`/`<animateTransform>`, `<filter>`, `<foreignObject>`,
+or any `on*` event-handler attribute, and (§3) no `transform` attribute anywhere, including on
+`<g>`. `src/svg-observer.js`'s `validateSvgSubset()` treats every one of these as a conformance
+violation, not a silent no-op - including a `<style>` present more than once, or containing
+anything other than exactly the one `@font-face` rule §8 specifies (arbitrary CSS is still not
+part of the verified subset just because one narrow `<style>` use case now exists).
+
+**`<g>` addendum (2026-08-16):** `src/svg-observer.js`'s `observeSVG()` deliberately does NOT
+scan into `<g>` for scene elements - it still finds every `<rect>`/`<text>` by pattern regardless
+of what wraps them, so grouping is invisible to every existing kind/geometry/overlap check. Only
+icon+label PAIRS get grouped (a container's own background rect - `area`, `scope`, `partition`,
+`center`, `crosscut` - is never grouped with its header, so dragging a header in an SVG editor
+can never accidentally drag the whole container). A `<g>`'s own `id` exists purely for the SVG
+editor's object list; nothing in this contract or `svg-observer.js` requires or checks it.
 
 ## 2. Canvas bounds
 

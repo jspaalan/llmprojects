@@ -17,9 +17,11 @@ schema, so none of the brief's marker/arrowhead observer machinery applies.
 | `<text>` | domain label, resource labels | `id`, `data-kind`, `data-width`, `data-height`, `x`, `y`, `dominant-baseline`, `text-anchor`, `font-family`, `font-size`, `fill` |
 | `<tspan>` | One line of a (possibly wrapped) `<text>` label | `x`, `dy` |
 | `<style>` | Exactly one, first child of the ROOT `<svg>` only - font embedding | none (content checked, not attributes) |
+| `<g>` | Purely structural icon+label grouping, inherited unmodified from any embedded `paired-partition-map` diagram (its own SVG-CONTRACT.md §1 addendum, 2026-08-16) - this dialect's OWN renderer never emits one itself, only tolerates it inside an embed | `id`, `data-kind` (no geometry - see that dialect's own contract) |
 
-No `<g>` (no transforms - §3), no `<path>`/`<line>`/`<image>`, no `<script>`,
-`<animate>`/`<animateTransform>`, `<filter>`, `<foreignObject>`, no `on*` event-handler attribute.
+No `<path>`/`<line>`/`<image>`, no `<script>`, `<animate>`/`<animateTransform>`, `<filter>`,
+`<foreignObject>`, no `on*` event-handler attribute, and (§3) no `transform` attribute anywhere,
+including on `<g>`.
 
 ## 2. Nested `<svg>`: embedding, not general composition
 

@@ -11,9 +11,16 @@
 // once; keeping them textually and logically separate is the whole point.
 // SVG-CONTRACT.md §1's closed element set, now including `<tspan>` (a
 // `<text>` line, never independently addressable - no id/data-kind of its
-// own) and `<style>` (§8's font-embedding addendum, content strictly
-// checked below - this is NOT a general "CSS is allowed" door).
-const ALLOWED_TAGS = new Set(["svg", "rect", "text", "tspan", "style"]);
+// own), `<style>` (§8's font-embedding addendum, content strictly checked
+// below - this is NOT a general "CSS is allowed" door), and `<g>` (§1's
+// icon+label grouping addendum, 2026-08-16: render-svg.js wraps an
+// icon+label pair so SVG editors treat them as one selectable/movable
+// object - a purely structural wrapper this observer intentionally never
+// scans INTO for scene elements, see addElement's rect/text-only patterns
+// below; its own tag is still subject to the same forbidden-attribute scan
+// as everything else, so a stray `transform=`/`on*=` on a `<g>` is still
+// caught).
+const ALLOWED_TAGS = new Set(["svg", "g", "rect", "text", "tspan", "style"]);
 const TAG_NAME_PATTERN = /<\/?([a-zA-Z][a-zA-Z0-9-]*)\b/g;
 const FORBIDDEN_ATTR_PATTERN = /\son\w+\s*=|transform\s*=/gi;
 // Exactly what shared/embed-font.js's interFontFaceStyleTag() produces -

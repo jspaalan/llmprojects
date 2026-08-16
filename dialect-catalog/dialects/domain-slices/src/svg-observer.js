@@ -9,7 +9,13 @@
 // count" checks below are shaped differently than paired-partition-map's,
 // even though the underlying idea (allow-list scan, strict @font-face
 // content check) is the same.
-const ALLOWED_TAGS = new Set(["svg", "rect", "text", "tspan", "style"]);
+// `<g>` (2026-08-16): paired-partition-map's renderer now wraps icon+label
+// pairs in a plain `<g>` for SVG-editor selectability (its own
+// svg-observer.js §1 addendum) - since this dialect embeds that SVG
+// verbatim (CONTRACT.md §4), its own allow-list has to admit the same tag
+// or every embed-composition test fails on a violation that isn't actually
+// this dialect's own content.
+const ALLOWED_TAGS = new Set(["svg", "g", "rect", "text", "tspan", "style"]);
 const TAG_NAME_PATTERN = /<\/?([a-zA-Z][a-zA-Z0-9-]*)\b/g;
 const FORBIDDEN_ATTR_PATTERN = /\son\w+\s*=|transform\s*=/gi;
 const FONT_FACE_STYLE_PATTERN = /^@font-face\{font-family:"[^"]+";font-style:normal;font-weight:\d+;src:url\(data:font\/woff2;base64,[A-Za-z0-9+/]+=*\) format\("woff2"\);\}$/;

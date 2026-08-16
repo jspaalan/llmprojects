@@ -62,6 +62,23 @@ function rectTag(box, kind, variant, styleAttrs, row) {
   return `<rect id="${esc(box.id)}" data-kind="${esc(kind)}"${variantAttr}${rowAttr} x="${n(box.x)}" y="${n(box.y)}" width="${n(box.width)}" height="${n(box.height)}" ${styleAttrs} />`;
 }
 
+// Wraps an icon+label pair (rect + text) in a plain <g> so an SVG editor
+// (Inkscape, Illustrator...) treats the two as one selectable/movable
+// object instead of two independent elements a user has to shift-click
+// together every time - raised directly by the designer (chat 2026-08-16):
+// "icon+label -kombo on tärkeä saada groupattuna". Only ever wraps exactly
+// the icon+label pairs this file already draws next to each other (never a
+// container's own background rect, which stays a standalone top-level
+// element - grouping it with its header would let dragging the header
+// accidentally drag the whole area/scope). `<g>` carries no id of its own
+// requirement in the observed-scene contract (src/svg-observer.js never
+// scans into it for elements - it only validates the tag itself is in the
+// allowed set) - the id here exists purely for the SVG editor's own object
+// list, not for any test-facing contract.
+function groupTag(kind, id, children) {
+  return `<g id="${esc(id)}" data-kind="${esc(kind)}">${children.join("")}</g>`;
+}
+
 // labelBox.y is the TOP of the label's measured ink box (measure.js/
 // layout.js's whole box model is top-left-origin throughout). SVG's <text>
 // y defaults to the BASELINE, not the box top - without dominant-baseline
@@ -113,13 +130,16 @@ function textTag(id, kind, variant, labelBox, lines, typography, align = "start"
 // already reserves exactly `labelGap + labelHeight` of extra space for
 // however many lines that label needed.
 function renderResource(box, kind, variant, presentation, typography, elements, textAlign = "start") {
-  elements.push(rectTag(box, kind, variant, paintAttrs("resource", variant, presentation)));
-  if (box.label) {
-    const lines = box.labelLines ?? [box.label];
-    const labelHeight = lines.length * typography.size * LINE_HEIGHT_EM;
-    const labelBox = { x: box.x, y: box.y + box.height - labelHeight, width: box.width, height: labelHeight };
-    elements.push(textTag(`${box.id}-label`, "resource-label", variant, labelBox, lines, typography, textAlign));
+  const rect = rectTag(box, kind, variant, paintAttrs("resource", variant, presentation));
+  if (!box.label) {
+    elements.push(rect);
+    return;
   }
+  const lines = box.labelLines ?? [box.label];
+  const labelHeight = lines.length * typography.size * LINE_HEIGHT_EM;
+  const labelBox = { x: box.x, y: box.y + box.height - labelHeight, width: box.width, height: labelHeight };
+  const label = textTag(`${box.id}-label`, "resource-label", variant, labelBox, lines, typography, textAlign);
+  elements.push(groupTag(kind, `${box.id}-group`, [rect, label]));
 }
 
 // iconLabelLayout.outsideResource === "inline" (layout-profile.schema.json):
@@ -133,11 +153,14 @@ function renderOutsideResource(box, presentation, typography, elements, textAlig
     return;
   }
   const variant = bareId(box.id);
-  elements.push(rectTag(box.headerIcon, "outside-resource", variant, paintAttrs("resource", variant, presentation)));
-  if (box.labelBox) {
-    const lines = box.labelBox.lines ?? [box.labelBox.text];
-    elements.push(textTag(`${box.id}-label`, "resource-label", variant, box.labelBox, lines, typography));
+  const icon = rectTag(box.headerIcon, "outside-resource", variant, paintAttrs("resource", variant, presentation));
+  if (!box.labelBox) {
+    elements.push(icon);
+    return;
   }
+  const lines = box.labelBox.lines ?? [box.labelBox.text];
+  const label = textTag(`${box.id}-label`, "resource-label", variant, box.labelBox, lines, typography);
+  elements.push(groupTag("outside-resource", `${box.id}-group`, [icon, label]));
 }
 
 export function renderSVGFromLayout(layout, presentation) {
@@ -159,19 +182,27 @@ export function renderSVGFromLayout(layout, presentation) {
     // an icon was authored (paintAttrs("resource", ...) for the same
     // reason area-icon uses it: "scope" itself already governs the scope
     // frame's own big background/border, the wrong paint for a small icon).
-    if (layout.scope.headerIcon) elements.push(rectTag(layout.scope.headerIcon, "scope-icon", null, paintAttrs("resource", null, presentation)));
-    if (layout.scope.labelBox) elements.push(textTag("scope-label", "scope-label", null, layout.scope.labelBox, [layout.scope.labelBox.text], typography));
+    {
+      const parts = [];
+      if (layout.scope.headerIcon) parts.push(rectTag(layout.scope.headerIcon, "scope-icon", null, paintAttrs("resource", null, presentation)));
+      if (layout.scope.labelBox) parts.push(textTag("scope-label", "scope-label", null, layout.scope.labelBox, [layout.scope.labelBox.text], typography));
+      if (parts.length > 1) elements.push(groupTag("scope-header", "scope-header-group", parts));
+      else elements.push(...parts);
+    }
     // content.schema.json's domain.scope.edgeAttachments - a gateway-style
     // resource straddling the scope frame's own left/right border. Painted
     // via "resource"/"resource.<id>" (same reasoning as scope-icon/area-icon:
     // "scope" itself already governs the frame's own big background/border).
     for (const a of layout.scope.edgeAttachments ?? []) {
       const variant = bareId(a.id);
-      elements.push(rectTag(a.headerIcon, "scope-edge-attachment", variant, paintAttrs("resource", variant, presentation)));
-      if (a.labelBox) {
-        const lines = a.labelBox.lines ?? [a.labelBox.text];
-        elements.push(textTag(`${a.id}-label`, "resource-label", variant, a.labelBox, lines, typography));
+      const icon = rectTag(a.headerIcon, "scope-edge-attachment", variant, paintAttrs("resource", variant, presentation));
+      if (!a.labelBox) {
+        elements.push(icon);
+        continue;
       }
+      const lines = a.labelBox.lines ?? [a.labelBox.text];
+      const label = textTag(`${a.id}-label`, "resource-label", variant, a.labelBox, lines, typography);
+      elements.push(groupTag("scope-edge-attachment", `${a.id}-group`, [icon, label]));
     }
   }
 
@@ -191,11 +222,16 @@ export function renderSVGFromLayout(layout, presentation) {
       // the wrong paint for a small icon glyph) so a profile can reuse the
       // ordinary default resource look, or override just this area's icon
       // with a `resource.<areaId>` rule - no new selector vocabulary needed.
-      if (side.headerIcon) elements.push(rectTag(side.headerIcon, "area-icon", variant, paintAttrs("resource", variant, presentation)));
       // Always text-anchor="start" (textTag's own default) regardless of
       // resourceTextAlign - SVG-CONTRACT.md's alignment addendum: an area's
       // own header label, inline or not, is never centered.
-      if (side.labelBox) elements.push(textTag(`${side.id}-label`, "area-label", variant, side.labelBox, [side.label], typography));
+      {
+        const parts = [];
+        if (side.headerIcon) parts.push(rectTag(side.headerIcon, "area-icon", variant, paintAttrs("resource", variant, presentation)));
+        if (side.labelBox) parts.push(textTag(`${side.id}-label`, "area-label", variant, side.labelBox, [side.label], typography));
+        if (parts.length > 1) elements.push(groupTag("area-header", `${side.id}-header-group`, parts));
+        else elements.push(...parts);
+      }
       for (const resource of side.resources) {
         renderResource(resource, "resource", bareId(resource.id), presentation, typography, elements, textAlign);
       }
