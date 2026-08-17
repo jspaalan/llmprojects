@@ -19,7 +19,7 @@
 // Assumes `content` already passed validate-content.js (member ids resolve,
 // cardinalities are in bounds) - this module does not re-check those.
 import { collectRows, outwardEntries } from "./model-walk.js";
-import { measureText, measureWrappedText, resolveMetrics, DEFAULT_DECORATION_ICON_SIZE } from "./measure.js";
+import { measureText, measureWrappedText, resolveMetrics, DEFAULT_DECORATION_ICON_SIZE } from "./measure.ts";
 import { resolveIconLabelBlock } from "../../../shared/icon-label-block.ts";
 
 function groupHeight(measuredList, spacing) {

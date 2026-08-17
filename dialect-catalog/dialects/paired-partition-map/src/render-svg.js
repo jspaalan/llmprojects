@@ -6,7 +6,7 @@
 // validate itself.
 import { computeLayout } from "./layout.js";
 import { computedPropertiesFor, resolveValue } from "../../../shared/presentation.js";
-import { resolveLength, DEFAULT_FONT_SIZE, LINE_HEIGHT_EM } from "./measure.js";
+import { resolveLength, DEFAULT_FONT_SIZE, LINE_HEIGHT_EM } from "./measure.ts";
 import { interFontFaceStyleTag } from "../../../shared/embed-font.js";
 
 function esc(value) {

@@ -11,7 +11,7 @@
 // describes: { [ref]: { width, height, svg } } for every `embedded` slice
 // in the document. Missing an entry is a thrown error (CONTRACT.md §2.7),
 // not a silently-skipped slice.
-import { measureText, resolveMetrics } from "./measure.js";
+import { measureText, resolveMetrics } from "./measure.ts";
 import { resolveIconLabelBlock } from "../../../shared/icon-label-block.ts";
 
 // A slice resource is an icon plus an optional label - shared/icon-label-

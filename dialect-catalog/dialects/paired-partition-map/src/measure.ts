@@ -24,6 +24,29 @@ import { resolveTextArea } from "../../../shared/text-area.ts";
 
 export { LINE_HEIGHT_EM };
 
+// A presentation profile's own shape is presentation-profile.schema.json's
+// concern, not re-derived here in full (only the subset this module's own
+// resolveLength/resolveMetrics actually reads) - `undefined` throughout is
+// deliberate: layout must be computable even before a profile exists (this
+// file's own resolveMetrics comment), and a rule's `properties` legitimately
+// carries paint-only fields (fill, borderColor, ...) this module never
+// touches, hence `[key: string]: unknown` rather than enumerating them here.
+interface TokenRef { token: string }
+type LengthValue = string | TokenRef | undefined;
+interface PresentationRule { selector: string; properties?: { iconSize?: LengthValue; [key: string]: unknown } }
+interface PresentationProfile { tokens?: Record<string, string>; typography?: { size?: LengthValue }; rules?: PresentationRule[] }
+
+export interface TextBox { width: number; height: number }
+export interface WrappedTextBox { lines: string[]; width: number; height: number; truncated: boolean }
+export interface TextBoundsSpec { maxWidth: number; maxLines?: number }
+
+export interface Metrics {
+  fontSize: number;
+  iconSizeForResource: (resourceId: string, fallback?: number) => number;
+  iconSizeForArea: (areaId: string, fallback?: number) => number;
+  iconSizeForScope: (fallback?: number) => number;
+}
+
 export const DEFAULT_FONT_SIZE = 16;
 export const DEFAULT_ICON_SIZE = 48;
 // CONTRACT.md §2.13: an area.decoration badge straddles the area's own top
@@ -44,7 +67,7 @@ export const DEFAULT_INLINE_ICON_SIZE = 24;
 // Unbounded, single-line measurement - still used for area/crosscut labels,
 // which have no `textBounds` entry (and hence no wrapping) yet; see
 // CONTRACT.md's Addendum on why this landed for resource labels first.
-export function measureText(text, fontSize) {
+export function measureText(text: string | null | undefined, fontSize: number): TextBox {
   if (!text) return { width: 0, height: 0 };
   const result = resolveTextArea(text, fontSize, { preferredWidth: Infinity });
   return { width: result.width, height: result.height };
@@ -59,18 +82,17 @@ export function measureText(text, fontSize) {
 // ladder are ever reached) - `textBounds` has no separate "preferred vs.
 // max" concept yet; wiring that through (tier 3, "grown") is the next,
 // still-open step, not done in this pass.
-export function measureWrappedText(text, fontSize, textBounds) {
+export function measureWrappedText(text: string | null | undefined, fontSize: number, textBounds: TextBoundsSpec): WrappedTextBox {
   if (!text) return { lines: [], width: 0, height: 0, truncated: false };
   const result = resolveTextArea(text, fontSize, { preferredWidth: textBounds.maxWidth, maxLines: textBounds.maxLines });
   return { lines: result.lines, width: result.width, height: result.height, truncated: result.kind === "truncated" };
 }
 
-export function resolveLength(value, tokens, fallback) {
-  let v = value;
-  if (v && typeof v === "object" && typeof v.token === "string") v = tokens[v.token];
+export function resolveLength(value: LengthValue, tokens: Record<string, string>, fallback: number): number {
+  const v = value && typeof value === "object" ? tokens[value.token] : value;
   if (typeof v !== "string") return fallback;
   const m = /^([0-9]+(?:\.[0-9]+)?)px$/.exec(v);
-  return m ? parseFloat(m[1]) : fallback;
+  return m ? parseFloat(m[1]!) : fallback;
 }
 
 // Pulls the subset of a presentation profile that affects MEASUREMENT
@@ -80,7 +102,7 @@ export function resolveLength(value, tokens, fallback) {
 // before a presentation profile has been chosen (brief §7's pipeline runs
 // presentation metrics through layout, but Milestone 5 hasn't produced a
 // profile-authoring workflow yet).
-export function resolveMetrics(presentation) {
+export function resolveMetrics(presentation: PresentationProfile | null | undefined): Metrics {
   const tokens = presentation?.tokens ?? {};
   const fontSize = presentation ? resolveLength(presentation.typography?.size, tokens, DEFAULT_FONT_SIZE) : DEFAULT_FONT_SIZE;
   const rules = presentation?.rules ?? [];
@@ -90,7 +112,7 @@ export function resolveMetrics(presentation) {
   // badge is deliberately smaller by default than a primary resource icon
   // (see DEFAULT_DECORATION_ICON_SIZE below), while still respecting an
   // explicit `resource.<id>` rule if a profile author sets one.
-  function iconSizeForResource(resourceId, fallback = DEFAULT_ICON_SIZE) {
+  function iconSizeForResource(resourceId: string, fallback = DEFAULT_ICON_SIZE): number {
     const rule = rules.find(r => r.selector === `resource.${resourceId}`);
     const raw = rule?.properties?.iconSize;
     return raw !== undefined ? resolveLength(raw, tokens, fallback) : fallback;
@@ -99,7 +121,7 @@ export function resolveMetrics(presentation) {
   // Same selector convention as iconSizeForResource above, keyed off
   // `area.<id>` (the selector paintAttrs("area", variant, presentation)
   // already resolves against) rather than inventing a separate namespace.
-  function iconSizeForArea(areaId, fallback = DEFAULT_INLINE_ICON_SIZE) {
+  function iconSizeForArea(areaId: string, fallback = DEFAULT_INLINE_ICON_SIZE): number {
     const rule = rules.find(r => r.selector === `area.${areaId}`);
     const raw = rule?.properties?.iconSize;
     return raw !== undefined ? resolveLength(raw, tokens, fallback) : fallback;
@@ -108,7 +130,7 @@ export function resolveMetrics(presentation) {
   // Same selector convention again, keyed off the bare "scope" selector
   // (paintAttrs("scope", null, presentation)'s own selector) - there is
   // only ever one scope per domain, so no per-id variant is needed.
-  function iconSizeForScope(fallback = DEFAULT_INLINE_ICON_SIZE) {
+  function iconSizeForScope(fallback = DEFAULT_INLINE_ICON_SIZE): number {
     const rule = rules.find(r => r.selector === "scope");
     const raw = rule?.properties?.iconSize;
     return raw !== undefined ? resolveLength(raw, tokens, fallback) : fallback;
