@@ -26,7 +26,7 @@ export interface AreaSpec {
   content?: AreaLeafContent;
 }
 export interface OverlayElement { id?: string; kind?: string; target?: string | { id: string }; box?: Rect; [key: string]: unknown }
-export interface Overlay { elements?: OverlayElement[] }
+export interface Overlay { id?: string; elements?: OverlayElement[] }
 export interface ConnectionEnd { element: string; [key: string]: unknown }
 export interface Waypoint { x: number; y: number }
 export interface DocConnection { id?: string | number; from?: ConnectionEnd; to?: ConnectionEnd; waypoints?: Waypoint[]; [key: string]: unknown }

@@ -5,7 +5,7 @@ import { resolveDocument } from "../src/areas.ts";
 import { renderDiagram, renderResolvedDiagram } from "../src/renderer.js";
 import { serialize } from "../src/vdom.ts";
 import { parseDrawio } from "../src/importers/drawio.ts";
-import { convertToKaavandinho } from "../src/importers/toKaavandinho.js";
+import { convertToKaavandinho } from "../src/importers/toKaavandinho.ts";
 
 const [command, file, ...rest] = process.argv.slice(2);
 

@@ -3,7 +3,7 @@ import { resolveDocument } from "./src/areas.ts";
 import { renderDiagram, renderResolvedDiagram, renderElkComparisonDiagram, renderElkHierarchyComparisonDiagram, renderElkPartitionedComparisonDiagram } from "./src/renderer.js";
 import { toDom } from "./src/vdom.ts";
 import { parseDrawio } from "./src/importers/drawio.ts";
-import { convertToKaavandinho } from "./src/importers/toKaavandinho.js";
+import { convertToKaavandinho } from "./src/importers/toKaavandinho.ts";
 import { SHAPE_BUFFER_DISTANCE } from "./src/avoidRouting.ts";
 import { CORNER_MARGIN } from "./src/ports.ts";
 

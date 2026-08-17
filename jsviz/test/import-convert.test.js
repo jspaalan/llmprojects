@@ -12,7 +12,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 import { parseDrawio } from "../src/importers/drawio.ts";
-import { convertToKaavandinho } from "../src/importers/toKaavandinho.js";
+import { convertToKaavandinho } from "../src/importers/toKaavandinho.ts";
 import { resolveDocument } from "../src/areas.ts";
 import { renderResolvedDiagram } from "../src/renderer.js";
 import { serialize } from "../src/vdom.ts";

@@ -1,5 +1,5 @@
 // Converts the plain-data schema produced by parseDrawio() (src/importers/
-// drawio.js) into a Kaavandinho v1 document (see docs/SPEC.md, docs/IMPORT.md
+// drawio.ts) into a Kaavandinho v1 document (see docs/SPEC.md, docs/IMPORT.md
 // for the mapping rationale).
 //
 // The core problem: draw.io boxes have free pixel coordinates, but
@@ -35,6 +35,8 @@
 // begin with (unlike a hand-authored diagram), so there is no stability
 // contract being violated by growing it.
 import { wrapLines } from "../textMetrics.ts";
+import type { DrawioNode, ParsedDrawio, Point, StyleValue } from "./drawio.ts";
+import type { KaavandinhoDoc, AreaSpec, OverlayElement, DocConnection, FrameSpec } from "../areas.ts";
 
 const MARGIN = 32;
 const SNAP = 2; // px tolerance when merging near-equal edges / matching spans
@@ -43,22 +45,27 @@ const LINE_HEIGHT = FONT_SIZE * 1.3;
 const LABEL_H_PADDING = 16; // matches renderer.js's `b.width - 16` wrap width
 const LABEL_V_PADDING = 16;
 
-function round2(v) { return Math.round(v * 100) / 100; }
+function round2(v: number): number { return Math.round(v * 100) / 100; }
 
-function bboxOf(nodes) {
+interface BBox { x0: number; y0: number; x1: number; y1: number }
+interface Size { width: number; height: number }
+
+function bboxOf(nodes: DrawioNode[]): BBox | null {
   const withBounds = nodes.filter(n => n.bounds);
   if (!withBounds.length) return null;
   return {
-    x0: Math.min(...withBounds.map(n => n.bounds.x)),
-    y0: Math.min(...withBounds.map(n => n.bounds.y)),
-    x1: Math.max(...withBounds.map(n => n.bounds.x + n.bounds.width)),
-    y1: Math.max(...withBounds.map(n => n.bounds.y + n.bounds.height))
+    x0: Math.min(...withBounds.map(n => n.bounds!.x)),
+    y0: Math.min(...withBounds.map(n => n.bounds!.y)),
+    x1: Math.max(...withBounds.map(n => n.bounds!.x + n.bounds!.width)),
+    y1: Math.max(...withBounds.map(n => n.bounds!.y + n.bounds!.height))
   };
 }
 
-function visualStyle(node) {
+interface VisualStyleOut { fill?: StyleValue; stroke?: StyleValue; labelColor?: StyleValue; dash?: string }
+
+function visualStyle(node: DrawioNode): VisualStyleOut {
   const v = node.visual || {};
-  const style = {};
+  const style: VisualStyleOut = {};
   if (v.fillColor && v.fillColor !== "none") style.fill = v.fillColor;
   if (v.strokeColor && v.strokeColor !== "none") style.stroke = v.strokeColor;
   if (v.fontColor && v.fontColor !== "none") style.labelColor = v.fontColor;
@@ -66,7 +73,7 @@ function visualStyle(node) {
   return style;
 }
 
-function isDashed(node) {
+function isDashed(node: DrawioNode): boolean {
   const d = node.style?.dashed;
   return d === "1" || d === true;
 }
@@ -76,50 +83,61 @@ function isDashed(node) {
 // drawio.js already tells them apart from ordinary boxes/fact sheets.
 // Kaavandinho's native `text` kind (see SPEC.md §4) models exactly this: a
 // caption with no box at all, left-aligned by default.
-function isAnnotationText(node) {
+function isAnnotationText(node: DrawioNode): boolean {
   return node.kind === "text";
 }
 
-function elementStyleFor(node) {
+function elementStyleFor(node: DrawioNode): VisualStyleOut {
   return visualStyle(node);
 }
 
-function elementKindFor(node) {
+function elementKindFor(node: DrawioNode): "text" | "node" {
   return isAnnotationText(node) ? "text" : "node";
 }
 
 // How tall a leaf box needs to be for its (possibly multi-line) label to
 // fit at the width the renderer will actually wrap it to - see the
 // module-level comment. Never shrinks below the original geometry.
-function measureLeafHeight(node) {
-  if (!node.label) return node.bounds.height;
+function measureLeafHeight(node: DrawioNode): number {
+  const bounds = node.bounds!;
+  if (!node.label) return bounds.height;
   // Must match renderer.js's own maxWidth calc per kind, or the importer
   // could under- or over-estimate how many lines the render will wrap to.
   const hPadding = isAnnotationText(node) ? 4 : LABEL_H_PADDING;
-  const availableWidth = Math.max(20, node.bounds.width - hPadding);
+  const availableWidth = Math.max(20, bounds.width - hPadding);
   const lines = wrapLines(node.label, FONT_SIZE, availableWidth);
   const needed = Math.ceil(lines.length * LINE_HEIGHT + LABEL_V_PADDING);
-  return Math.max(node.bounds.height, needed);
+  return Math.max(bounds.height, needed);
+}
+
+interface Span { r0: number; r1: number; c0: number; c1: number }
+interface GridResult {
+  columns: number[];
+  rows: number[];
+  map: string[][];
+  placed: { node: DrawioNode; span: Span }[];
+  demoted: DrawioNode[];
+  setMapName(span: Span, name: string): void;
 }
 
 // Snaps a container's direct children onto a coordinate-compressed grid.
 // Returns null when fewer than 2x2 distinct boundaries exist (nothing to
 // grid at all). Children that don't align to a clean, non-overlapping
 // rectangular span are returned in `demoted`, not placed in the map.
-function buildGrid(origin, children) {
+function buildGrid(origin: Point, children: DrawioNode[]): GridResult | null {
   const withBounds = children.filter(c => c.bounds);
   const demoted = children.filter(c => !c.bounds);
   if (withBounds.length < 1) return null;
 
-  const local = c => ({
-    x0: round2(c.bounds.x - origin.x), x1: round2(c.bounds.x + c.bounds.width - origin.x),
-    y0: round2(c.bounds.y - origin.y), y1: round2(c.bounds.y + c.bounds.height - origin.y)
+  const local = (c: DrawioNode) => ({
+    x0: round2(c.bounds!.x - origin.x), x1: round2(c.bounds!.x + c.bounds!.width - origin.x),
+    y0: round2(c.bounds!.y - origin.y), y1: round2(c.bounds!.y + c.bounds!.height - origin.y)
   });
 
-  const dedupeMerge = values => {
+  const dedupeMerge = (values: number[]) => {
     const sorted = [...new Set(values)].sort((a, b) => a - b);
-    const out = [];
-    for (const v of sorted) if (!out.length || v - out[out.length - 1] > SNAP) out.push(v);
+    const out: number[] = [];
+    for (const v of sorted) if (!out.length || v - out[out.length - 1]! > SNAP) out.push(v);
     return out;
   };
   // Always include the container's own top-left corner (local 0) as a
@@ -131,7 +149,7 @@ function buildGrid(origin, children) {
   const yb = dedupeMerge([0, ...withBounds.flatMap(c => [local(c).y0, local(c).y1])]);
   if (xb.length < 2 || yb.length < 2) return null;
 
-  const findIdx = (arr, v) => {
+  const findIdx = (arr: number[], v: number) => {
     let best = -1, bestDist = Infinity;
     arr.forEach((a, i) => { const d = Math.abs(a - v); if (d < bestDist) { bestDist = d; best = i; } });
     return bestDist <= SNAP ? best : -1;
@@ -139,8 +157,8 @@ function buildGrid(origin, children) {
 
   const cols = xb.length - 1, rows = yb.length - 1;
   const occupied = Array.from({ length: rows }, () => new Array(cols).fill(false));
-  const map = Array.from({ length: rows }, () => new Array(cols).fill("."));
-  const placed = [];
+  const map: string[][] = Array.from({ length: rows }, () => new Array(cols).fill("."));
+  const placed: { node: DrawioNode; span: Span }[] = [];
 
   for (const c of withBounds) {
     const l = local(c);
@@ -149,33 +167,41 @@ function buildGrid(origin, children) {
     if (c0 === -1 || c1i === -1 || r0 === -1 || r1i === -1 || c1i <= c0 || r1i <= r0) { demoted.push(c); continue; }
     const c1 = c1i - 1, r1 = r1i - 1;
     let conflict = false;
-    for (let r = r0; r <= r1 && !conflict; r++) for (let cc = c0; cc <= c1; cc++) if (occupied[r][cc]) { conflict = true; break; }
+    for (let r = r0; r <= r1 && !conflict; r++) for (let cc = c0; cc <= c1; cc++) if (occupied[r]![cc]) { conflict = true; break; }
     if (conflict) { demoted.push(c); continue; }
-    for (let r = r0; r <= r1; r++) for (let cc = c0; cc <= c1; cc++) occupied[r][cc] = true;
+    for (let r = r0; r <= r1; r++) for (let cc = c0; cc <= c1; cc++) occupied[r]![cc] = true;
     placed.push({ node: c, span: { r0, r1, c0, c1 } });
   }
 
-  const columns = []; for (let i = 0; i < cols; i++) columns.push(Math.max(1, Math.round(xb[i + 1] - xb[i])));
-  const rowsPx = []; for (let i = 0; i < rows; i++) rowsPx.push(Math.max(1, Math.round(yb[i + 1] - yb[i])));
+  const columns: number[] = []; for (let i = 0; i < cols; i++) columns.push(Math.max(1, Math.round(xb[i + 1]! - xb[i]!)));
+  const rowsPx: number[] = []; for (let i = 0; i < rows; i++) rowsPx.push(Math.max(1, Math.round(yb[i + 1]! - yb[i]!)));
 
   return {
     columns, rows: rowsPx, map, placed, demoted,
-    setMapName(span, name) { for (let r = span.r0; r <= span.r1; r++) for (let cc = span.c0; cc <= span.c1; cc++) map[r][cc] = name; }
+    setMapName(span: Span, name: string) { for (let r = span.r0; r <= span.r1; r++) for (let cc = span.c0; cc <= span.c1; cc++) map[r]![cc] = name; }
   };
 }
 
-export function convertToKaavandinho(parsed, options = {}) {
+export interface ConvertOptions { title?: string }
+export interface KaavandinhoDocument extends KaavandinhoDoc { language: "kaavandinho"; version: 1 }
+export interface ConvertResult { document: KaavandinhoDocument; warnings: string[] }
+
+interface ConvertNodeResult { area: AreaSpec; size: Size }
+type RootSentinel = { id: null };
+
+export function convertToKaavandinho(parsed: ParsedDrawio, options: ConvertOptions = {}): ConvertResult {
   const title = options.title || "Imported diagram";
   const nodesById = new Map(parsed.nodes.map(n => [n.id, n]));
-  const childrenOf = id => parsed.nodes.filter(n => n.container === id);
+  const childrenOf = (id: string | null) => parsed.nodes.filter(n => n.container === id);
 
-  const warnings = [];
-  const usedIds = new Set();
-  const idFor = new Map();
-  const freeElements = [];
+  const warnings: string[] = [];
+  const usedIds = new Set<string>();
+  const idFor = new Map<string, string>();
+  const freeElements: OverlayElement[] = [];
 
-  function kIdFor(rawId) {
-    if (idFor.has(rawId)) return idFor.get(rawId);
+  function kIdFor(rawId: string): string {
+    const existing = idFor.get(rawId);
+    if (existing != null) return existing;
     let candidate = String(rawId), i = 2;
     while (usedIds.has(candidate)) candidate = `${rawId}_${i++}`;
     usedIds.add(candidate);
@@ -185,25 +211,25 @@ export function convertToKaavandinho(parsed, options = {}) {
 
   const roots = childrenOf(null);
   const rootBox = bboxOf(roots) || { x0: 0, y0: 0, x1: 800, y1: 600 };
-  const toCanvas = pt => ({ x: pt.x - rootBox.x0 + MARGIN, y: pt.y - rootBox.y0 + MARGIN });
+  const toCanvas = (pt: Point): Point => ({ x: pt.x - rootBox.x0 + MARGIN, y: pt.y - rootBox.y0 + MARGIN });
 
-  function overlayElementFor(node) {
-    const abs = toCanvas({ x: node.bounds.x, y: node.bounds.y });
+  function overlayElementFor(node: DrawioNode): OverlayElement {
+    const abs = toCanvas({ x: node.bounds!.x, y: node.bounds!.y });
     return {
       id: kIdFor(node.id), kind: elementKindFor(node), label: node.label || undefined,
-      box: { x: abs.x, y: abs.y, width: node.bounds.width, height: measureLeafHeight(node) },
+      box: { x: abs.x, y: abs.y, width: node.bounds!.width, height: measureLeafHeight(node) },
       style: elementStyleFor(node)
     };
   }
 
-  function demote(node, reason) {
+  function demote(node: DrawioNode, reason: string): void {
     if (!node.bounds) { warnings.push(`Node "${node.label || node.id}" (${node.id}) has no geometry and was skipped entirely`); return; }
     warnings.push(`Node "${node.label || node.id}" (${node.id}) placed as a free-floating overlay element: ${reason}`);
     freeElements.push(overlayElementFor(node));
     for (const child of childrenOf(node.id)) demote(child, "its parent was demoted");
   }
 
-  function leafArea(node) {
+  function leafArea(node: DrawioNode): AreaSpec {
     return {
       content: {
         layout: "grid", grid: { columns: 1, rows: 1, gap: 0, padding: 0 },
@@ -212,7 +238,7 @@ export function convertToKaavandinho(parsed, options = {}) {
     };
   }
 
-  function frameFor(node) {
+  function frameFor(node: DrawioNode): FrameSpec {
     return {
       id: kIdFor(node.id), kind: isDashed(node) ? "outline" : "container", label: node.label || undefined,
       style: { titleBarHeight: 0, ...visualStyle(node) }
@@ -224,24 +250,26 @@ export function convertToKaavandinho(parsed, options = {}) {
   // for it, which may exceed the original drawio geometry.
   // node = {id, bounds} (bounds required for non-root); isRoot skips the
   // frame (the root area itself has no addressable frame of its own).
-  function convertNode(node, isRoot = false) {
+  function convertNode(node: DrawioNode | RootSentinel, isRoot = false): ConvertNodeResult {
     const children = childrenOf(node.id);
-    const emptyArea = { content: { layout: "grid", grid: { columns: 1, rows: 1 }, elements: [] } };
-    const rootSize = { width: rootBox.x1 - rootBox.x0, height: rootBox.y1 - rootBox.y0 };
+    const emptyArea: AreaSpec = { content: { layout: "grid", grid: { columns: 1, rows: 1 } } };
+    const rootSize: Size = { width: rootBox.x1 - rootBox.x0, height: rootBox.y1 - rootBox.y0 };
 
     if (!children.length) {
       if (isRoot) return { area: emptyArea, size: rootSize };
-      const height = measureLeafHeight(node);
-      return { area: leafArea(node), size: { width: node.bounds.width, height } };
+      const dnode = node as DrawioNode;
+      const height = measureLeafHeight(dnode);
+      return { area: leafArea(dnode), size: { width: dnode.bounds!.width, height } };
     }
 
-    const origin = isRoot ? { x: rootBox.x0, y: rootBox.y0 } : { x: node.bounds.x, y: node.bounds.y };
+    const dnode = node as DrawioNode;
+    const origin: Point = isRoot ? { x: rootBox.x0, y: rootBox.y0 } : { x: dnode.bounds!.x, y: dnode.bounds!.y };
     const grid = buildGrid(origin, children);
     if (!grid) {
       for (const c of children) demote(c, "siblings do not form a rectangular grid");
       if (isRoot) return { area: emptyArea, size: rootSize };
-      const height = measureLeafHeight(node);
-      return { area: leafArea(node), size: { width: node.bounds.width, height } };
+      const height = measureLeafHeight(dnode);
+      return { area: leafArea(dnode), size: { width: dnode.bounds!.width, height } };
     }
 
     const results = grid.placed.map(({ node: child, span }) => ({ child, span, converted: convertNode(child) }));
@@ -250,14 +278,14 @@ export function convertToKaavandinho(parsed, options = {}) {
     const rowHeights = [...grid.rows];
     for (const { span, converted } of results) {
       if (span.r0 === span.r1) {
-        rowHeights[span.r0] = Math.max(rowHeights[span.r0], converted.size.height);
+        rowHeights[span.r0] = Math.max(rowHeights[span.r0]!, converted.size.height);
       } else {
         const currentSum = rowHeights.slice(span.r0, span.r1 + 1).reduce((a, b) => a + b, 0);
-        if (converted.size.height > currentSum) rowHeights[span.r1] += converted.size.height - currentSum;
+        if (converted.size.height > currentSum) rowHeights[span.r1] = rowHeights[span.r1]! + (converted.size.height - currentSum);
       }
     }
 
-    const areas = {};
+    const areas: Record<string, AreaSpec> = {};
     for (const { child, span, converted } of results) {
       const name = kIdFor(child.id);
       areas[name] = converted.area;
@@ -266,7 +294,7 @@ export function convertToKaavandinho(parsed, options = {}) {
 
     return {
       area: {
-        ...(isRoot ? {} : { frame: frameFor(node) }),
+        ...(isRoot ? {} : { frame: frameFor(dnode) }),
         padding: isRoot ? MARGIN : 0, gap: 0,
         columns: grid.columns, rows: rowHeights, map: grid.map, areas
       },
@@ -277,22 +305,24 @@ export function convertToKaavandinho(parsed, options = {}) {
     };
   }
 
-  function buildConnections() {
-    const out = [];
+  interface ConnectionStyle { arrow?: "both" | "none"; dash?: string }
+
+  function buildConnections(): DocConnection[] {
+    const out: DocConnection[] = [];
     for (const edge of parsed.edges) {
       const fromId = edge.source.nodeId, toId = edge.target.nodeId;
       if (!fromId || !toId) { warnings.push(`Edge "${edge.id}" has a free-floating endpoint and was skipped`); continue; }
       if (!idFor.has(fromId) || !idFor.has(toId)) { warnings.push(`Edge "${edge.id}" references a node that was not converted and was skipped`); continue; }
-      let from = nodesById.get(fromId), to = nodesById.get(toId);
-      const style = {};
+      let from = nodesById.get(fromId)!, to = nodesById.get(toId)!;
+      const style: ConnectionStyle = {};
       if (edge.direction === "backward") [from, to] = [to, from];
       if (edge.direction === "bidirectional") style.arrow = "both";
       if (edge.direction === "undirected" || edge.direction === "association") style.arrow = "none";
       if (edge.lineStyle === "dashed") style.dash = "6 4";
-      const connection = {
+      const connection: DocConnection = {
         id: `${edge.id}_conn`,
-        from: { element: idFor.get(from.id) },
-        to: { element: idFor.get(to.id) }
+        from: { element: idFor.get(from.id)! },
+        to: { element: idFor.get(to.id)! }
       };
       if (Object.keys(style).length) connection.style = style;
       if (edge.labels.length) connection.label = edge.labels.join(" / ");
@@ -309,7 +339,7 @@ export function convertToKaavandinho(parsed, options = {}) {
     height: Math.max(1, Math.ceil(rootBox.y1 - rootBox.y0), Math.ceil(size.height)) + MARGIN * 2
   };
 
-  const document = {
+  const document: KaavandinhoDocument = {
     language: "kaavandinho", version: 1, title,
     canvas, overflow: "warn", area, connections,
     overlays: freeElements.length ? [{ id: "imported-overlay", elements: freeElements }] : []
