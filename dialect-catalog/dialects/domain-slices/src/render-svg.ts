@@ -2,22 +2,27 @@
 // Reuses shared/presentation.ts and shared/embed-font.ts directly - same
 // font, same style-resolution mechanism as paired-partition-map, since both
 // are genuinely dialect-agnostic (see those modules' own headers).
-// src/svg-observer.js deliberately does NOT import anything from here
+// src/svg-observer.ts deliberately does NOT import anything from here
 // (hard constraint #9), same as paired-partition-map's own observer.
-import { computeLayout } from "./layout.js";
+import { computeLayout } from "./layout.ts";
 import { computedPropertiesFor, resolveValue } from "../../../shared/presentation.ts";
 import { resolveLength, DEFAULT_FONT_SIZE, LINE_HEIGHT_EM } from "./measure.ts";
 import { interFontFaceStyleTag } from "../../../shared/embed-font.ts";
+import type { ContentDoc } from "./content-model.ts";
+import type { Layout, LayoutProfile, Box, HeaderIcon, PlacedLabel, IconLabelPlacedBox, Embeds } from "./layout.ts";
+import type { PresentationDoc } from "../../../shared/presentation.ts";
 
-function esc(value) {
+interface Typography { family: string; size: number; color: string }
+
+function esc(value: unknown): string {
   return String(value).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 }
 
-function n(value) {
+function n(value: number): number {
   return Math.round(value * 1000) / 1000;
 }
 
-function resolveTypography(presentation) {
+function resolveTypography(presentation: PresentationDoc | null | undefined): Typography {
   const tokens = presentation?.tokens ?? {};
   const family = presentation?.typography?.family ?? "sans-serif";
   const size = presentation?.typography ? resolveLength(presentation.typography.size, tokens, DEFAULT_FONT_SIZE) : DEFAULT_FONT_SIZE;
@@ -25,13 +30,13 @@ function resolveTypography(presentation) {
   return { family, size, color };
 }
 
-function toSvgPaint(value) {
-  // Same fix as paired-partition-map/src/render-svg.js's toSvgPaint - see
+function toSvgPaint(value: string): string {
+  // Same fix as paired-partition-map/src/render-svg.ts's toSvgPaint - see
   // that function's own comment for the full "transparent vs none" story.
   return value === "transparent" ? "none" : value;
 }
 
-function paintAttrs(selectorKind, variant, presentation) {
+function paintAttrs(selectorKind: string, variant: string | null | undefined, presentation: PresentationDoc | null | undefined): string {
   const props = computedPropertiesFor(selectorKind, variant, presentation);
   const fill = toSvgPaint(props.fill ?? "none");
   const stroke = toSvgPaint(props.borderColor ?? "none");
@@ -40,16 +45,16 @@ function paintAttrs(selectorKind, variant, presentation) {
   return `fill="${esc(fill)}" stroke="${esc(stroke)}" stroke-width="${esc(strokeWidth)}"${dash}`;
 }
 
-function rectTag(box, kind, variant, styleAttrs) {
+function rectTag(box: Box, kind: string, variant: string | null | undefined, styleAttrs: string): string {
   const variantAttr = variant ? ` data-variant="${esc(variant)}"` : "";
   return `<rect id="${esc(box.id)}" data-kind="${esc(kind)}"${variantAttr} x="${n(box.x)}" y="${n(box.y)}" width="${n(box.width)}" height="${n(box.height)}" ${styleAttrs} />`;
 }
 
 // Same text-before-edge/tspan approach as paired-partition-map/src/
-// render-svg.js's textTag - see that function's own comment for the full
+// render-svg.ts's textTag - see that function's own comment for the full
 // dominant-baseline story (text-before-edge, not the misleadingly-named
 // "hanging").
-function textTag(id, kind, variant, labelBox, lines, typography) {
+function textTag(id: string, kind: string, variant: string | null | undefined, labelBox: { x: number; y: number; width: number; height: number }, lines: string[], typography: Typography): string {
   const variantAttr = variant ? ` data-variant="${esc(variant)}"` : "";
   const tspans = lines
     .map((line, i) => `<tspan x="${n(labelBox.x)}" dy="${i === 0 ? "0" : `${LINE_HEIGHT_EM}em`}">${esc(line)}</tspan>`)
@@ -58,23 +63,23 @@ function textTag(id, kind, variant, labelBox, lines, typography) {
 }
 
 // Wraps an icon+label pair in a plain <g>, same reasoning (and same
-// mechanism) as paired-partition-map/src/render-svg.js's own groupTag -
+// mechanism) as paired-partition-map/src/render-svg.ts's own groupTag -
 // see that function's own header for the full "why" (SVG-editor
 // selectability, raised directly by the designer).
-function groupTag(kind, id, children) {
+function groupTag(kind: string, id: string, children: string[]): string {
   return `<g id="${esc(id)}" data-kind="${esc(kind)}">${children.join("")}</g>`;
 }
 
-// Renders a domain-header icon (no label of its own - see layout.js's
+// Renders a domain-header icon (no label of its own - see layout.ts's
 // headerIcon/headerLabel, kept as two independent boxes since the header
 // label's OWN x depends on whether an icon exists at all, computed once in
-// layout.js rather than re-derived here) or a slice resource (icon +
-// optional label, layout.js's placeIconLabelBox()) - box.headerIcon is
+// layout.ts rather than re-derived here) or a slice resource (icon +
+// optional label, layout.ts's placeIconLabelBox()) - box.headerIcon is
 // always present for the latter (2026-08-17: no non-IconLabelBlock
 // fallback), so a plain box with no .headerIcon (the domain-icon case) is
 // rendered as its own bare rect instead.
-function renderResource(box, kind, presentation, typography, elements) {
-  if (!box.headerIcon) {
+function renderResource(box: HeaderIcon | IconLabelPlacedBox, kind: string, presentation: PresentationDoc | null | undefined, typography: Typography, elements: string[]): void {
+  if (!("headerIcon" in box)) {
     elements.push(rectTag(box, kind, box.id, paintAttrs("resource", box.id, presentation)));
     return;
   }
@@ -83,7 +88,7 @@ function renderResource(box, kind, presentation, typography, elements) {
     elements.push(icon);
     return;
   }
-  const lines = box.labelBox.lines ?? [box.labelBox.text];
+  const lines = box.labelBox.lines ?? [box.labelBox.text ?? ""];
   const label = textTag(`${box.id}-label`, "resource-label", box.id, box.labelBox, lines, typography);
   elements.push(groupTag(kind, `${box.id}-group`, [icon, label]));
 }
@@ -97,14 +102,14 @@ function renderResource(box, kind, presentation, typography, elements) {
 // elements do) - domain-slices adds both here, since IT needs to address
 // this element as one scene member (SVG-CONTRACT.md §5's `slice-embedded`),
 // even though it never looks at what's inside.
-function positionEmbeddedSvg(svgString, id, x, y) {
+function positionEmbeddedSvg(svgString: string, id: string, x: number, y: number): string {
   if (!/^<svg\s/.test(svgString)) throw new Error("embedded svg must start with a <svg ...> root element");
   return svgString.replace(/^<svg\s/, `<svg id="${esc(id)}" data-kind="slice-embedded" x="${n(x)}" y="${n(y)}" `);
 }
 
-export function renderSVGFromLayout(layout, presentation) {
+export function renderSVGFromLayout(layout: Layout, presentation: PresentationDoc | null | undefined): string {
   const typography = resolveTypography(presentation);
-  const elements = [];
+  const elements: string[] = [];
 
   // CONTRACT.md §7: unlike paired-partition-map's own domain (deliberately
   // undrawn), THIS dialect's whole purpose is the visible outer frame.
@@ -112,7 +117,7 @@ export function renderSVGFromLayout(layout, presentation) {
 
   if (layout.headerIcon) renderResource(layout.headerIcon, "domain-icon", presentation, typography, elements);
   if (layout.headerLabel) {
-    elements.push(textTag("domain-label", "domain-label", null, layout.headerLabel, [layout.headerLabel.text], typography));
+    elements.push(textTag("domain-label", "domain-label", null, layout.headerLabel, [layout.headerLabel.text ?? ""], typography));
   }
 
   for (const slice of layout.slices) {
@@ -128,7 +133,7 @@ export function renderSVGFromLayout(layout, presentation) {
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">\n${interFontFaceStyleTag()}\n${elements.join("\n")}\n</svg>\n`;
 }
 
-export function renderSVG(content, layoutProfile, presentation, options) {
+export function renderSVG(content: ContentDoc, layoutProfile: LayoutProfile, presentation: PresentationDoc | null | undefined, options?: { embeds?: Embeds }): string {
   const layout = computeLayout(content, layoutProfile, presentation, options);
   return renderSVGFromLayout(layout, presentation);
 }
