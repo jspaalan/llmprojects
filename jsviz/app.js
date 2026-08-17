@@ -1,6 +1,6 @@
 import { validateModel } from "./src/model.ts";
 import { resolveDocument } from "./src/areas.ts";
-import { renderDiagram, renderResolvedDiagram, renderElkComparisonDiagram, renderElkHierarchyComparisonDiagram, renderElkPartitionedComparisonDiagram } from "./src/renderer.js";
+import { renderDiagram, renderResolvedDiagram, renderElkComparisonDiagram, renderElkHierarchyComparisonDiagram, renderElkPartitionedComparisonDiagram } from "./src/renderer.ts";
 import { toDom } from "./src/vdom.ts";
 import { parseDrawio } from "./src/importers/drawio.ts";
 import { convertToKaavandinho } from "./src/importers/toKaavandinho.ts";

@@ -7,7 +7,7 @@
 // tip 1×strokeWidth into the target box. See src/renderer.js MARKERS.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { renderDiagram } from "../src/renderer.js";
+import { renderDiagram } from "../src/renderer.ts";
 import { serialize } from "../src/vdom.ts";
 import { validateModel } from "../src/model.ts";
 

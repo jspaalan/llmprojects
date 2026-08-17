@@ -11,7 +11,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 import { resolveDocument } from "../src/areas.ts";
-import { renderElkPartitionedComparisonDiagram } from "../src/renderer.js";
+import { renderElkPartitionedComparisonDiagram } from "../src/renderer.ts";
 import { serialize } from "../src/vdom.ts";
 
 const here = path.dirname(fileURLToPath(import.meta.url));

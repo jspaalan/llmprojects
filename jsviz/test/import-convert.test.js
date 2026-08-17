@@ -14,7 +14,7 @@ import path from "node:path";
 import { parseDrawio } from "../src/importers/drawio.ts";
 import { convertToKaavandinho } from "../src/importers/toKaavandinho.ts";
 import { resolveDocument } from "../src/areas.ts";
-import { renderResolvedDiagram } from "../src/renderer.js";
+import { renderResolvedDiagram } from "../src/renderer.ts";
 import { serialize } from "../src/vdom.ts";
 
 const here = path.dirname(fileURLToPath(import.meta.url));

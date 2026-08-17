@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { validateModel } from "../src/model.ts";
 import { resolveDocument } from "../src/areas.ts";
-import { renderDiagram, renderResolvedDiagram } from "../src/renderer.js";
+import { renderDiagram, renderResolvedDiagram } from "../src/renderer.ts";
 import { serialize } from "../src/vdom.ts";
 
 test("v0 model accepts the text kind", () => {

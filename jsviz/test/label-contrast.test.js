@@ -7,7 +7,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { validateModel } from "../src/model.ts";
-import { renderDiagram } from "../src/renderer.js";
+import { renderDiagram } from "../src/renderer.ts";
 import { serialize } from "../src/vdom.ts";
 
 async function render(elements) {

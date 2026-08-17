@@ -2,7 +2,7 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { validateModel } from "../src/model.ts";
 import { resolveDocument } from "../src/areas.ts";
-import { renderDiagram, renderResolvedDiagram } from "../src/renderer.js";
+import { renderDiagram, renderResolvedDiagram } from "../src/renderer.ts";
 import { serialize } from "../src/vdom.ts";
 import { parseDrawio } from "../src/importers/drawio.ts";
 import { convertToKaavandinho } from "../src/importers/toKaavandinho.ts";

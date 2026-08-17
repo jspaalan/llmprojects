@@ -116,7 +116,7 @@ const CONN_DIR_ALL = 15;
 const SIDE_NORMAL: Record<Side, Point> = { top: { x: 0, y: -1 }, right: { x: 1, y: 0 }, bottom: { x: 0, y: 1 }, left: { x: -1, y: 0 } };
 const DESTINATION_STUB_DISTANCE = 8; // px - matches src/router.js's STUB order of magnitude
 
-interface ConnectionEnd { element: string; port?: Side; point?: Point; t?: number }
+export interface ConnectionEnd { element: string; port?: Side; point?: Point; t?: number }
 
 // A forced waypoint just outside `ref`'s box, straight out from its pin
 // along its side's own normal - see the ConnRef construction below for why
