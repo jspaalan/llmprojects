@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
-import { computeLayout, flatten } from "../src/layout.js";
+import { computeLayout, flatten } from "../src/layout.ts";
 import { validatePresentation } from "../src/validate-presentation.js";
 import { validateContent } from "../src/validate-content.js";
 import { computedPropertiesFor, metricFingerprint, paintFingerprint, geometryHash } from "../../../shared/presentation.ts";

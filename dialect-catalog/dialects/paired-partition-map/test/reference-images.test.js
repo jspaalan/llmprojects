@@ -13,7 +13,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 import { validateContent } from "../src/validate-content.js";
-import { computeLayout } from "../src/layout.js";
+import { computeLayout } from "../src/layout.ts";
 import { renderSVG } from "../src/render-svg.js";
 import { observeSVG } from "../src/svg-observer.ts";
 

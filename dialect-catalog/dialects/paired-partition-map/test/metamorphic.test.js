@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
-import { computeLayout, flatten } from "../src/layout.js";
+import { computeLayout, flatten } from "../src/layout.ts";
 import { geometryHash } from "../../../shared/presentation.ts";
 import { validateContent } from "../src/validate-content.js";
 

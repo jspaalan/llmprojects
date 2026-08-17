@@ -21,8 +21,43 @@
 import { collectRows, outwardEntries } from "./model-walk.ts";
 import { measureText, measureWrappedText, resolveMetrics, DEFAULT_DECORATION_ICON_SIZE } from "./measure.ts";
 import { resolveIconLabelBlock } from "../../../shared/icon-label-block.ts";
+import type { ContentDoc, Resource, Area, Row, Scope, ScopeEdgeAttachment } from "./content-model.ts";
+import type { RowEntry } from "./model-walk.ts";
+import type { Metrics, TextBox } from "./measure.ts";
+import type { IconLabelArrangement } from "../../../shared/icon-label-block.ts";
+import type { TextAreaResult } from "../../../shared/text-area.ts";
+import type { PresentationDoc } from "../../../shared/presentation.ts";
 
-function groupHeight(measuredList, spacing) {
+// layout-profile.schema.json's own shape - only the fields this file reads.
+export interface Spacing {
+  rowGap: number; partitionInnerPadding: number; cellPadding: number; centerMinWidth: number;
+  scopeInset: number; crosscutInset: number; outsideStackGap: number; outsideStackOffset: number;
+  resourceGap: number; labelGap: number; domainPadding: number; outwardGap: number; iconLabelGap?: number;
+}
+export type CellContentAlign = "start" | "center";
+export interface Alignment { cellContentAlign?: CellContentAlign; resourceTextAlign?: CellContentAlign; outsideStackAlign?: CellContentAlign }
+export type AreaHeaderArrangement = "none" | IconLabelArrangement;
+export interface IconLabelLayoutProfile {
+  area?: AreaHeaderArrangement; resource?: IconLabelArrangement; outsideResource?: IconLabelArrangement; scope?: AreaHeaderArrangement;
+}
+export interface TextBoundsSpec { maxWidth: number; maxLines?: number }
+export interface LayoutProfile {
+  spacing: Spacing; alignment?: Alignment; iconLabelLayout?: IconLabelLayoutProfile; textBounds?: { resource?: TextBoundsSpec };
+}
+
+// The geometry shapes computeLayout()/flatten() build and emit - a
+// container's own box (Box), a resource-family element's icon rect
+// (HeaderIcon), its optional label (PlacedLabel), and the combined
+// icon+label unit every resource-family box now is (IconLabelPlacedBox) -
+// see layout.ts's own header and this file's measureResource/
+// placeIconLabelBox for why every one of these replaced the old
+// one-rect-per-resource shape.
+export interface Box { id: string; kind: string; x: number; y: number; width: number; height: number }
+export interface HeaderIcon extends Box { product: string }
+export interface PlacedLabel { text: string | null; lines?: string[] | null; x: number; y: number; width: number; height: number; align?: CellContentAlign }
+export interface IconLabelPlacedBox extends Box { headerIcon: HeaderIcon; labelBox: PlacedLabel | null; side?: "left" | "right" }
+
+function groupHeight<T extends { height: number }>(measuredList: T[], spacing: Spacing): number {
   return measuredList.reduce((s, r) => s + r.height, 0) + Math.max(0, measuredList.length - 1) * spacing.resourceGap;
 }
 
@@ -47,7 +82,14 @@ function groupHeight(measuredList, spacing) {
 // (see layout-profile.schema.json's own description of why textBounds is
 // per-element-TYPE, not per-placement). `null` means unbounded/single-line
 // (area/crosscut decorations, which are never wrapped in v0.1).
-function measureResource(resource, metrics, spacing, textBounds, arrangement, iconSizeFallback) {
+export interface MeasuredResource {
+  id: string; product: string; label: string | null; arrangement: IconLabelArrangement;
+  iconSize: number; icon: { x: number; y: number; size: number };
+  labelRel: (TextAreaResult & { x: number; y: number }) | null;
+  width: number; height: number;
+}
+
+function measureResource(resource: Resource, metrics: Metrics, spacing: Spacing, textBounds: TextBoundsSpec | null, arrangement: IconLabelArrangement, iconSizeFallback?: number): MeasuredResource {
   const iconSize = metrics.iconSizeForResource(resource.id, iconSizeFallback);
   const block = resolveIconLabelBlock({
     arrangement,
@@ -83,12 +125,12 @@ function measureResource(resource, metrics, spacing, textBounds, arrangement, ic
 // own sub-area is never centered). The two stacked arrangements DO honor
 // resourceTextAlign - that setting exists specifically for "label
 // positioned near/under a shared icon", which is exactly their shape.
-function placeIconLabelBox(measured, kind, id, x, y, resourceTextAlign) {
-  const headerIcon = {
+function placeIconLabelBox(measured: MeasuredResource, kind: string, id: string, x: number, y: number, resourceTextAlign: CellContentAlign): IconLabelPlacedBox {
+  const headerIcon: HeaderIcon = {
     id, kind, product: measured.product,
     x: x + measured.icon.x, y: y + measured.icon.y, width: measured.icon.size, height: measured.icon.size
   };
-  const labelBox = measured.labelRel
+  const labelBox: PlacedLabel | null = measured.labelRel
     ? {
         text: measured.label, lines: measured.labelRel.lines,
         x: x + measured.labelRel.x, y: y + measured.labelRel.y,
@@ -108,8 +150,15 @@ function placeIconLabelBox(measured, kind, id, x, y, resourceTextAlign) {
 // `header.labelRel` are what placeArea needs to actually position the icon
 // rect and label text independently, same shape resolveIconLabelBlock
 // always returns.
-function measureAreaHeader(area, metrics, spacing, iconLabelLayoutArea) {
-  if (!area.icon || !iconLabelLayoutArea || iconLabelLayoutArea === "none") {
+export interface MeasuredHeader {
+  iconSize: number; width: number; height: number;
+  icon: { x: number; y: number; size: number }; labelRel: (TextAreaResult & { x: number; y: number }) | null;
+  iconProduct: string;
+}
+export interface MeasuredHeaderResult { labelBox: TextBox | null; header: MeasuredHeader | null }
+
+function measureAreaHeader(area: Area, metrics: Metrics, spacing: Spacing, iconLabelLayoutArea: AreaHeaderArrangement): MeasuredHeaderResult {
+  if (!area.icon || iconLabelLayoutArea === "none") {
     return { labelBox: area.label ? measureText(area.label, metrics.fontSize) : null, header: null };
   }
   const iconSize = metrics.iconSizeForArea(area.id);
@@ -128,8 +177,8 @@ function measureAreaHeader(area, metrics, spacing, iconLabelLayoutArea) {
 // from its own label) - so this only measures the header, it never feeds
 // back into scopeBox's own width/height the way measureArea's
 // contentWidth/contentHeight do.
-function measureScopeHeader(scope, metrics, spacing, iconLabelLayoutScope) {
-  if (!scope.icon || !iconLabelLayoutScope || iconLabelLayoutScope === "none") {
+function measureScopeHeader(scope: Scope, metrics: Metrics, spacing: Spacing, iconLabelLayoutScope: AreaHeaderArrangement): MeasuredHeaderResult {
+  if (!scope.icon || iconLabelLayoutScope === "none") {
     return { labelBox: scope.label ? measureText(scope.label, metrics.fontSize) : null, header: null };
   }
   const iconSize = metrics.iconSizeForScope();
@@ -152,10 +201,15 @@ function measureScopeHeader(scope, metrics, spacing, iconLabelLayoutScope) {
 // resolveIconLabelBlock/measureResource - unlike outsideLeft/outsideRight
 // items (which DO use a real, profile-chosen arrangement, see
 // measureResource above), there's only ever one visual pattern here.
-function measureInlineResource(resource, metrics, spacing, textBounds, iconSizeFallback) {
+export interface MeasuredInlineResource {
+  id: string; product: string; label: string | null; labelLines: string[] | null;
+  iconSize: number; labelBox: TextBox | null; width: number; height: number;
+}
+
+function measureInlineResource(resource: Resource, metrics: Metrics, spacing: Spacing, textBounds: TextBoundsSpec | null, iconSizeFallback?: number): MeasuredInlineResource {
   const iconSize = metrics.iconSizeForResource(resource.id, iconSizeFallback);
-  let labelBox = null;
-  let labelLines = null;
+  let labelBox: TextBox | null = null;
+  let labelLines: string[] | null = null;
   if (resource.label) {
     if (textBounds) {
       const wrapped = measureWrappedText(resource.label, metrics.fontSize, textBounds);
@@ -182,17 +236,20 @@ function measureInlineResource(resource, metrics, spacing, textBounds, iconSizeF
 // of floating in a separate column. The label always continues OUTWARD
 // from the icon (away from the scope's own content) so it can never
 // overlap the partition block sitting just behind the icon's inner half.
-function placeScopeEdgeAttachments(measured, scopeX, scopeY, scopeWidth, scopeHeight, spacing) {
-  const out = [];
-  for (const edge of ["left", "right"]) {
+export interface MeasuredEdgeAttachment extends MeasuredInlineResource { edge: "left" | "right" }
+export interface EdgeAttachmentBox extends Box { edge: "left" | "right"; headerIcon: HeaderIcon; labelBox: PlacedLabel | null }
+
+function placeScopeEdgeAttachments(measured: MeasuredEdgeAttachment[], scopeX: number, scopeY: number, scopeWidth: number, scopeHeight: number, spacing: Spacing): EdgeAttachmentBox[] {
+  const out: EdgeAttachmentBox[] = [];
+  for (const edge of ["left", "right"] as const) {
     const items = measured.filter(a => a.edge === edge);
     const totalHeight = groupHeight(items, spacing);
     let y = scopeY + scopeHeight / 2 - totalHeight / 2;
     for (const a of items) {
       const iconX = edge === "left" ? scopeX - a.iconSize / 2 : scopeX + scopeWidth - a.iconSize / 2;
       const gap = spacing.iconLabelGap ?? 8;
-      const headerIcon = { id: a.id, kind: "scope-edge-attachment", product: a.product, x: iconX, y, width: a.iconSize, height: a.iconSize };
-      const labelBox = a.labelBox
+      const headerIcon: HeaderIcon = { id: a.id, kind: "scope-edge-attachment", product: a.product, x: iconX, y, width: a.iconSize, height: a.iconSize };
+      const labelBox: PlacedLabel | null = a.labelBox
         ? {
             text: a.label, y: y + (a.height - a.labelBox.height) / 2, width: a.labelBox.width, height: a.labelBox.height, lines: a.labelLines,
             x: edge === "left" ? iconX - gap - a.labelBox.width : iconX + a.iconSize + gap
@@ -205,7 +262,12 @@ function placeScopeEdgeAttachments(measured, scopeX, scopeY, scopeWidth, scopeHe
   return out;
 }
 
-function measureArea(area, metrics, spacing, textBounds, iconLabelLayoutArea, iconLabelLayoutResource) {
+export interface MeasuredArea {
+  id: string; label: string | null; labelBox: TextBox | null; header: MeasuredHeader | null;
+  resources: MeasuredResource[]; decoration: MeasuredResource | null; contentWidth: number; contentHeight: number;
+}
+
+function measureArea(area: Area, metrics: Metrics, spacing: Spacing, textBounds: TextBoundsSpec | null, iconLabelLayoutArea: AreaHeaderArrangement, iconLabelLayoutResource: IconLabelArrangement): MeasuredArea {
   const { labelBox, header } = measureAreaHeader(area, metrics, spacing, iconLabelLayoutArea);
   const headerWidth = header ? header.width : (labelBox ? labelBox.width : 0);
   const headerHeight = header ? header.height : (labelBox ? labelBox.height : 0);
@@ -228,12 +290,37 @@ function measureArea(area, metrics, spacing, textBounds, iconLabelLayoutArea, ic
 // horizontally centered on the area's own content column regardless of this
 // setting - a per-resource alignment knob is not evidenced by either
 // reference and would be premature (hard constraint #15).
-function alignOffset(contentW, contentH, boxW, boxH, align) {
+function alignOffset(contentW: number, contentH: number, boxW: number, boxH: number, align: CellContentAlign): { dx: number; dy: number } {
   if (align === "start") return { dx: 0, dy: 0 };
   return { dx: (boxW - contentW) / 2, dy: (boxH - contentH) / 2 };
 }
 
-export function computeLayout(content, layoutProfile, presentation) {
+export interface AreaBox extends Box {
+  label: string | null; labelBox: PlacedLabel | null; headerIcon: HeaderIcon | null;
+  resources: IconLabelPlacedBox[]; decoration: IconLabelPlacedBox | null;
+  authoredMap: Record<string, IconLabelPlacedBox | AreaBox>;
+}
+export interface EmptyCellBox { id: string; kind: "empty-cell"; x: number; y: number; width: number; height: number }
+export interface CrosscutBox extends Box { bounds: "row-span" | "member-hull"; label: string | null }
+export interface RowOutput {
+  id: string; y: number; height: number; left: AreaBox | EmptyCellBox; right: AreaBox | EmptyCellBox;
+  crosscut: CrosscutBox | null; decoration: IconLabelPlacedBox | null;
+  outwardLeft: IconLabelPlacedBox[]; outwardRight: IconLabelPlacedBox[];
+}
+export interface ScopeBox extends Box { label: string | null; headerIcon: HeaderIcon | null; labelBox: PlacedLabel | null; edgeAttachments: EdgeAttachmentBox[] }
+export interface PartitionBox extends Box { side: "left" | "right"; label: string | null }
+export interface Layout {
+  domain: Box & { label: string | null };
+  scope: ScopeBox | null;
+  partitions: { left: PartitionBox; right: PartitionBox; center: Box };
+  centerResources: IconLabelPlacedBox[];
+  rows: RowOutput[];
+  outsideLeft: IconLabelPlacedBox[];
+  outsideRight: IconLabelPlacedBox[];
+  resourceTextAlign: CellContentAlign;
+}
+
+export function computeLayout(content: ContentDoc, layoutProfile: LayoutProfile, presentation: PresentationDoc | null | undefined): Layout {
   const spacing = layoutProfile.spacing;
   const align = layoutProfile.alignment?.cellContentAlign ?? "center";
   const resourceTextAlign = layoutProfile.alignment?.resourceTextAlign ?? "start";
@@ -256,18 +343,25 @@ export function computeLayout(content, layoutProfile, presentation) {
   // "Transit gateway"/"S3 gateway" read as "t gateway"/"3 gateway",
   // silently cut off, not merely wrapped - CLAUDE.md's own lesson about
   // trusting a render without actually looking at it, again).
-  const scopeEdgeAttachments = (domain.scope?.edgeAttachments ?? []).map(a => ({ ...measureInlineResource(a, metrics, spacing, textBounds), edge: a.edge }));
+  const scopeEdgeAttachments: MeasuredEdgeAttachment[] = (domain.scope?.edgeAttachments ?? []).map((a: ScopeEdgeAttachment) => ({ ...measureInlineResource(a, metrics, spacing, textBounds), edge: a.edge }));
   const gapForEdgeAttachments = spacing.iconLabelGap ?? 8;
-  const protrusion = items => items.reduce((m, a) => Math.max(m, a.iconSize / 2 + (a.labelBox ? gapForEdgeAttachments + a.labelBox.width : 0)), 0);
+  const protrusion = (items: MeasuredEdgeAttachment[]) => items.reduce((m, a) => Math.max(m, a.iconSize / 2 + (a.labelBox ? gapForEdgeAttachments + a.labelBox.width : 0)), 0);
   const leftEdgeProtrusion = protrusion(scopeEdgeAttachments.filter(a => a.edge === "left"));
   const rightEdgeProtrusion = protrusion(scopeEdgeAttachments.filter(a => a.edge === "right"));
 
-  const rowsInfo = collectRows(content);
-  const measuredRows = rowsInfo.map(({ row, path, cellAreas }) => {
+  interface MeasuredOutward extends MeasuredResource { suffix: string; side: "left" | "right" }
+  interface MeasuredRow {
+    row: Row; mirrored: boolean;
+    leftMeasured: MeasuredArea | null; rightMeasured: MeasuredArea | null;
+    leftOutward: MeasuredOutward[]; rightOutward: MeasuredOutward[];
+  }
+
+  const rowsInfo: RowEntry[] = collectRows(content);
+  const measuredRows: MeasuredRow[] = rowsInfo.map(({ row, path, cellAreas }) => {
     const mirroredEntry = cellAreas.find(c => c.mirrored);
     const leftEntry = mirroredEntry ?? cellAreas.find(c => c.side === "left");
     const rightEntry = mirroredEntry ?? cellAreas.find(c => c.side === "right");
-    const outward = outwardEntries(row, path).map(o => ({ ...measureResource(o.resource, metrics, spacing, textBounds, iconLabelLayoutResource), suffix: o.mirrored ? `@${o.side}` : "", side: o.side }));
+    const outward: MeasuredOutward[] = outwardEntries(row, path).map(o => ({ ...measureResource(o.resource, metrics, spacing, textBounds, iconLabelLayoutResource), suffix: o.mirrored ? `@${o.side}` : "", side: o.side }));
     return {
       row,
       mirrored: !!mirroredEntry,
@@ -332,7 +426,7 @@ export function computeLayout(content, layoutProfile, presentation) {
 
   const outsideLeftItems = domain.outsideLeft ?? [];
   const outsideRightItems = domain.outsideRight ?? [];
-  const measureOutside = r => measureResource(r, metrics, spacing, textBounds, outsideResourceLayout);
+  const measureOutside = (r: Resource) => measureResource(r, metrics, spacing, textBounds, outsideResourceLayout);
   const measuredOutsideLeft = outsideLeftItems.map(measureOutside);
   const measuredOutsideRight = outsideRightItems.map(measureOutside);
   const outsideLeftWidth = measuredOutsideLeft.reduce((m, r) => Math.max(m, r.width), 0);
@@ -361,7 +455,7 @@ export function computeLayout(content, layoutProfile, presentation) {
   const partitionContentTopY = blockTopY + spacing.partitionInnerPadding;
   const rowsStartY = partitionContentTopY + centerResourcesHeight + (centerResourcesHeight > 0 ? spacing.rowGap : 0);
 
-  const rowYs = [];
+  const rowYs: number[] = [];
   {
     let y = rowsStartY;
     for (const h of rowHeights) {
@@ -370,25 +464,26 @@ export function computeLayout(content, layoutProfile, presentation) {
     }
   }
   const lastRowBottom = rowHeights.length
-    ? rowYs[rowYs.length - 1] + rowHeights[rowHeights.length - 1]
+    ? rowYs[rowYs.length - 1]! + rowHeights[rowHeights.length - 1]!
     : rowsStartY;
   const blockHeight = lastRowBottom - blockTopY + spacing.partitionInnerPadding;
 
   // Step 7: scope frame - CONTRACT.md §2.11, encloses partitions + center's
   // before-rows content, MUST NOT enclose outsideLeft/outsideRight (so it's
   // sized from the partition block alone, not from the outside stacks).
-  let scopeBox = null;
+  let scopeBox: ScopeBox | null = null;
   if (hasScope) {
+    const scope = domain.scope!;
     const scopeX = partitionLeftX - spacing.scopeInset;
     const scopeY = blockTopY - spacing.scopeInset;
-    const { labelBox: plainLabelBox, header: scopeHeader } = measureScopeHeader(domain.scope, metrics, spacing, iconLabelLayoutScope);
+    const { labelBox: plainLabelBox, header: scopeHeader } = measureScopeHeader(scope, metrics, spacing, iconLabelLayoutScope);
     // Flush at the scope frame's own literal corner (0px), same
     // corner-pinning contract an area's header has (placeArea's
     // headerX/headerY) - v0.1 never rendered a scope's label at all, in
     // any mode, so this is the first time it exists, not a migration from
     // some other offset.
-    let scopeLabelBox = null;
-    let scopeHeaderIcon = null;
+    let scopeLabelBox: PlacedLabel | null = null;
+    let scopeHeaderIcon: HeaderIcon | null = null;
     if (scopeHeader) {
       scopeHeaderIcon = {
         id: "scope-icon", kind: "scope-icon", product: scopeHeader.iconProduct,
@@ -396,20 +491,20 @@ export function computeLayout(content, layoutProfile, presentation) {
       };
       if (scopeHeader.labelRel) {
         scopeLabelBox = {
-          text: domain.scope.label, lines: scopeHeader.labelRel.lines,
+          text: scope.label ?? null, lines: scopeHeader.labelRel.lines,
           x: scopeX + scopeHeader.labelRel.x, y: scopeY + scopeHeader.labelRel.y,
           width: scopeHeader.labelRel.width, height: scopeHeader.labelRel.height
         };
       }
     } else if (plainLabelBox) {
-      scopeLabelBox = { text: domain.scope.label, x: scopeX, y: scopeY, width: plainLabelBox.width, height: plainLabelBox.height };
+      scopeLabelBox = { text: scope.label ?? null, x: scopeX, y: scopeY, width: plainLabelBox.width, height: plainLabelBox.height };
     }
     const scopeWidth = rightEdgeAfterPartitions - partitionLeftX + 2 * spacing.scopeInset;
     const scopeHeight = blockHeight + 2 * spacing.scopeInset;
     scopeBox = {
       id: "scope",
       kind: "scope",
-      label: domain.scope.label ?? null,
+      label: scope.label ?? null,
       x: scopeX,
       y: scopeY,
       width: scopeWidth,
@@ -420,15 +515,15 @@ export function computeLayout(content, layoutProfile, presentation) {
     };
   }
 
-  const partitionLeftBox = {
+  const partitionLeftBox: PartitionBox = {
     id: "partition-left", kind: "partition", side: "left", label: domain.partitions.left?.label ?? null,
     x: partitionLeftX, y: blockTopY, width: partitionWidth, height: blockHeight
   };
-  const partitionRightBox = {
+  const partitionRightBox: PartitionBox = {
     id: "partition-right", kind: "partition", side: "right", label: domain.partitions.right?.label ?? null,
     x: partitionRightX, y: blockTopY, width: partitionWidth, height: blockHeight
   };
-  const centerBox = { id: "center", kind: "center", x: centerX, y: blockTopY, width: centerWidth, height: blockHeight };
+  const centerBox: Box = { id: "center", kind: "center", x: centerX, y: blockTopY, width: centerWidth, height: blockHeight };
 
   let cy = partitionContentTopY;
   const centerResourceBoxes = measuredCenterResources.map(r => {
@@ -437,15 +532,15 @@ export function computeLayout(content, layoutProfile, presentation) {
     return box;
   });
 
-  function placeArea(measured, boxX, boxY, boxW, boxH, suffix) {
+  function placeArea(measured: MeasuredArea | null, boxX: number, boxY: number, boxW: number, boxH: number, suffix: string): AreaBox | null {
     if (!measured) return null;
     const innerW = boxW - 2 * spacing.cellPadding;
     const innerH = boxH - 2 * spacing.cellPadding;
     const { dx, dy } = alignOffset(measured.contentWidth, measured.contentHeight, innerW, innerH, align);
     const contentX = boxX + spacing.cellPadding + dx;
     let ry = boxY + spacing.cellPadding + dy;
-    let labelBox = null;
-    let headerIcon = null;
+    let labelBox: PlacedLabel | null = null;
+    let headerIcon: HeaderIcon | null = null;
     // A header (icon+label, OR the plain label-only title every area had
     // before iconLabelLayout existed) is the area's own top-left TITLE, not
     // "cell content" - cellContentAlign's own schema description scopes it
@@ -486,7 +581,7 @@ export function computeLayout(content, layoutProfile, presentation) {
       labelBox = { text: measured.label, x: headerX, y: headerY, width: measured.labelBox.width, height: measured.labelBox.height };
       ry = headerY + labelBox.height + spacing.labelGap;
     }
-    const authoredMap = {};
+    const authoredMap: Record<string, IconLabelPlacedBox | AreaBox> = {};
     const resources = measured.resources.map(r => {
       const rx = contentX + (measured.contentWidth - r.width) / 2;
       const box = placeIconLabelBox(r, "resource", r.id + suffix, rx, ry, resourceTextAlign);
@@ -514,12 +609,12 @@ export function computeLayout(content, layoutProfile, presentation) {
           boxX + boxW - spacing.cellPadding - measured.decoration.width, boxY - measured.decoration.height, resourceTextAlign
         )
       : null;
-    const areaBox = {
+    const areaBox: AreaBox = {
       id: measured.id + suffix, kind: "area", label: measured.label,
-      x: boxX, y: boxY, width: boxW, height: boxH, labelBox, headerIcon, resources, decoration: decorationBox
+      x: boxX, y: boxY, width: boxW, height: boxH, labelBox, headerIcon, resources, decoration: decorationBox,
+      authoredMap
     };
     authoredMap[measured.id] = areaBox;
-    areaBox.authoredMap = authoredMap;
     return areaBox;
   }
 
@@ -535,7 +630,7 @@ export function computeLayout(content, layoutProfile, presentation) {
   // CONTRACT.md §2.12: outward resources are vertically centered on their
   // row (same centering approach as a member-hull crosscut's decoration),
   // stacked if more than one, within the shared global zone width.
-  function placeOutwardGroup(measuredList, zoneX, zoneWidth, rowY, rowHeight, side) {
+  function placeOutwardGroup(measuredList: MeasuredOutward[], zoneX: number, zoneWidth: number, rowY: number, rowHeight: number, side: "left" | "right"): IconLabelPlacedBox[] {
     const totalHeight = groupHeight(measuredList, spacing);
     let ry = rowY + rowHeight / 2 - totalHeight / 2;
     return measuredList.map(r => {
@@ -546,18 +641,18 @@ export function computeLayout(content, layoutProfile, presentation) {
     });
   }
 
-  const rows = measuredRows.map((mr, i) => {
-    const rowY = rowYs[i];
-    const rowHeight = rowHeights[i];
+  const rows: RowOutput[] = measuredRows.map((mr, i) => {
+    const rowY = rowYs[i]!;
+    const rowHeight = rowHeights[i]!;
     const suffix = mr.mirrored ? "@left" : "";
     const suffixRight = mr.mirrored ? "@right" : "";
     const leftBox = placeArea(mr.leftMeasured, leftColumnX, rowY, globalCellWidth, rowHeight, suffix);
     const rightBox = placeArea(mr.rightMeasured, rightColumnX, rowY, globalCellWidth, rowHeight, suffixRight);
-    const leftSlot = leftBox ?? {
+    const leftSlot: AreaBox | EmptyCellBox = leftBox ?? {
       id: `${mr.row.id}-empty-left`, kind: "empty-cell",
       x: leftColumnX, y: rowY, width: globalCellWidth, height: rowHeight
     };
-    const rightSlot = rightBox ?? {
+    const rightSlot: AreaBox | EmptyCellBox = rightBox ?? {
       id: `${mr.row.id}-empty-right`, kind: "empty-cell",
       x: rightColumnX, y: rowY, width: globalCellWidth, height: rowHeight
     };
@@ -567,8 +662,8 @@ export function computeLayout(content, layoutProfile, presentation) {
 
     // Step 8: crosscut geometry from its bounds policy - CONTRACT.md §4.
     const crosscutSrc = mr.row.crosscuts?.[0];
-    let crosscutBox = null;
-    let decorationBox = null;
+    let crosscutBox: CrosscutBox | null = null;
+    let decorationBox: IconLabelPlacedBox | null = null;
     if (crosscutSrc) {
       if (crosscutSrc.bounds === "row-span") {
         const spanX1 = leftColumnX;
@@ -587,7 +682,7 @@ export function computeLayout(content, layoutProfile, presentation) {
         const rightMap = rightBox?.authoredMap ?? {};
         const memberBoxes = crosscutSrc.members
           .flatMap(id => [leftMap[id], rightMap[id]])
-          .filter(Boolean);
+          .filter((b): b is IconLabelPlacedBox | AreaBox => Boolean(b));
         const minX = Math.min(...memberBoxes.map(b => b.x));
         const maxX = Math.max(...memberBoxes.map(b => b.x + b.width));
         const minY = Math.min(...memberBoxes.map(b => b.y));
@@ -620,11 +715,11 @@ export function computeLayout(content, layoutProfile, presentation) {
   // differ; "center": every item's own center sits on one shared vertical
   // line, matching a real AWS reference diagram - found from a side-by-side
   // comparison, not the deferred "presentation nicety" this used to be).
-  function placeOutsideStack(measuredList, stackX, stackWidth, side) {
+  function placeOutsideStack(measuredList: MeasuredResource[], stackX: number, stackWidth: number, side: "left" | "right"): IconLabelPlacedBox[] {
     const maxIconSize = measuredList.reduce((m, r) => Math.max(m, r.iconSize ?? 0), 0);
     let y = blockTopY;
     return measuredList.map(r => {
-      let bx;
+      let bx: number;
       if (r.arrangement === "beside") {
         // Aligning the ICON within an icon-sized column (maxIconSize), NOT
         // within the whole box's own width (stackWidth, which includes each
@@ -663,10 +758,10 @@ export function computeLayout(content, layoutProfile, presentation) {
 
   const blockBottomWithScope = hasScope ? blockTopY + blockHeight + spacing.scopeInset : blockTopY + blockHeight;
   const outsideLeftBottom = outsideLeftBoxes.length
-    ? outsideLeftBoxes[outsideLeftBoxes.length - 1].y + outsideLeftBoxes[outsideLeftBoxes.length - 1].height
+    ? outsideLeftBoxes[outsideLeftBoxes.length - 1]!.y + outsideLeftBoxes[outsideLeftBoxes.length - 1]!.height
     : blockTopY;
   const outsideRightBottom = outsideRightBoxes.length
-    ? outsideRightBoxes[outsideRightBoxes.length - 1].y + outsideRightBoxes[outsideRightBoxes.length - 1].height
+    ? outsideRightBoxes[outsideRightBoxes.length - 1]!.y + outsideRightBoxes[outsideRightBoxes.length - 1]!.height
     : blockTopY;
   const domainHeight = Math.max(blockBottomWithScope, outsideLeftBottom, outsideRightBottom) + spacing.domainPadding;
 
@@ -674,7 +769,7 @@ export function computeLayout(content, layoutProfile, presentation) {
   // the designer's explicit decision that there is no maximum canvas size to
   // validate against yet.
 
-  const domainBox = { id: "domain", kind: "domain", label: domain.label ?? null, x: 0, y: 0, width: domainWidth, height: domainHeight };
+  const domainBox: Box & { label: string | null } = { id: "domain", kind: "domain", label: domain.label ?? null, x: 0, y: 0, width: domainWidth, height: domainHeight };
 
   return {
     domain: domainBox,
@@ -694,8 +789,8 @@ export function computeLayout(content, layoutProfile, presentation) {
 // tagged with their own stable ids; this just walks the nested `layout`
 // result into one array so tests and later stages don't need to know its
 // tree shape.
-export function flatten(layout) {
-  const out = [layout.domain];
+export function flatten(layout: Layout): Box[] {
+  const out: Box[] = [layout.domain];
   if (layout.scope) {
     out.push(layout.scope);
     if (layout.scope.headerIcon) out.push(layout.scope.headerIcon);
@@ -713,12 +808,15 @@ export function flatten(layout) {
   out.push(...layout.centerResources.map(r => r.headerIcon));
   for (const row of layout.rows) {
     out.push(row.left, row.right);
-    if (row.left.resources) out.push(...row.left.resources.map(r => r.headerIcon));
-    if (row.right.resources) out.push(...row.right.resources.map(r => r.headerIcon));
-    if (row.left.headerIcon) out.push(row.left.headerIcon);
-    if (row.right.headerIcon) out.push(row.right.headerIcon);
-    if (row.left.decoration) out.push(row.left.decoration.headerIcon);
-    if (row.right.decoration) out.push(row.right.decoration.headerIcon);
+    // `row.left`/`row.right` are AreaBox | EmptyCellBox - only AreaBox has
+    // resources/decoration/headerIcon, so narrow with `in` rather than a
+    // truthy check the way the pre-TypeScript version could get away with.
+    if ("resources" in row.left) out.push(...row.left.resources.map(r => r.headerIcon));
+    if ("resources" in row.right) out.push(...row.right.resources.map(r => r.headerIcon));
+    if ("headerIcon" in row.left && row.left.headerIcon) out.push(row.left.headerIcon);
+    if ("headerIcon" in row.right && row.right.headerIcon) out.push(row.right.headerIcon);
+    if ("decoration" in row.left && row.left.decoration) out.push(row.left.decoration.headerIcon);
+    if ("decoration" in row.right && row.right.decoration) out.push(row.right.decoration.headerIcon);
     if (row.crosscut) out.push(row.crosscut);
     if (row.decoration) out.push(row.decoration.headerIcon);
     out.push(...row.outwardLeft.map(r => r.headerIcon), ...row.outwardRight.map(r => r.headerIcon));

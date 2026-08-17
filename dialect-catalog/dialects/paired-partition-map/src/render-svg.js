@@ -4,7 +4,7 @@
 // back, deliberately does NOT import anything from here (hard constraint
 // #9): a bug shared between renderer and observer must not be able to
 // validate itself.
-import { computeLayout } from "./layout.js";
+import { computeLayout } from "./layout.ts";
 import { computedPropertiesFor, resolveValue } from "../../../shared/presentation.ts";
 import { resolveLength, DEFAULT_FONT_SIZE, LINE_HEIGHT_EM } from "./measure.ts";
 import { interFontFaceStyleTag } from "../../../shared/embed-font.ts";

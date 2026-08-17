@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
-import { computeLayout, flatten } from "../src/layout.js";
+import { computeLayout, flatten } from "../src/layout.ts";
 import { renderSVG, renderSVGFromLayout } from "../src/render-svg.js";
 import { observeSVG, validateSvgSubset, findOverlaps } from "../src/svg-observer.ts";
 

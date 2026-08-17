@@ -24,7 +24,7 @@
     "layoutProfile": "schemas/layout-profile.schema.json",
     "presentationProfile": "schemas/presentation-profile.schema.json"
   },
-  "layout": "src/layout.js",
+  "layout": "src/layout.ts",
   "presentation": "src/presentation.js",
   "svgContract": "SVG-CONTRACT.md",
   "render": "src/render-svg.js",
