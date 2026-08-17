@@ -20,7 +20,7 @@
 // one, whenever widening actually happens (nothing to widen -> identical
 // output, byte-for-byte).
 
-import { SHAPE_BUFFER_DISTANCE } from "./avoidRouting.js";
+import { SHAPE_BUFFER_DISTANCE } from "./avoidRouting.ts";
 import { autoAnchor } from "./ports.ts";
 
 const isRelated = (a, b) => a === b || a.startsWith(`${b}/`) || b.startsWith(`${a}/`);
@@ -164,14 +164,14 @@ function adjustBox(box, insertions) {
 // actually declared a size for. `trackPitch` is how much width one more
 // connection sharing a corridor is assumed to need; `margin` the clearance
 // kept on each side of the busiest point. `bufferReserve` is *additional*
-// width reserved purely for avoidRouting.js's `shapeBufferDistance`
+// width reserved purely for avoidRouting.ts's `shapeBufferDistance`
 // clearance - both edges of the gap eat into the routable width by that
 // same buffer amount, so without it a wider global buffer setting can
 // silently shrink an exactly-sized corridor back below what its own
 // connections need (found by testing: raising shapeBufferDistance without
 // a matching corridor reserve made libavoid fail silently and fall back to
 // straight lines through obstacles in the busiest corridor); defaults to
-// matching whatever avoidRouting.js actually uses, so the two settings
+// matching whatever avoidRouting.ts actually uses, so the two settings
 // don't have to be kept in sync by hand at every call site. Returns
 // `resolved` unchanged (same object) if no corridor needed widening.
 export function widenCorridors(resolved, { trackPitch = 14, margin = 6, bufferReserve = SHAPE_BUFFER_DISTANCE * 2 } = {}) {
@@ -211,7 +211,7 @@ export function widenCorridors(resolved, { trackPitch = 14, margin = 6, bufferRe
 // centered on the corridor's width (gapStart..gapEnd's midpoint). Call this
 // on the SAME (already widened) resolved geometry that will actually be
 // rendered - track positions are only meaningful relative to the final gap
-// size. Intended to be handed to avoidRouting.js as each connection's
+// size. Intended to be handed to avoidRouting.ts as each connection's
 // `checkpoints` - libavoid still does the actual fine-grained obstacle
 // avoidance and nudging around the assigned track, this only decides which
 // track each connection should aim for.
@@ -223,7 +223,7 @@ export function assignCorridorTracks(resolved, { trackPitch = 14 } = {}) {
     const center = (corridor.gapStart + corridor.gapEnd) / 2;
 
     // The connection's own DESTINATION pin position (not e.g. an average of
-    // both endpoints' box centers) - avoidRouting.js only ever gives the
+    // both endpoints' box centers) - avoidRouting.ts only ever gives the
     // destination end a forced perpendicular-approach stub (source already
     // gets a strict exit direction instead, which tolerates a mismatched
     // track gracefully since it's immediately after a clean exit, not

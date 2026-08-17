@@ -3,7 +3,7 @@ import { orthogonalPath, round } from "./router.ts";
 import { autoAnchor } from "./ports.ts";
 import { h, text } from "./vdom.ts";
 import { wrapLines } from "./textMetrics.ts";
-import { routeConnections } from "./avoidRouting.js";
+import { routeConnections } from "./avoidRouting.ts";
 import { layoutWithElk, layoutWithElkHierarchy, layoutWithElkPartitions } from "./elkLayout.js";
 import { computeBridges, pathWithBridges } from "./crossings.ts";
 import { widenCorridors, assignCorridorTracks } from "./corridors.js";
@@ -104,7 +104,7 @@ export async function renderResolvedDiagram(rawResolved) {
 
   const badgeIds = new Set(resolved.overlays.flatMap(o => o.elements || []).filter(el => el.kind === "badge").map(el => el.id));
   // Frames are visual boundaries, never routing obstacles (see
-  // src/avoidRouting.js); badges are small reference tags that often sit
+  // src/avoidRouting.ts); badges are small reference tags that often sit
   // deliberately on top of their target, so they're excluded too.
   const obstacleIds = new Set([...boxes.keys()].filter(id => !frameIds.has(id) && !badgeIds.has(id)));
 
@@ -340,7 +340,7 @@ export async function renderElkPartitionedComparisonDiagram(rawResolved) {
   ]);
 }
 
-// Tries the obstacle-avoiding libavoid router (see avoidRouting.js) for
+// Tries the obstacle-avoiding libavoid router (see avoidRouting.ts) for
 // every connection at once (one Router transaction, not one per
 // connection). Returns null - never a partial Map - on any failure (e.g.
 // WASM unavailable in this environment, or bundled without it - see

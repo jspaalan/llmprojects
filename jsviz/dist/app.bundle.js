@@ -8,7 +8,7 @@
     if (!__cache[id]) { const module = { exports: {} }; __cache[id] = module; __modules[id](module); }
     return __cache[id].exports;
   }
-  console.log("[Kaavando] bundle fingerprint 75848746cd");
+  console.log("[Kaavando] bundle fingerprint b200556737");
   __define("app.js", function (module) {
 const { validateModel } = __require("src/model.ts");
 const { resolveDocument } = __require("src/areas.ts");
@@ -16,7 +16,7 @@ const { renderDiagram, renderResolvedDiagram, renderElkComparisonDiagram, render
 const { toDom } = __require("src/vdom.ts");
 const { parseDrawio } = __require("src/importers/drawio.js");
 const { convertToKaavandinho } = __require("src/importers/toKaavandinho.js");
-const { SHAPE_BUFFER_DISTANCE } = __require("src/avoidRouting.js");
+const { SHAPE_BUFFER_DISTANCE } = __require("src/avoidRouting.ts");
 const { CORNER_MARGIN } = __require("src/ports.ts");
 // Read directly from the actual live modules, never hand-copied, so this
 // can never itself be the stale thing when diagnosing "is my fix actually
@@ -312,7 +312,7 @@ function autoAnchor(fromBox      , toBox      )         {
 
     Object.assign(module.exports, { pickSide, sidePoint, autoAnchor, CORNER_MARGIN });
   });
-  __define("src/avoidRouting.js", function (module) {
+  __define("src/avoidRouting.ts", function (module) {
 // Obstacle-avoiding connection routing via libavoid-js (WASM port of
 // Adaptagrams' libavoid - https://www.adaptagrams.org, algorithm published
 // in Wybrow/Marriott/Stuckey "Orthogonal Connector Routing", Graph Drawing
@@ -371,35 +371,90 @@ function autoAnchor(fromBox      , toBox      )         {
 // exclusive - one connector only - which is what motivated the original,
 // now-replaced "fresh pin every time" workaround).
 
-const SIDE_DIR = { top: 1, right: 8, bottom: 2, left: 4 }; // Avoid::ConnDirFlag: Up=1 Down=2 Left=4 Right=8 (Y grows downward, like SVG)
+                                               
+                                        
+
+// libavoid-js's own shipped .d.ts is just `declare module "libavoid-js";`
+// (an ambient "this module exists, type it as `any`" shim) - the
+// interfaces/enums it also declares are disconnected globals, not actually
+// wired to that module's real export shape. Rather than trust an
+// incomplete/unverified upstream .d.ts, this is a small LOCAL shim typing
+// only the exact embind surface this file calls (constructors, methods,
+// property reads) - narrower than the real WASM binding's full API, but
+// everything past this boundary is deliberately untyped (`AvoidNamespace`
+// members return further `Avoid*` shapes, never bare `any`), so a typo
+// against what's actually used here still gets caught.
+                                             
+                                                                     
+                                                                   
+                                                                        
+                                                                 
+                                                                          
+                                                 
+                                                                                                                             
+                                                                       
+                                                                                
+                       
+                                                              
+                                                         
+                             
+                 
+ 
+                          
+                                             
+                                                       
+                                                                           
+                  
+                                                    
+                                                     
+                                               
+                          
+    
+                                                                                  
+                                                  
+                                                                                
+                                                                                                                                                                                         
+                                                                                                                
+                                                                                           
+                                                         
+                                                    
+ 
+                                                                                               
+
+const SIDE_DIR                       = { top: 1, right: 8, bottom: 2, left: 4 }; // Avoid::ConnDirFlag: Up=1 Down=2 Left=4 Right=8 (Y grows downward, like SVG)
 const CONN_DIR_ALL = 15;
 
 // Outward-facing unit normal for each side - same idea as src/router.js's
 // `SIDE_DIRECTION`, kept as its own copy here since the two modules have no
 // other reason to share code and a routing-direction vector is a tiny,
 // stable thing to duplicate.
-const SIDE_NORMAL = { top: { x: 0, y: -1 }, right: { x: 1, y: 0 }, bottom: { x: 0, y: 1 }, left: { x: -1, y: 0 } };
+const SIDE_NORMAL                      = { top: { x: 0, y: -1 }, right: { x: 1, y: 0 }, bottom: { x: 0, y: 1 }, left: { x: -1, y: 0 } };
 const DESTINATION_STUB_DISTANCE = 8; // px - matches src/router.js's STUB order of magnitude
+
+                                                                                   
 
 // A forced waypoint just outside `ref`'s box, straight out from its pin
 // along its side's own normal - see the ConnRef construction below for why
 // every destination needs this. `null` for a bare fixed point (corners,
 // frame boundaries) which has no meaningful "outward" direction.
-function destinationStub(ref) {
-  const normal = SIDE_NORMAL[ref.port];
+function destinationStub(ref               )               {
+  const normal = ref.port ? SIDE_NORMAL[ref.port] : undefined;
   if (!normal || !ref.point) return null;
   return { x: ref.point.x + normal.x * DESTINATION_STUB_DISTANCE, y: ref.point.y + normal.y * DESTINATION_STUB_DISTANCE };
 }
 
-let avoidPromise;
-function loadAvoid() {
+let avoidPromise                                     ;
+function loadAvoid()                          {
   if (!avoidPromise) {
-    avoidPromise = import("libavoid-js").then(({ AvoidLib }) => AvoidLib.load().then(() => AvoidLib.getInstance()));
+    avoidPromise = import("libavoid-js").then(mod => {
+      const { AvoidLib } = mod                             ;
+      return AvoidLib.load().then(() => AvoidLib.getInstance());
+    });
   }
   return avoidPromise;
 }
 
-function proportionalOffset(side, t) {
+function proportionalOffset(side      , t        )        {
   switch (side) {
     case "top": return { x: t, y: 0 };
     case "bottom": return { x: t, y: 1 };
@@ -441,7 +496,10 @@ function proportionalOffset(side, t) {
 // obstacle crossings, then kept a small margin below it.
 const SHAPE_BUFFER_DISTANCE = 3.5;
 
-async function routeConnections({ connections, boxes, obstacleIds }) {
+                                                                                                               
+                                                                                                                                 
+
+async function routeConnections({ connections, boxes, obstacleIds }                      )                                {
   const Avoid = await loadAvoid();
   const router = new Avoid.Router(Avoid.RouterFlag.OrthogonalRouting.value);
   router.setRoutingParameter(Avoid.RoutingParameter.shapeBufferDistance, SHAPE_BUFFER_DISTANCE);
@@ -460,7 +518,7 @@ async function routeConnections({ connections, boxes, obstacleIds }) {
   router.setRoutingOption(Avoid.RoutingOption.nudgeOrthogonalSegmentsConnectedToShapes, true);
   router.setRoutingOption(Avoid.RoutingOption.nudgeSharedPathsWithCommonEndPoint, true);
 
-  const shapes = new Map();
+  const shapes = new Map                       ();
   for (const id of obstacleIds) {
     const box = boxes.get(id);
     if (!box) continue;
@@ -475,7 +533,7 @@ async function routeConnections({ connections, boxes, obstacleIds }) {
   // connections that land on (near enough) the same spot still share one
   // pin rather than creating separate coincident-position pins - the exact
   // bug already found and fixed once for the old always-0.5 case.
-  const slotKeyFor = ref => `${ref.element}|${ref.port}|${(ref.t ?? 0.5).toFixed(3)}`;
+  const slotKeyFor = (ref               )         => `${ref.element}|${ref.port}|${(ref.t ?? 0.5).toFixed(3)}`;
   const sourceSlotKeys = new Set(connections.map(c => slotKeyFor(c.from)));
 
   // embind wrapper objects can be garbage-collected once nothing in JS
@@ -483,19 +541,19 @@ async function routeConnections({ connections, boxes, obstacleIds }) {
   // library) silently drops the pin's registration on the C++ side before
   // routing runs. Keeping every created pin referenced here until the
   // router is done avoids that.
-  const keepAlivePins = [];
-  const pinClassIdBySlot = new Map(); // "element|side|t" -> classId
+  const keepAlivePins                            = [];
+  const pinClassIdBySlot = new Map                (); // "element|side|t" -> classId
   let nextClassId = 1;
 
-  function connEndFor(ref) {
+  function connEndFor(ref               )               {
     const shape = shapes.get(ref.element);
-    const dir = SIDE_DIR[ref.port];
+    const dir = ref.port ? SIDE_DIR[ref.port] : undefined;
     if (shape && dir) {
       const slotKey = slotKeyFor(ref);
       let classId = pinClassIdBySlot.get(slotKey);
       if (classId == null) {
         classId = nextClassId++;
-        const { x, y } = proportionalOffset(ref.port, ref.t ?? 0.5);
+        const { x, y } = proportionalOffset(ref.port , ref.t ?? 0.5);
         const pinDir = sourceSlotKeys.has(slotKey) ? dir : CONN_DIR_ALL;
         const pin = new Avoid.ShapeConnectionPin(shape, classId, x, y, true, 0, pinDir);
         pin.setExclusive(false); // several connections may share this exact port slot
@@ -504,7 +562,7 @@ async function routeConnections({ connections, boxes, obstacleIds }) {
       }
       return new Avoid.ConnEnd(shape, classId);
     }
-    return new Avoid.ConnEnd(new Avoid.Point(ref.point.x, ref.point.y));
+    return new Avoid.ConnEnd(new Avoid.Point(ref.point .x, ref.point .y));
   }
 
   const connRefs = connections.map(c => {
@@ -539,10 +597,10 @@ async function routeConnections({ connections, boxes, obstacleIds }) {
   });
   router.processTransaction();
 
-  const routes = new Map();
+  const routes = new Map                 ();
   for (const { key, connRef } of connRefs) {
     const route = connRef.displayRoute();
-    const points = [];
+    const points          = [];
     for (let i = 0; i < route.ps.size(); i++) { const p = route.ps.get(i); points.push({ x: p.x, y: p.y }); }
     routes.set(key, points);
   }
@@ -1379,7 +1437,7 @@ const { orthogonalPath, round } = __require("src/router.ts");
 const { autoAnchor } = __require("src/ports.ts");
 const { h, text } = __require("src/vdom.ts");
 const { wrapLines } = __require("src/textMetrics.ts");
-const { routeConnections } = __require("src/avoidRouting.js");
+const { routeConnections } = __require("src/avoidRouting.ts");
 const { layoutWithElk, layoutWithElkHierarchy, layoutWithElkPartitions } = __require("src/elkLayout.js");
 const { computeBridges, pathWithBridges } = __require("src/crossings.ts");
 const { widenCorridors, assignCorridorTracks } = __require("src/corridors.js");
@@ -1479,7 +1537,7 @@ async function renderResolvedDiagram(rawResolved) {
 
   const badgeIds = new Set(resolved.overlays.flatMap(o => o.elements || []).filter(el => el.kind === "badge").map(el => el.id));
   // Frames are visual boundaries, never routing obstacles (see
-  // src/avoidRouting.js); badges are small reference tags that often sit
+  // src/avoidRouting.ts); badges are small reference tags that often sit
   // deliberately on top of their target, so they're excluded too.
   const obstacleIds = new Set([...boxes.keys()].filter(id => !frameIds.has(id) && !badgeIds.has(id)));
 
@@ -1715,7 +1773,7 @@ async function renderElkPartitionedComparisonDiagram(rawResolved) {
   ]);
 }
 
-// Tries the obstacle-avoiding libavoid router (see avoidRouting.js) for
+// Tries the obstacle-avoiding libavoid router (see avoidRouting.ts) for
 // every connection at once (one Router transaction, not one per
 // connection). Returns null - never a partial Map - on any failure (e.g.
 // WASM unavailable in this environment, or bundled without it - see
@@ -1922,7 +1980,7 @@ function drawBadge(element, boxes, layout) {
 // one, whenever widening actually happens (nothing to widen -> identical
 // output, byte-for-byte).
 
-const { SHAPE_BUFFER_DISTANCE } = __require("src/avoidRouting.js");
+const { SHAPE_BUFFER_DISTANCE } = __require("src/avoidRouting.ts");
 const { autoAnchor } = __require("src/ports.ts");
 const isRelated = (a, b) => a === b || a.startsWith(`${b}/`) || b.startsWith(`${a}/`);
 
@@ -2065,14 +2123,14 @@ function adjustBox(box, insertions) {
 // actually declared a size for. `trackPitch` is how much width one more
 // connection sharing a corridor is assumed to need; `margin` the clearance
 // kept on each side of the busiest point. `bufferReserve` is *additional*
-// width reserved purely for avoidRouting.js's `shapeBufferDistance`
+// width reserved purely for avoidRouting.ts's `shapeBufferDistance`
 // clearance - both edges of the gap eat into the routable width by that
 // same buffer amount, so without it a wider global buffer setting can
 // silently shrink an exactly-sized corridor back below what its own
 // connections need (found by testing: raising shapeBufferDistance without
 // a matching corridor reserve made libavoid fail silently and fall back to
 // straight lines through obstacles in the busiest corridor); defaults to
-// matching whatever avoidRouting.js actually uses, so the two settings
+// matching whatever avoidRouting.ts actually uses, so the two settings
 // don't have to be kept in sync by hand at every call site. Returns
 // `resolved` unchanged (same object) if no corridor needed widening.
 function widenCorridors(resolved, { trackPitch = 14, margin = 6, bufferReserve = SHAPE_BUFFER_DISTANCE * 2 } = {}) {
@@ -2112,7 +2170,7 @@ function widenCorridors(resolved, { trackPitch = 14, margin = 6, bufferReserve =
 // centered on the corridor's width (gapStart..gapEnd's midpoint). Call this
 // on the SAME (already widened) resolved geometry that will actually be
 // rendered - track positions are only meaningful relative to the final gap
-// size. Intended to be handed to avoidRouting.js as each connection's
+// size. Intended to be handed to avoidRouting.ts as each connection's
 // `checkpoints` - libavoid still does the actual fine-grained obstacle
 // avoidance and nudging around the assigned track, this only decides which
 // track each connection should aim for.
@@ -2124,7 +2182,7 @@ function assignCorridorTracks(resolved, { trackPitch = 14 } = {}) {
     const center = (corridor.gapStart + corridor.gapEnd) / 2;
 
     // The connection's own DESTINATION pin position (not e.g. an average of
-    // both endpoints' box centers) - avoidRouting.js only ever gives the
+    // both endpoints' box centers) - avoidRouting.ts only ever gives the
     // destination end a forced perpendicular-approach stub (source already
     // gets a strict exit direction instead, which tolerates a mismatched
     // track gracefully since it's immediately after a clean exit, not

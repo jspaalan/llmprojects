@@ -56,35 +56,90 @@
 // exclusive - one connector only - which is what motivated the original,
 // now-replaced "fresh pin every time" workaround).
 
-const SIDE_DIR = { top: 1, right: 8, bottom: 2, left: 4 }; // Avoid::ConnDirFlag: Up=1 Down=2 Left=4 Right=8 (Y grows downward, like SVG)
+import type { Point, Side } from "./router.ts";
+import type { Rect } from "./layout.ts";
+
+// libavoid-js's own shipped .d.ts is just `declare module "libavoid-js";`
+// (an ambient "this module exists, type it as `any`" shim) - the
+// interfaces/enums it also declares are disconnected globals, not actually
+// wired to that module's real export shape. Rather than trust an
+// incomplete/unverified upstream .d.ts, this is a small LOCAL shim typing
+// only the exact embind surface this file calls (constructors, methods,
+// property reads) - narrower than the real WASM binding's full API, but
+// everything past this boundary is deliberately untyped (`AvoidNamespace`
+// members return further `Avoid*` shapes, never bare `any`), so a typo
+// against what's actually used here still gets caught.
+interface AvoidPoint { x: number; y: number }
+interface AvoidRectangle { readonly __avoidRectangle: unique symbol }
+interface AvoidShapeRef { readonly __avoidShapeRef: unique symbol }
+interface AvoidShapeConnectionPin { setExclusive(value: boolean): void }
+interface AvoidConnEnd { readonly __avoidConnEnd: unique symbol }
+interface AvoidPolyLine { size(): number; get(index: number): AvoidPoint }
+interface AvoidDisplayRoute { ps: AvoidPolyLine }
+interface AvoidConnRef { setRoutingCheckpoints(checkpoints: AvoidCheckpointVector): void; displayRoute(): AvoidDisplayRoute }
+interface AvoidCheckpoint { readonly __avoidCheckpoint: unique symbol }
+interface AvoidCheckpointVector { push_back(checkpoint: AvoidCheckpoint): void }
+interface AvoidRouter {
+  setRoutingParameter(parameter: number, value: number): void;
+  setRoutingOption(option: number, value: boolean): void;
+  processTransaction(): void;
+  delete(): void;
+}
+interface AvoidNamespace {
+  Router: new (flags: number) => AvoidRouter;
+  RouterFlag: { OrthogonalRouting: { value: number } };
+  RoutingParameter: { shapeBufferDistance: number; [key: string]: number };
+  RoutingOption: {
+    nudgeOrthogonalTouchingColinearSegments: number;
+    nudgeOrthogonalSegmentsConnectedToShapes: number;
+    nudgeSharedPathsWithCommonEndPoint: number;
+    [key: string]: number;
+  };
+  Rectangle: new (topLeft: AvoidPoint, bottomRight: AvoidPoint) => AvoidRectangle;
+  Point: new (x: number, y: number) => AvoidPoint;
+  ShapeRef: new (router: AvoidRouter, polygon: AvoidRectangle) => AvoidShapeRef;
+  ShapeConnectionPin: new (shape: AvoidShapeRef, classId: number, xOffset: number, yOffset: number, proportional: boolean, insideOffset: number, dir: number) => AvoidShapeConnectionPin;
+  ConnEnd: { new (shape: AvoidShapeRef, classId: number): AvoidConnEnd; new (point: AvoidPoint): AvoidConnEnd };
+  ConnRef: new (router: AvoidRouter, src: AvoidConnEnd, dst: AvoidConnEnd) => AvoidConnRef;
+  Checkpoint: new (point: AvoidPoint) => AvoidCheckpoint;
+  CheckpointVector: new () => AvoidCheckpointVector;
+}
+interface AvoidLibModule { AvoidLib: { load(): Promise<void>; getInstance(): AvoidNamespace } }
+
+const SIDE_DIR: Record<Side, number> = { top: 1, right: 8, bottom: 2, left: 4 }; // Avoid::ConnDirFlag: Up=1 Down=2 Left=4 Right=8 (Y grows downward, like SVG)
 const CONN_DIR_ALL = 15;
 
 // Outward-facing unit normal for each side - same idea as src/router.js's
 // `SIDE_DIRECTION`, kept as its own copy here since the two modules have no
 // other reason to share code and a routing-direction vector is a tiny,
 // stable thing to duplicate.
-const SIDE_NORMAL = { top: { x: 0, y: -1 }, right: { x: 1, y: 0 }, bottom: { x: 0, y: 1 }, left: { x: -1, y: 0 } };
+const SIDE_NORMAL: Record<Side, Point> = { top: { x: 0, y: -1 }, right: { x: 1, y: 0 }, bottom: { x: 0, y: 1 }, left: { x: -1, y: 0 } };
 const DESTINATION_STUB_DISTANCE = 8; // px - matches src/router.js's STUB order of magnitude
+
+interface ConnectionEnd { element: string; port?: Side; point?: Point; t?: number }
 
 // A forced waypoint just outside `ref`'s box, straight out from its pin
 // along its side's own normal - see the ConnRef construction below for why
 // every destination needs this. `null` for a bare fixed point (corners,
 // frame boundaries) which has no meaningful "outward" direction.
-function destinationStub(ref) {
-  const normal = SIDE_NORMAL[ref.port];
+function destinationStub(ref: ConnectionEnd): Point | null {
+  const normal = ref.port ? SIDE_NORMAL[ref.port] : undefined;
   if (!normal || !ref.point) return null;
   return { x: ref.point.x + normal.x * DESTINATION_STUB_DISTANCE, y: ref.point.y + normal.y * DESTINATION_STUB_DISTANCE };
 }
 
-let avoidPromise;
-function loadAvoid() {
+let avoidPromise: Promise<AvoidNamespace> | undefined;
+function loadAvoid(): Promise<AvoidNamespace> {
   if (!avoidPromise) {
-    avoidPromise = import("libavoid-js").then(({ AvoidLib }) => AvoidLib.load().then(() => AvoidLib.getInstance()));
+    avoidPromise = import("libavoid-js").then(mod => {
+      const { AvoidLib } = mod as unknown as AvoidLibModule;
+      return AvoidLib.load().then(() => AvoidLib.getInstance());
+    });
   }
   return avoidPromise;
 }
 
-function proportionalOffset(side, t) {
+function proportionalOffset(side: Side, t: number): Point {
   switch (side) {
     case "top": return { x: t, y: 0 };
     case "bottom": return { x: t, y: 1 };
@@ -126,7 +181,10 @@ function proportionalOffset(side, t) {
 // obstacle crossings, then kept a small margin below it.
 export const SHAPE_BUFFER_DISTANCE = 3.5;
 
-export async function routeConnections({ connections, boxes, obstacleIds }) {
+export interface RouteConnection { key: string; from: ConnectionEnd; to: ConnectionEnd; checkpoints?: Point[] }
+export interface RouteConnectionsArgs { connections: RouteConnection[]; boxes: Map<string, Rect>; obstacleIds: Iterable<string> }
+
+export async function routeConnections({ connections, boxes, obstacleIds }: RouteConnectionsArgs): Promise<Map<string, Point[]>> {
   const Avoid = await loadAvoid();
   const router = new Avoid.Router(Avoid.RouterFlag.OrthogonalRouting.value);
   router.setRoutingParameter(Avoid.RoutingParameter.shapeBufferDistance, SHAPE_BUFFER_DISTANCE);
@@ -145,7 +203,7 @@ export async function routeConnections({ connections, boxes, obstacleIds }) {
   router.setRoutingOption(Avoid.RoutingOption.nudgeOrthogonalSegmentsConnectedToShapes, true);
   router.setRoutingOption(Avoid.RoutingOption.nudgeSharedPathsWithCommonEndPoint, true);
 
-  const shapes = new Map();
+  const shapes = new Map<string, AvoidShapeRef>();
   for (const id of obstacleIds) {
     const box = boxes.get(id);
     if (!box) continue;
@@ -160,7 +218,7 @@ export async function routeConnections({ connections, boxes, obstacleIds }) {
   // connections that land on (near enough) the same spot still share one
   // pin rather than creating separate coincident-position pins - the exact
   // bug already found and fixed once for the old always-0.5 case.
-  const slotKeyFor = ref => `${ref.element}|${ref.port}|${(ref.t ?? 0.5).toFixed(3)}`;
+  const slotKeyFor = (ref: ConnectionEnd): string => `${ref.element}|${ref.port}|${(ref.t ?? 0.5).toFixed(3)}`;
   const sourceSlotKeys = new Set(connections.map(c => slotKeyFor(c.from)));
 
   // embind wrapper objects can be garbage-collected once nothing in JS
@@ -168,19 +226,19 @@ export async function routeConnections({ connections, boxes, obstacleIds }) {
   // library) silently drops the pin's registration on the C++ side before
   // routing runs. Keeping every created pin referenced here until the
   // router is done avoids that.
-  const keepAlivePins = [];
-  const pinClassIdBySlot = new Map(); // "element|side|t" -> classId
+  const keepAlivePins: AvoidShapeConnectionPin[] = [];
+  const pinClassIdBySlot = new Map<string, number>(); // "element|side|t" -> classId
   let nextClassId = 1;
 
-  function connEndFor(ref) {
+  function connEndFor(ref: ConnectionEnd): AvoidConnEnd {
     const shape = shapes.get(ref.element);
-    const dir = SIDE_DIR[ref.port];
+    const dir = ref.port ? SIDE_DIR[ref.port] : undefined;
     if (shape && dir) {
       const slotKey = slotKeyFor(ref);
       let classId = pinClassIdBySlot.get(slotKey);
       if (classId == null) {
         classId = nextClassId++;
-        const { x, y } = proportionalOffset(ref.port, ref.t ?? 0.5);
+        const { x, y } = proportionalOffset(ref.port!, ref.t ?? 0.5);
         const pinDir = sourceSlotKeys.has(slotKey) ? dir : CONN_DIR_ALL;
         const pin = new Avoid.ShapeConnectionPin(shape, classId, x, y, true, 0, pinDir);
         pin.setExclusive(false); // several connections may share this exact port slot
@@ -189,7 +247,7 @@ export async function routeConnections({ connections, boxes, obstacleIds }) {
       }
       return new Avoid.ConnEnd(shape, classId);
     }
-    return new Avoid.ConnEnd(new Avoid.Point(ref.point.x, ref.point.y));
+    return new Avoid.ConnEnd(new Avoid.Point(ref.point!.x, ref.point!.y));
   }
 
   const connRefs = connections.map(c => {
@@ -224,10 +282,10 @@ export async function routeConnections({ connections, boxes, obstacleIds }) {
   });
   router.processTransaction();
 
-  const routes = new Map();
+  const routes = new Map<string, Point[]>();
   for (const { key, connRef } of connRefs) {
     const route = connRef.displayRoute();
-    const points = [];
+    const points: Point[] = [];
     for (let i = 0; i < route.ps.size(); i++) { const p = route.ps.get(i); points.push({ x: p.x, y: p.y }); }
     routes.set(key, points);
   }

@@ -4,7 +4,7 @@ import { renderDiagram, renderResolvedDiagram, renderElkComparisonDiagram, rende
 import { toDom } from "./src/vdom.ts";
 import { parseDrawio } from "./src/importers/drawio.js";
 import { convertToKaavandinho } from "./src/importers/toKaavandinho.js";
-import { SHAPE_BUFFER_DISTANCE } from "./src/avoidRouting.js";
+import { SHAPE_BUFFER_DISTANCE } from "./src/avoidRouting.ts";
 import { CORNER_MARGIN } from "./src/ports.ts";
 
 // Read directly from the actual live modules, never hand-copied, so this

@@ -1,4 +1,4 @@
-// Exercises src/avoidRouting.js directly (one global libavoid Router per
+// Exercises src/avoidRouting.ts directly (one global libavoid Router per
 // call, real elements as fixed obstacles, area frames excluded - see
 // docs/ROUTING.md for why). Mirrors the two spikes that validated this
 // approach before it was wired into the renderer.
@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
-import { routeConnections } from "../src/avoidRouting.js";
+import { routeConnections } from "../src/avoidRouting.ts";
 import { resolveDocument } from "../src/areas.ts";
 import { autoAnchor } from "../src/ports.ts";
 import { widenCorridors, assignCorridorTracks } from "../src/corridors.js";
@@ -64,7 +64,7 @@ test("a declared port side forces the route to exit perpendicular, not hug the b
 
 test("a destination with no obstacles blocking a direct approach still arrives perpendicular, not by sliding along its own edge", async () => {
   // Regression for a real bug: destination pins have no direction
-  // constraint (see avoidRouting.js's comment on ConnDirAll), so without
+  // constraint (see avoidRouting.ts's comment on ConnDirAll), so without
   // an explicit destination-side stub, libavoid was free to approach by
   // running flush along the entire length of a box's edge before stopping,
   // instead of turning in from the side - found by measuring a route that
@@ -112,7 +112,7 @@ test("two connections sharing one undeclared port slot don't corrupt each other'
   // kaavandinho.json: when a side has no declared port count (the default,
   // one shared midpoint slot), every connection through that side used to
   // get its OWN ShapeConnectionPin at the identical coincident position -
-  // avoidRouting.js's earlier fix for a *different* bug (pins are
+  // avoidRouting.ts's earlier fix for a *different* bug (pins are
   // exclusive by default, so literally sharing one pin/classId across
   // ConnRefs failed for the 2nd+ use). libavoid silently mishandles two
   // coincident-position pins on one shape: the second connection's route
@@ -149,7 +149,7 @@ test("two connections sharing one undeclared port slot don't corrupt each other'
   assert.equal(outOfHub[0].x, 1000, "must leave from hub's left edge, not its centre");
   // Not exactly 550 (the pin's own height): nudging (enabled so unrelated
   // connections sharing a straight stretch don't render as one visually
-  // merged line - see avoidRouting.js) now separates these two connections'
+  // merged line - see avoidRouting.ts) now separates these two connections'
   // shared-pin exit by a few px rather than leaving them exactly
   // coincident, which is the improvement, not a regression.
   assert.ok(Math.abs(outOfHub[0].y - 550) < 10, `must leave near the pinned port height, got ${outOfHub[0].y}`);
@@ -187,7 +187,7 @@ test("a strict entry direction on the destination can force a wildly non-minimal
   // completely free of obstacles - libavoid's orthogonal A* search,
   // constraining the exact entry angle, chose a legal but absurd detour.
   // Fixed by only giving the *source* end a strict direction and leaving
-  // the destination end ConnDirAll (see src/avoidRouting.js).
+  // the destination end ConnDirAll (see src/avoidRouting.ts).
   const boxes = new Map([
     ["task", { x: 60, y: 500, width: 90, height: 70 }],
     ["resource", { x: 60, y: 620, width: 100, height: 70 }]
@@ -199,7 +199,7 @@ test("a strict entry direction on the destination can force a wildly non-minimal
   }];
   const routes = await routeConnections({ connections, boxes, obstacleIds: new Set(["task", "resource"]) });
   const points = routes.get("task-resource");
-  // <=4, not <=3: shapeBufferDistance (see src/avoidRouting.js) legitimately
+  // <=4, not <=3: shapeBufferDistance (see src/avoidRouting.ts) legitimately
   // adds one small jog here, to keep the route clear of the two shapes'
   // boundaries instead of hugging them - still nothing like the 8-point
   // loop this test guards against.
