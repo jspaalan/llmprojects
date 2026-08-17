@@ -8,7 +8,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 import { routeConnections } from "../src/avoidRouting.js";
-import { resolveDocument } from "../src/areas.js";
+import { resolveDocument } from "../src/areas.ts";
 import { autoAnchor } from "../src/ports.ts";
 import { widenCorridors, assignCorridorTracks } from "../src/corridors.js";
 

@@ -13,7 +13,7 @@ import { fileURLToPath } from "node:url";
 import path from "node:path";
 import { parseDrawio } from "../src/importers/drawio.js";
 import { convertToKaavandinho } from "../src/importers/toKaavandinho.js";
-import { resolveDocument } from "../src/areas.js";
+import { resolveDocument } from "../src/areas.ts";
 import { renderResolvedDiagram } from "../src/renderer.js";
 import { serialize } from "../src/vdom.ts";
 

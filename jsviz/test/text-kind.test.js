@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { validateModel } from "../src/model.ts";
-import { resolveDocument } from "../src/areas.js";
+import { resolveDocument } from "../src/areas.ts";
 import { renderDiagram, renderResolvedDiagram } from "../src/renderer.js";
 import { serialize } from "../src/vdom.ts";
 

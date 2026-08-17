@@ -1,5 +1,5 @@
 import { validateModel } from "./src/model.ts";
-import { resolveDocument } from "./src/areas.js";
+import { resolveDocument } from "./src/areas.ts";
 import { renderDiagram, renderResolvedDiagram, renderElkComparisonDiagram, renderElkHierarchyComparisonDiagram, renderElkPartitionedComparisonDiagram } from "./src/renderer.js";
 import { toDom } from "./src/vdom.ts";
 import { parseDrawio } from "./src/importers/drawio.js";

@@ -8,10 +8,10 @@
     if (!__cache[id]) { const module = { exports: {} }; __cache[id] = module; __modules[id](module); }
     return __cache[id].exports;
   }
-  console.log("[Kaavando] bundle fingerprint d721fe86f3");
+  console.log("[Kaavando] bundle fingerprint 75848746cd");
   __define("app.js", function (module) {
 const { validateModel } = __require("src/model.ts");
-const { resolveDocument } = __require("src/areas.js");
+const { resolveDocument } = __require("src/areas.ts");
 const { renderDiagram, renderResolvedDiagram, renderElkComparisonDiagram, renderElkHierarchyComparisonDiagram, renderElkPartitionedComparisonDiagram } = __require("src/renderer.js");
 const { toDom } = __require("src/vdom.ts");
 const { parseDrawio } = __require("src/importers/drawio.js");
@@ -2659,27 +2659,74 @@ function createGridSpace(frame      , grid      )            {
 
     Object.assign(module.exports, { createLayout, createGridSpace });
   });
-  __define("src/areas.js", function (module) {
+  __define("src/areas.ts", function (module) {
 const { KINDS } = __require("src/model.ts");
 const { createGridSpace } = __require("src/layout.ts");
 const { resolveTracks } = __require("src/tracks.ts");
+// The "authored area document" shape (docs/SPEC.md's area-tree format) -
+// deliberately a SEPARATE document shape from model.ts's Model/Element:
+// this is the higher-level, human-authored input areas.ts itself compiles
+// DOWN INTO a Model-shaped { frames, elements, boxes, ... } result (see
+// ResolvedDocument below) that renderer.js and elkLayout.js actually
+// consume. `Raw*` types are the untrusted input, permissive with index
+// signatures for the same reason model.ts's own Raw* types are.
+                                                         
+                                                                                                                                 
+                                                                                                                                                                      
+                                                                                                      
+                           
+                   
+                    
+                   
+                                   
+               
+                    
+                 
+                            
+ 
+                                                                                                                                    
+                                                        
+                                                                          
+                                                  
+                                                                                                                           
+                                                                          
+                                 
+                                                                              
+                                                                                    
+ 
+
+                                                                  
+                                                                        
+                                                                    
+                                   
+                                 
+                                               
+                                                         
+                                                    
+                                                         
+ 
+
+                                        
+                                                                                                                                          
+
 const DEFAULT_TITLE_BAR = 28;
 
-function resolveDocument(doc) {
+function resolveDocument(doc                )                   {
   if (!doc || typeof doc !== "object") throw new Error("Document must be an object");
-  for (const key of ["width", "height"]) if (!(doc.canvas?.[key] > 0)) throw new Error(`canvas.${key} must be a positive number`);
+  const canvas = doc.canvas                                      ;
+  for (const key of ["width", "height"]) if (!((canvas?.[key]          ) > 0)) throw new Error(`canvas.${key} must be a positive number`);
   if (!doc.area || typeof doc.area !== "object") throw new Error("Document needs a root area");
 
-  const warnings = [];
+  const warnings           = [];
   const overflowMode = doc.overflow ?? "error";
-  const report = message => {
+  const report         = message => {
     if (overflowMode === "warn") warnings.push(message); else throw new Error(message);
   };
 
-  const frames = [];
-  const elements = [];
-  const boxes = new Map();
-  const areaBoxes = new Map();
+  const frames          = [];
+  const elements                    = [];
+  const boxes = new Map              ();
+  const areaBoxes = new Map              ();
 
   walkArea(doc.area, { x: 0, y: 0, width: doc.canvas.width, height: doc.canvas.height }, "", { frames, elements, boxes, areaBoxes, report });
 
@@ -2694,15 +2741,16 @@ function resolveDocument(doc) {
     for (const el of overlay.elements || []) {
       if (el.kind === "badge") {
         const target = typeof el.target === "string" ? el.target : el.target?.id;
-        if (!boxes.has(target)) throw new Error(`Badge "${el.id}" references missing target "${target}"`);
+        if (!target || !boxes.has(target)) throw new Error(`Badge "${el.id}" references missing target "${target}"`);
         continue;
       }
-      if (!KINDS.has(el.kind) || el.kind === "badge") throw new Error(`Overlay element "${el.id}" has unsupported kind "${el.kind}"`);
+      if (!KINDS.has(el.kind        ) || el.kind === "badge") throw new Error(`Overlay element "${el.id}" has unsupported kind "${el.kind}"`);
       if (!el.id || boxes.has(el.id)) throw new Error(`Overlay element ids must be present and unique (found "${el.id || ""}")`);
+      const box = el.box                                      ;
       for (const key of ["x", "y", "width", "height"]) {
-        if (typeof el.box?.[key] !== "number") throw new Error(`Overlay element "${el.id}".box.${key} must be a number (absolute canvas px)`);
+        if (typeof box?.[key] !== "number") throw new Error(`Overlay element "${el.id}".box.${key} must be a number (absolute canvas px)`);
       }
-      boxes.set(el.id, el.box);
+      boxes.set(el.id, el.box );
     }
   }
 
@@ -2712,7 +2760,7 @@ function resolveDocument(doc) {
   // automatically, from the two boxes' geometry (src/ports.js).
   const connections = doc.connections || [];
   connections.forEach((connection, index) => {
-    for (const end of ["from", "to"]) {
+    for (const end of ["from", "to"]         ) {
       const ref = connection[end];
       if (!ref || !boxes.has(ref.element)) throw new Error(`Connection ${index + 1} references missing element "${ref?.element}"`);
       for (const waypoint of connection.waypoints || []) {
@@ -2728,7 +2776,7 @@ function resolveDocument(doc) {
   return { canvas: doc.canvas, title: doc.title, frames, elements, boxes, areaBoxes, overlays, connections, partitions, warnings };
 }
 
-function walkArea(area, box, path, ctx) {
+function walkArea(area          , box      , path        , ctx         )       {
   const label = path || "root area";
   ctx.areaBoxes.set(path || "/", box);
 
@@ -2740,7 +2788,7 @@ function walkArea(area, box, path, ctx) {
     ctx.boxes.set(frameId, box);
     ctx.frames.push({ ...area.frame, id: frameId, box });
     if (area.frame.label) {
-      const titleBar = Number(area.frame.style?.titleBarHeight ?? DEFAULT_TITLE_BAR);
+      const titleBar = Number((area.frame.style?.titleBarHeight                      ) ?? DEFAULT_TITLE_BAR);
       content = { ...content, y: content.y + titleBar, height: content.height - titleBar };
     }
   }
@@ -2753,7 +2801,9 @@ function walkArea(area, box, path, ctx) {
   throw new Error(`${label} must define either map+areas or content`);
 }
 
-function walkSplit(area, content, path, ctx, label) {
+                                                                                        
+
+function walkSplit(area          , content      , path        , ctx         , label        )       {
   if (!area.map || !area.areas) throw new Error(`${label} split needs both map and areas`);
   const gap = Number(area.gap || 0);
   const columns = resolveTracks(area.columns, content.width, gap, `${label}.columns`, ctx.report);
@@ -2764,7 +2814,7 @@ function walkSplit(area, content, path, ctx, label) {
     if (!Array.isArray(row) || row.length !== columns.length) throw new Error(`${label}.map[${r}] must have ${columns.length} cells`);
   });
 
-  const spans = new Map();
+  const spans = new Map              ();
   area.map.forEach((row, r) => row.forEach((name, c) => {
     if (name === ".") return;
     const span = spans.get(name) || { minC: c, maxC: c, minR: r, maxR: r, cells: 0 };
@@ -2784,45 +2834,45 @@ function walkSplit(area, content, path, ctx, label) {
   for (const name of defined) if (!spans.has(name)) throw new Error(`${label}.areas["${name}"] does not appear in the map`);
 
   for (const [name, span] of spans) {
-    const x = content.x + columns[span.minC].start;
-    const y = content.y + rows[span.minR].start;
-    const childBox = {
+    const x = content.x + columns[span.minC] .start;
+    const y = content.y + rows[span.minR] .start;
+    const childBox       = {
       x, y,
-      width: columns[span.maxC].start + columns[span.maxC].size - columns[span.minC].start,
-      height: rows[span.maxR].start + rows[span.maxR].size - rows[span.minR].start
+      width: columns[span.maxC] .start + columns[span.maxC] .size - columns[span.minC] .start,
+      height: rows[span.maxR] .start + rows[span.maxR] .size - rows[span.minR] .start
     };
-    walkArea(area.areas[name], childBox, path ? `${path}/${name}` : name, ctx);
+    walkArea(area.areas[name] , childBox, path ? `${path}/${name}` : name, ctx);
   }
 }
 
-function walkLeaf(content, box, path, ctx, label) {
+function walkLeaf(content                 , box      , path        , ctx         , label        )       {
   if (content.layout !== "grid") throw new Error(`${label} content.layout must be "grid" (v1)`);
-  const grid = { gap: 0, padding: 0, ...content.grid };
-  let space;
+  const grid = { gap: 0, padding: 0, ...content.grid }        ;
+  let space           ;
   try {
     space = createGridSpace(box, grid);
   } catch (cause) {
-    ctx.report(`${label}: ${cause.message}`);
+    ctx.report(`${label}: ${(cause         ).message}`);
     // warn mode: keep rendering with a minimum frame large enough for 1px cells
-    const minWidth = grid.padding * 2 + grid.gap * (grid.columns - 1) + grid.columns;
-    const minHeight = grid.padding * 2 + grid.gap * (grid.rows - 1) + grid.rows;
+    const minWidth = (grid.padding ?? 0) * 2 + (grid.gap ?? 0) * (grid.columns - 1) + grid.columns;
+    const minHeight = (grid.padding ?? 0) * 2 + (grid.gap ?? 0) * (grid.rows - 1) + grid.rows;
     space = createGridSpace({ ...box, width: Math.max(box.width, minWidth), height: Math.max(box.height, minHeight) }, grid);
   }
   const list = content.elements || [];
-  const spaces = new Map([[null, space]]);
+  const spaces = new Map                          ([[null, space]]);
   const unresolved = [...list];
 
   while (unresolved.length) {
     let progress = false;
     for (let i = unresolved.length - 1; i >= 0; i--) {
-      const element = unresolved[i];
+      const element = unresolved[i] ;
       validateLeafElement(element, ctx, label);
       const parentSpace = spaces.get(element.parent || null);
       if (!parentSpace) continue;
-      const rect = parentSpace.box(element.position);
-      ctx.boxes.set(element.id, rect);
+      const rect = parentSpace.box(element.position );
+      ctx.boxes.set(element.id , rect);
       ctx.elements.push({ ...element, area: path });
-      if (element.grid) spaces.set(element.id, createGridSpace(rect, { gap: 0, padding: 0, ...element.grid }));
+      if (element.grid) spaces.set(element.id , createGridSpace(rect, { gap: 0, padding: 0, ...element.grid }        ));
       unresolved.splice(i, 1);
       progress = true;
     }
@@ -2830,12 +2880,13 @@ function walkLeaf(content, box, path, ctx, label) {
   }
 }
 
-function validateLeafElement(element, ctx, label) {
+function validateLeafElement(element                , ctx         , label        )       {
   if (!element.id) throw new Error(`${label} has an element without id`);
   if (ctx.boxes.has(element.id)) throw new Error(`Element id "${element.id}" is not unique`);
-  if (!KINDS.has(element.kind) || element.kind === "badge") throw new Error(`Element "${element.id}" has unsupported kind "${element.kind}" for leaf content`);
+  if (!KINDS.has(element.kind        ) || element.kind === "badge") throw new Error(`Element "${element.id}" has unsupported kind "${element.kind}" for leaf content`);
+  const pos = element.position                                      ;
   for (const key of ["c", "r", "w", "h"]) {
-    if (typeof element.position?.[key] !== "number") throw new Error(`position.${key} for "${element.id}" must be a number`);
+    if (typeof pos?.[key] !== "number") throw new Error(`position.${key} for "${element.id}" must be a number`);
   }
 }
 
@@ -2851,23 +2902,24 @@ function validateLeafElement(element, ctx, label) {
 // inside that partition's box, nowhere else - deliberately weaker than the
 // area tree's stability contract (§3), on purpose, as a separate
 // experiment in what ELK can be trusted to decide on its own.
-function resolvePartitions(doc, elements) {
+function resolvePartitions(doc                , elements                   )                         {
   const list = doc.partitions || [];
-  const partitions = new Map();
+  const partitions = new Map                   ();
   for (const p of list) {
     if (!p.id || partitions.has(p.id)) throw new Error(`Partition ids must be present and unique (found "${p.id || ""}")`);
+    const box = p.box                                      ;
     for (const key of ["x", "y", "width", "height"]) {
-      if (typeof p.box?.[key] !== "number") throw new Error(`Partition "${p.id}".box.${key} must be a number (absolute canvas px)`);
+      if (typeof box?.[key] !== "number") throw new Error(`Partition "${p.id}".box.${key} must be a number (absolute canvas px)`);
     }
-    if (p.box.x < 0 || p.box.y < 0 || p.box.x + p.box.width > doc.canvas.width || p.box.y + p.box.height > doc.canvas.height) {
+    if (p.box .x < 0 || p.box .y < 0 || p.box .x + p.box .width > doc.canvas.width || p.box .y + p.box .height > doc.canvas.height) {
       throw new Error(`Partition "${p.id}" box must lie within the canvas`);
     }
-    partitions.set(p.id, { id: p.id, box: p.box, label: p.label });
+    partitions.set(p.id, { id: p.id, box: p.box , label: p.label });
   }
   const ids = [...partitions.values()];
   for (let i = 0; i < ids.length; i++) {
     for (let j = i + 1; j < ids.length; j++) {
-      if (boxesOverlap(ids[i].box, ids[j].box)) throw new Error(`Partitions "${ids[i].id}" and "${ids[j].id}" overlap - partitions must never overlap`);
+      if (boxesOverlap(ids[i] .box, ids[j] .box)) throw new Error(`Partitions "${ids[i] .id}" and "${ids[j] .id}" overlap - partitions must never overlap`);
     }
   }
   for (const element of elements) {
@@ -2878,11 +2930,11 @@ function resolvePartitions(doc, elements) {
   return partitions;
 }
 
-function boxesOverlap(a, b) {
+function boxesOverlap(a      , b      )          {
   return a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y;
 }
 
-function inset(box, padding) {
+function inset(box      , padding        )       {
   return { x: box.x + padding, y: box.y + padding, width: box.width - padding * 2, height: box.height - padding * 2 };
 }
 

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { resolveDocument } from "../src/areas.js";
+import { resolveDocument } from "../src/areas.ts";
 
 const leaf = (elements = []) => ({ content: { layout: "grid", grid: { columns: 2, rows: 2 }, elements } });
 const node = (id, c = 0, r = 0) => ({ id, kind: "node", label: id, position: { c, r, w: 1, h: 1 } });

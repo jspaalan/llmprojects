@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
-import { resolveDocument } from "../src/areas.js";
+import { resolveDocument } from "../src/areas.ts";
 import { renderElkComparisonDiagram } from "../src/renderer.js";
 import { serialize } from "../src/vdom.ts";
 

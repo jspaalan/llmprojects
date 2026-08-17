@@ -5,7 +5,7 @@
 // identically after it; only new elements may appear.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { resolveDocument } from "../src/areas.js";
+import { resolveDocument } from "../src/areas.ts";
 import { buildBefore, buildAfter, COMMON_ELEMENT_IDS } from "../fixtures/vr-dm.js";
 
 const AREA_PATHS = ["/", "actors", "dm", "dm/modulith", "dm/integrations", "external"];
