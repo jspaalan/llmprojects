@@ -8,7 +8,7 @@
     if (!__cache[id]) { const module = { exports: {} }; __cache[id] = module; __modules[id](module); }
     return __cache[id].exports;
   }
-  console.log("[Kaavando] bundle fingerprint 507e644d77");
+  console.log("[Kaavando] bundle fingerprint 4aec377b7d");
   __define("app.js", function (module) {
 const { validateModel } = __require("src/model.ts");
 const { resolveDocument } = __require("src/areas.ts");
@@ -1438,7 +1438,7 @@ const { autoAnchor } = __require("src/ports.ts");
 const { h, text } = __require("src/vdom.ts");
 const { wrapLines } = __require("src/textMetrics.ts");
 const { routeConnections } = __require("src/avoidRouting.ts");
-const { layoutWithElk, layoutWithElkHierarchy, layoutWithElkPartitions } = __require("src/elkLayout.js");
+const { layoutWithElk, layoutWithElkHierarchy, layoutWithElkPartitions } = __require("src/elkLayout.ts");
 const { computeBridges, pathWithBridges } = __require("src/crossings.ts");
 const { widenCorridors, assignCorridorTracks } = __require("src/corridors.ts");
 const BRIDGE_RADIUS = 6;
@@ -2333,7 +2333,7 @@ function pathWithBridges(points         , bridgePoints          , radius        
 
     Object.assign(module.exports, { computeBridges, pathWithBridges });
   });
-  __define("src/elkLayout.js", function (module) {
+  __define("src/elkLayout.ts", function (module) {
 // Flat, no-hierarchy alternative layout+routing via elkjs, purely for
 // side-by-side visual comparison against Kaavandinho's own area-based
 // layout + libavoid routing (see docs/ROUTING.md). Unlike avoidRouting.js,
@@ -2369,7 +2369,9 @@ function pathWithBridges(points         , bridgePoints          , radius        
 // doesn't reach parity (ELK still auto-arranges more generously than
 // Kaavandinho's manually-authored geometry does), but narrows the gap
 // enough to make the comparison usable at a glance.
-const COMPACT_SPACING = {
+                                                                                    
+
+const COMPACT_SPACING                = {
   "elk.spacing.nodeNode": "12",
   "elk.spacing.componentComponent": "16",
   "elk.spacing.edgeNode": "8",
@@ -2379,12 +2381,41 @@ const COMPACT_SPACING = {
   "elk.layered.spacing.edgeEdgeBetweenLayers": "8"
 };
 
-async function loadElk() {
-  if (typeof window !== "undefined" && window.ELK) return new window.ELK();
+                                                       
+                                                                  
+                                                       
+                                                                                  
+                                               
+                                                         
+
+                                               
+
+async function loadElk()               {
+  const win = (globalThis                                         ).window;
+  if (win?.ELK) return new win.ELK();
   const mod = await import("elkjs");
-  const ELK = mod.default || mod;
-  return new ELK();
+  const modAsRecord = mod                                          ;
+  const ElkConstructor = modAsRecord.default ?? (mod                            );
+  return new ElkConstructor();
 }
+
+function collectRoutes(edges                               , containerOffset                                     )           {
+  const routes           = new Map();
+  for (const edge of edges || []) {
+    const offset = containerOffset(edge);
+    const points             = [];
+    for (const section of edge.sections || []) {
+      points.push(section.startPoint);
+      points.push(...(section.bendPoints || []));
+      points.push(section.endPoint);
+    }
+    routes.set(edge.id, points.map(p => ({ x: p.x + offset.x, y: p.y + offset.y })));
+  }
+  return routes;
+}
+
+                                                                                              
+                                                                                                          
 
 // elements: [{ id, box: {width, height} }] - only size matters, position is
 //   entirely ELK's to decide.
@@ -2392,11 +2423,11 @@ async function loadElk() {
 //   attachment sides.
 // Returns { boxes: Map(id -> {x,y,width,height}), routes: Map(key -> points),
 // canvas: {width, height} }.
-async function layoutWithElk({ elements, connections }) {
+async function layoutWithElk({ elements, connections }                   )                               {
   const elk = await loadElk();
   const idSet = new Set(elements.map(el => el.id));
 
-  const graph = {
+  const graph          = {
     id: "root",
     layoutOptions: { ...COMPACT_SPACING, "elk.algorithm": "layered", "elk.edgeRouting": "ORTHOGONAL", "elk.direction": "DOWN" },
     children: elements.map(el => ({ id: el.id, width: el.box.width, height: el.box.height })),
@@ -2407,17 +2438,8 @@ async function layoutWithElk({ elements, connections }) {
 
   const result = await elk.layout(graph);
 
-  const boxes = new Map((result.children || []).map(c => [c.id, { x: c.x, y: c.y, width: c.width, height: c.height }]));
-  const routes = new Map();
-  for (const edge of result.edges || []) {
-    const points = [];
-    for (const section of edge.sections || []) {
-      points.push(section.startPoint);
-      points.push(...(section.bendPoints || []));
-      points.push(section.endPoint);
-    }
-    routes.set(edge.id, points);
-  }
+  const boxes = new Map                     ((result.children || []).map(c => [c.id, { x: c.x ?? 0, y: c.y ?? 0, width: c.width ?? 0, height: c.height ?? 0 }]));
+  const routes = collectRoutes(result.edges, () => ({ x: 0, y: 0 }));
 
   const margin = 40;
   const maxX = [...boxes.values()].reduce((m, b) => Math.max(m, b.x + b.width), result.width || 0);
@@ -2436,29 +2458,43 @@ async function layoutWithElk({ elements, connections }) {
 // this answers "if ELK modeled our areas as compound nodes, would its own
 // hierarchy support arrange them sensibly", not "can ELK fit our exact
 // boxes".
-//
+                                                               
+                                                                                 
+                                                  
+                                             
+                     
+                                                     
+                                
+ 
+                                               
+                                  
+                       
+                   
+                 
+ 
+
 // areaTree: { path -> { parent: path|null, frame: {label,dashed}|null } }
 // elementsByArea: Map(path -> [{id, box:{width,height}}])
 // connections: [{ key, from, to }]
 // Returns { boxes: Map(id -> {x,y,width,height}), areaIds: Set(id) - the
 // subset of `boxes` that are synthetic area containers, not real elements -
 // routes, canvas }.
-async function layoutWithElkHierarchy({ areaTree, elementsByArea, connections }) {
+async function layoutWithElkHierarchy({ areaTree, elementsByArea, connections }                            )                                        {
   const elk = await loadElk();
-  const areaElkId = path => `__area__${path}`;
-  const areaIds = new Set();
+  const areaElkId = (path        ) => `__area__${path}`;
+  const areaIds = new Set        ();
 
-  function buildNode(path) {
-    const childAreas = [...areaTree.keys()].filter(p => areaTree.get(p).parent === path);
+  function buildNode(path               )          {
+    const childAreas = [...areaTree.keys()].filter(p => areaTree.get(p) .parent === path);
     const ownElements = elementsByArea.get(path) || [];
-    const children = [
+    const children            = [
       ...childAreas.map(buildNode),
       ...ownElements.map(el => ({ id: el.id, width: el.box.width, height: el.box.height }))
     ];
     if (path === null) return { id: "root", children };
     const id = areaElkId(path);
     areaIds.add(id);
-    const frame = areaTree.get(path).frame;
+    const frame = areaTree.get(path) .frame;
     return {
       id, children,
       labels: frame?.label ? [{ text: frame.label }] : [],
@@ -2469,7 +2505,7 @@ async function layoutWithElkHierarchy({ areaTree, elementsByArea, connections })
   const rootNode = buildNode(null);
   const idSet = new Set([...areaIds, ...[...elementsByArea.values()].flat().map(el => el.id)]);
 
-  const graph = {
+  const graph          = {
     ...rootNode,
     layoutOptions: {
       ...COMPACT_SPACING,
@@ -2490,26 +2526,21 @@ async function layoutWithElkHierarchy({ areaTree, elementsByArea, connections })
   // experiment against elkjs, are relative to whichever node the edge's
   // `container` field names (its lowest common ancestor) - not always the
   // root - so the same accumulated offsets are reused to place them.
-  const boxes = new Map();
-  const absoluteOrigin = new Map([["root", { x: 0, y: 0 }]]);
-  (function walk(node, parentOrigin) {
+  const boxes = new Map                     ();
+  const absoluteOrigin = new Map                  ([["root", { x: 0, y: 0 }]]);
+  (function walk(node         , parentOrigin          ) {
     for (const child of node.children || []) {
-      const origin = { x: parentOrigin.x + child.x, y: parentOrigin.y + child.y };
+      const origin = { x: parentOrigin.x + (child.x ?? 0), y: parentOrigin.y + (child.y ?? 0) };
       absoluteOrigin.set(child.id, origin);
-      boxes.set(child.id, { x: origin.x, y: origin.y, width: child.width, height: child.height });
+      boxes.set(child.id, { x: origin.x, y: origin.y, width: child.width ?? 0, height: child.height ?? 0 });
       walk(child, origin);
     }
   })(result, { x: 0, y: 0 });
 
-  const routes = new Map();
-  (function collectEdges(node) {
-    for (const edge of node.edges || []) {
-      const containerOrigin = absoluteOrigin.get(edge.container) || { x: 0, y: 0 };
-      const points = [];
-      for (const section of edge.sections || []) {
-        points.push(section.startPoint, ...(section.bendPoints || []), section.endPoint);
-      }
-      routes.set(edge.id, points.map(p => ({ x: p.x + containerOrigin.x, y: p.y + containerOrigin.y })));
+  const routes           = new Map();
+  (function collectEdges(node         ) {
+    for (const [id, points] of collectRoutes(node.edges, edge => absoluteOrigin.get(edge.container ?? "root") || { x: 0, y: 0 })) {
+      routes.set(id, points);
     }
     for (const child of node.children || []) collectEdges(child);
   })(result);
@@ -2554,15 +2585,23 @@ async function layoutWithElkHierarchy({ areaTree, elementsByArea, connections })
 // is a genuine hybrid, not a pure-ELK mode: ELK only ever answers "how
 // should these nodes be arranged inside this one rectangle", the question
 // it's actually good at without areas fighting its own algorithm.
-//
+                                                                               
+                                                                   
+                                              
+                                         
+                                                   
+                                          
+ 
+                                                                                  
+
 // partitions: Map(id -> {id, box: {x,y,width,height}, label?})
 // elementsByPartition: Map(id -> [{id, box:{width,height}}])
 // unassignedElements: [{id, box:{x,y,width,height}}] - kept at their given
 //   (already-absolute) position unchanged
 // Returns { boxes: Map(id -> {x,y,width,height}) } - absolute, canvas px.
-async function layoutWithElkPartitions({ partitions, elementsByPartition, unassignedElements }) {
+async function layoutWithElkPartitions({ partitions, elementsByPartition, unassignedElements }                             )                                         {
   const elk = await loadElk();
-  const boxes = new Map();
+  const boxes = new Map                     ();
 
   for (const el of unassignedElements) boxes.set(el.id, el.box);
 
@@ -2570,16 +2609,17 @@ async function layoutWithElkPartitions({ partitions, elementsByPartition, unassi
     const elements = elementsByPartition.get(partitionId) || [];
     if (!elements.length) continue;
 
-    const graph = {
+    const graph          = {
       id: partitionId,
       layoutOptions: { ...COMPACT_SPACING, "elk.algorithm": "layered", "elk.direction": "DOWN" },
       children: elements.map(el => ({ id: el.id, width: el.box.width, height: el.box.height })),
       edges: []
     };
     const result = await elk.layout(graph);
+    const children = result.children || [];
 
-    const naturalWidth = Math.max(result.width || 0, ...(result.children || []).map(c => c.x + c.width));
-    const naturalHeight = Math.max(result.height || 0, ...(result.children || []).map(c => c.y + c.height));
+    const naturalWidth = Math.max(result.width || 0, ...children.map(c => (c.x ?? 0) + (c.width ?? 0)));
+    const naturalHeight = Math.max(result.height || 0, ...children.map(c => (c.y ?? 0) + (c.height ?? 0)));
     // Fit, don't crop: ELK's natural layout for a handful of small nodes is
     // usually far smaller than the partition's authored box (built for
     // Kaavandinho's own, more spacious grid arithmetic), so scaling UP
@@ -2596,12 +2636,12 @@ async function layoutWithElkPartitions({ partitions, elementsByPartition, unassi
     const offsetX = partitionBox.x + (partitionBox.width - naturalWidth * scale) / 2;
     const offsetY = partitionBox.y + (partitionBox.height - naturalHeight * scale) / 2;
 
-    for (const child of result.children || []) {
+    for (const child of children) {
       boxes.set(child.id, {
-        x: offsetX + child.x * scale,
-        y: offsetY + child.y * scale,
-        width: child.width * scale,
-        height: child.height * scale
+        x: offsetX + (child.x ?? 0) * scale,
+        y: offsetY + (child.y ?? 0) * scale,
+        width: (child.width ?? 0) * scale,
+        height: (child.height ?? 0) * scale
       });
     }
   }

@@ -4,7 +4,7 @@ import { autoAnchor } from "./ports.ts";
 import { h, text } from "./vdom.ts";
 import { wrapLines } from "./textMetrics.ts";
 import { routeConnections } from "./avoidRouting.ts";
-import { layoutWithElk, layoutWithElkHierarchy, layoutWithElkPartitions } from "./elkLayout.js";
+import { layoutWithElk, layoutWithElkHierarchy, layoutWithElkPartitions } from "./elkLayout.ts";
 import { computeBridges, pathWithBridges } from "./crossings.ts";
 import { widenCorridors, assignCorridorTracks } from "./corridors.ts";
 

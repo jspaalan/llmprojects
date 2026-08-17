@@ -5,7 +5,7 @@
 // its output, not exact coordinates, since ELK is free to place things.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { layoutWithElk, layoutWithElkHierarchy } from "../src/elkLayout.js";
+import { layoutWithElk, layoutWithElkHierarchy } from "../src/elkLayout.ts";
 
 test("lays out every element and routes every connection between known elements", async () => {
   const elements = [
