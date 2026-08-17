@@ -4,7 +4,9 @@
 // via file:// - no local server, no build tooling beyond Node's stdlib.
 //
 // The source stays plain ES modules for development (import/export, one
-// concept per file); this script is a small, dependency-free, regex-based
+// concept per file, now a mix of .js and .ts as the TypeScript migration
+// converts files one at a time - see readSource() below for how .ts gets
+// handled); this script is a small, dependency-free, regex-based
 // transform, not a general bundler. It only has to handle the subset of ESM
 // actually used here: named imports (`import { a, b } from "./x.js"`, no
 // default/namespace/dynamic imports, no aliasing, no import.meta outside
@@ -23,6 +25,7 @@ import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { createHash } from "node:crypto";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { stripTypeScriptTypes } from "node:module";
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url))); // jsviz/
 const ENTRY = "app.js";
@@ -62,13 +65,30 @@ function transform(file, source) {
   return { body, exported };
 }
 
+// TypeScript source (the migration converts src/**/*.js to .ts file by
+// file, same as dialect-catalog's own) needs its type syntax erased before
+// the regex-based `transform()` above ever sees it - that function only
+// understands the plain-JS import/export subset, nothing TS-specific.
+// `node:module`'s stripTypeScriptTypes (built into Node itself, no new
+// dependency - keeps this script's own "small, dependency-free" promise)
+// does exactly that: blank out type annotations in place, preserving every
+// other character's position, so line numbers in a stack trace still line
+// up with the original .ts source. `mode: "strip"` (not "transform") is
+// deliberate and matches tsconfig.json's own `erasableSyntaxOnly` - this
+// project never uses a TS construct (enums, parameter properties, ...)
+// that would need real down-leveling, only erasure.
+function readSource(file) {
+  const raw = readFileSync(path.join(ROOT, file), "utf8");
+  return file.endsWith(".ts") ? stripTypeScriptTypes(raw, { mode: "strip" }) : raw;
+}
+
 function collectModules(entry) {
   const modules = new Map();
   const stack = [entry];
   while (stack.length) {
     const file = stack.pop();
     if (modules.has(file)) continue;
-    const source = readFileSync(path.join(ROOT, file), "utf8");
+    const source = readSource(file);
     modules.set(file, transform(file, source));
     for (const m of source.matchAll(IMPORT_RE)) stack.push(resolveSpecifier(file, m[2]));
   }
