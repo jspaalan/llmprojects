@@ -6,7 +6,7 @@ import path from "node:path";
 import { writeFileSync, unlinkSync, readFileSync } from "node:fs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const CLI = path.join(here, "..", "bin", "kaavando.js");
+const CLI = path.join(here, "..", "bin", "kaavando.ts");
 const DEMO = path.join(here, "..", "diagram.kaavandinho.json");
 const V0_DEMO = path.join(here, "..", "diagram.json");
 const DRAWIO_FIXTURE = path.join(here, "..", "fixtures", "sample.drawio.xml");

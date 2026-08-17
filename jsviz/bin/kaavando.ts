@@ -6,60 +6,65 @@ import { renderDiagram, renderResolvedDiagram } from "../src/renderer.ts";
 import { serialize } from "../src/vdom.ts";
 import { parseDrawio } from "../src/importers/drawio.ts";
 import { convertToKaavandinho } from "../src/importers/toKaavandinho.ts";
+import type { RawModel } from "../src/model.ts";
+import type { KaavandinhoDoc } from "../src/areas.ts";
+import type { VNode } from "../src/vdom.ts";
 
 const [command, file, ...rest] = process.argv.slice(2);
 
-function usage() {
+function usage(): void {
   console.error("Usage: kaavando <render|validate> <file.kaavandinho.json> [-o out.svg]");
   console.error("       kaavando import <file.xml> [-o out.kaavandinho.json] [--title \"...\"]");
 }
 
-async function loadDocument(path) {
+type UnknownDocument = Record<string, unknown>;
+
+async function loadDocument(path: string): Promise<UnknownDocument> {
   const raw = await readFile(path, "utf8");
   try {
     return JSON.parse(raw);
   } catch (cause) {
-    throw new Error(`${path} is not valid JSON: ${cause.message}`);
+    throw new Error(`${path} is not valid JSON: ${(cause as Error).message}`);
   }
 }
 
-function isKaavandinho(data) {
+function isKaavandinho(data: UnknownDocument): boolean {
   return data.language === "kaavandinho" || data.area != null;
 }
 
-async function runValidate(data, path) {
+async function runValidate(data: UnknownDocument, path: string): Promise<void> {
   if (isKaavandinho(data)) {
-    const resolved = resolveDocument(data);
+    const resolved = resolveDocument(data as unknown as KaavandinhoDoc);
     resolved.warnings.forEach(warning => console.warn(`warning: ${warning}`));
     console.log(`OK: ${path} is a valid Kaavandinho document (${resolved.elements.length} elements, ${resolved.areaBoxes.size} areas)`);
   } else {
-    const model = validateModel(data);
+    const model = validateModel(data as unknown as RawModel);
     console.log(`OK: ${path} is a valid v0 diagram (${model.elements.length} elements)`);
   }
 }
 
-async function renderToVNode(data) {
+async function renderToVNode(data: UnknownDocument): Promise<VNode> {
   if (isKaavandinho(data)) {
-    const resolved = resolveDocument(data);
+    const resolved = resolveDocument(data as unknown as KaavandinhoDoc);
     resolved.warnings.forEach(warning => console.warn(`warning: ${warning}`));
     return renderResolvedDiagram(resolved);
   }
-  return renderDiagram(validateModel(data));
+  return renderDiagram(validateModel(data as unknown as RawModel));
 }
 
-async function runRender(data, path, args) {
+async function runRender(data: UnknownDocument, path: string, args: string[]): Promise<void> {
   const vnode = await renderToVNode(data);
   const svg = `<?xml version="1.0" encoding="UTF-8"?>\n${serialize(vnode)}\n`;
   const outFlag = args.indexOf("-o");
   if (outFlag !== -1 && args[outFlag + 1]) {
-    await writeFile(args[outFlag + 1], svg);
+    await writeFile(args[outFlag + 1]!, svg);
     console.log(`Wrote ${args[outFlag + 1]}`);
   } else {
     process.stdout.write(svg);
   }
 }
 
-async function runImport(path, args) {
+async function runImport(path: string, args: string[]): Promise<void> {
   const xml = await readFile(path, "utf8");
   const parsed = parseDrawio(xml, path);
   const titleFlag = args.indexOf("--title");
@@ -69,14 +74,14 @@ async function runImport(path, args) {
   const json = JSON.stringify(document, null, 2) + "\n";
   const outFlag = args.indexOf("-o");
   if (outFlag !== -1 && args[outFlag + 1]) {
-    await writeFile(args[outFlag + 1], json);
+    await writeFile(args[outFlag + 1]!, json);
     console.log(`Wrote ${args[outFlag + 1]} (${parsed.counts.nodes} nodes, ${parsed.counts.edges} edges, ${warnings.length} warning(s))`);
   } else {
     process.stdout.write(json);
   }
 }
 
-async function main() {
+async function main(): Promise<void> {
   if (!command || !file) { usage(); process.exitCode = 1; return; }
   if (command === "import") return runImport(file, rest);
   const data = await loadDocument(file);
@@ -87,6 +92,6 @@ async function main() {
 }
 
 main().catch(cause => {
-  console.error(`Error: ${cause.message}`);
+  console.error(`Error: ${(cause as Error).message}`);
   process.exitCode = 1;
 });

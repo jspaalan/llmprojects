@@ -5,7 +5,7 @@
   "type": "module",
   "description": "Kaavando — diagrams-as-code with nested areas (Kaavandinho language)",
   "bin": {
-    "kaavando": "./bin/kaavando.js"
+    "kaavando": "./bin/kaavando.ts"
   },
   "scripts": {
     "test": "node --test",
