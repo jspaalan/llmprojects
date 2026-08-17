@@ -1,4 +1,8 @@
-export function parseTrack(value, name) {
+export interface Track { px?: number; fr?: number }
+export interface Cell { start: number; size: number }
+export type Report = (message: string) => void;
+
+export function parseTrack(value: unknown, name: string): Track {
   if (typeof value === "number" && value > 0) return { px: value };
   if (typeof value === "string") {
     const fr = value.match(/^(\d*\.?\d+)fr$/);
@@ -9,7 +13,7 @@ export function parseTrack(value, name) {
   throw new Error(`${name} has invalid track "${value}" (use a px number or "Nfr")`);
 }
 
-export function resolveTracks(tracks, available, gap, name, report) {
+export function resolveTracks(tracks: unknown, available: number, gap: number, name: string, report: Report): Cell[] {
   if (!Array.isArray(tracks) || !tracks.length) throw new Error(`${name} must be a non-empty track array`);
   const parsed = tracks.map((track, index) => parseTrack(track, `${name}[${index}]`));
   const fixed = parsed.reduce((sum, track) => sum + (track.px || 0), 0);
@@ -21,7 +25,7 @@ export function resolveTracks(tracks, available, gap, name, report) {
 
   let cursor = 0;
   return parsed.map(track => {
-    const size = track.px ?? track.fr * frUnit;
+    const size = track.px ?? track.fr! * frUnit;
     const cell = { start: cursor, size };
     cursor += size + gap;
     return cell;

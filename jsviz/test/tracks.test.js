@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseTrack, resolveTracks } from "../src/tracks.js";
+import { parseTrack, resolveTracks } from "../src/tracks.ts";
 
 const fail = message => { throw new Error(message); };
 

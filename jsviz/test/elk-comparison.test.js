@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import path from "node:path";
 import { resolveDocument } from "../src/areas.js";
 import { renderElkComparisonDiagram } from "../src/renderer.js";
-import { serialize } from "../src/vdom.js";
+import { serialize } from "../src/vdom.ts";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 

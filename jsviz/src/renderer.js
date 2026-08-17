@@ -1,7 +1,7 @@
 import { createLayout } from "./layout.js";
-import { orthogonalPath, round } from "./router.js";
+import { orthogonalPath, round } from "./router.ts";
 import { autoAnchor } from "./ports.js";
-import { h, text } from "./vdom.js";
+import { h, text } from "./vdom.ts";
 import { wrapLines } from "./textMetrics.ts";
 import { routeConnections } from "./avoidRouting.js";
 import { layoutWithElk, layoutWithElkHierarchy, layoutWithElkPartitions } from "./elkLayout.js";

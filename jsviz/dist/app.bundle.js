@@ -8,12 +8,12 @@
     if (!__cache[id]) { const module = { exports: {} }; __cache[id] = module; __modules[id](module); }
     return __cache[id].exports;
   }
-  console.log("[Kaavando] bundle fingerprint 0e3d2efc34");
+  console.log("[Kaavando] bundle fingerprint 4798eee3fc");
   __define("app.js", function (module) {
 const { validateModel } = __require("src/model.js");
 const { resolveDocument } = __require("src/areas.js");
 const { renderDiagram, renderResolvedDiagram, renderElkComparisonDiagram, renderElkHierarchyComparisonDiagram, renderElkPartitionedComparisonDiagram } = __require("src/renderer.js");
-const { toDom } = __require("src/vdom.js");
+const { toDom } = __require("src/vdom.ts");
 const { parseDrawio } = __require("src/importers/drawio.js");
 const { convertToKaavandinho } = __require("src/importers/toKaavandinho.js");
 const { SHAPE_BUFFER_DISTANCE } = __require("src/avoidRouting.js");
@@ -1305,25 +1305,47 @@ function findChild(node, tag) {
 
     Object.assign(module.exports, { decodeEntities, parseXml, findAll, findChild });
   });
-  __define("src/vdom.js", function (module) {
+  __define("src/vdom.ts", function (module) {
 // Minimal isomorphic SVG vnode tree: the display-list layer described in
 // docs/SPEC.md §9. The renderer builds plain {tag, attrs, children} objects
 // here; serialize() turns them into an XML string (Node/CLI), toDom() turns
 // them into real SVG DOM nodes (browser). Neither the renderer nor this
 // module touches `document` directly except inside toDom's own recursion.
+//
+// `MinimalDocument`/`MinimalNode` are a deliberately small duck-typed
+// shape, not the real DOM lib.Document/Node/Element types - this module
+// runs in Node (CLI, no DOM at all) as well as the browser, and adding
+// "dom" to tsconfig.json's `lib` just for this one file's toDom() would
+// pull real DOM globals into every other file in the project too.
+                                                                                           
+                                       
+                                   
+
+                                                                           
+                                                                                                                                       
+                           
+                                            
+                                                           
+ 
+
 const NS = "http://www.w3.org/2000/svg";
 const VOID_TAGS = new Set(["path", "line", "rect", "use", "circle"]);
 
-function h(tag, attrs = {}, children = []) {
-  return { tag, attrs, children: Array.isArray(children) ? children.filter(Boolean) : [children].filter(Boolean) };
+function h(tag        , attrs                          = {}, children                                                 = [])        {
+  const list = Array.isArray(children) ? children : [children];
+  return { tag, attrs, children: list.filter((c)              => Boolean(c)) };
 }
 
-function text(value) {
+function text(value         )        {
   return { text: String(value) };
 }
 
-function serialize(node) {
-  if (node.text != null) return escapeText(node.text);
+function isText(node        )                {
+  return (node         ).text != null;
+}
+
+function serialize(node        )         {
+  if (isText(node)) return escapeText(node.text);
   const attrs = Object.entries(node.attrs || {})
     .filter(([, value]) => value != null)
     .map(([key, value]) => ` ${key}="${escapeAttr(value)}"`)
@@ -1333,24 +1355,24 @@ function serialize(node) {
   return `<${node.tag}${attrs}>${children}</${node.tag}>`;
 }
 
-function toDom(node, doc = globalThis.document) {
-  if (node.text != null) return doc.createTextNode(node.text);
+function toDom(node        , doc                  = (globalThis                                            ).document)              {
+  if (isText(node)) return doc.createTextNode(node.text);
   const el = doc.createElementNS(NS, node.tag);
-  Object.entries(node.attrs || {}).forEach(([key, value]) => { if (value != null) el.setAttribute(key, value); });
+  Object.entries(node.attrs || {}).forEach(([key, value]) => { if (value != null) el.setAttribute(key, String(value)); });
   (node.children || []).forEach(child => el.appendChild(toDom(child, doc)));
   return el;
 }
 
-const escapeAttr = value => String(value).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
-const escapeText = value => String(value).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+const escapeAttr = (value         )         => String(value).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
+const escapeText = (value         )         => String(value).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
     Object.assign(module.exports, { h, text, serialize, toDom });
   });
   __define("src/renderer.js", function (module) {
 const { createLayout } = __require("src/layout.js");
-const { orthogonalPath, round } = __require("src/router.js");
+const { orthogonalPath, round } = __require("src/router.ts");
 const { autoAnchor } = __require("src/ports.js");
-const { h, text } = __require("src/vdom.js");
+const { h, text } = __require("src/vdom.ts");
 const { wrapLines } = __require("src/textMetrics.ts");
 const { routeConnections } = __require("src/avoidRouting.js");
 const { layoutWithElk, layoutWithElkHierarchy, layoutWithElkPartitions } = __require("src/elkLayout.js");
@@ -2508,7 +2530,7 @@ async function layoutWithElkPartitions({ partitions, elementsByPartition, unassi
 
     Object.assign(module.exports, { layoutWithElk, layoutWithElkHierarchy, layoutWithElkPartitions });
   });
-  __define("src/router.js", function (module) {
+  __define("src/router.ts", function (module) {
 // The auto-picked side (src/ports.js) is the direction a connection is
 // supposed to leave/arrive from - a "bottom" side means the line must exit
 // heading straight down, not immediately jog sideways along the box's edge,
@@ -2516,29 +2538,33 @@ async function layoutWithElkPartitions({ partitions, elementsByPartition, unassi
 // side-hugging connections look broken - see docs/ROUTING.md). Corners have
 // no single exit direction and get no forced stub, falling back to the
 // plain point-to-point behavior.
-const SIDE_DIRECTION = { top: { x: 0, y: -1 }, right: { x: 1, y: 0 }, bottom: { x: 0, y: 1 }, left: { x: -1, y: 0 } };
+                                                       
+                                               
+                                                         
+
+const SIDE_DIRECTION                      = { top: { x: 0, y: -1 }, right: { x: 1, y: 0 }, bottom: { x: 0, y: 1 }, left: { x: -1, y: 0 } };
 const STUB = 18;
 
-const offset = (point, dir) => ({ x: point.x + dir.x * STUB, y: point.y + dir.y * STUB });
+const offset = (point       , dir       )        => ({ x: point.x + dir.x * STUB, y: point.y + dir.y * STUB });
 
-function orthogonalPath(start, end, waypoints = [], ports = {}) {
-  const points = [start];
-  const fromDir = SIDE_DIRECTION[ports.fromSide];
+function orthogonalPath(start       , end       , waypoints          = [], ports        = {})         {
+  const points          = [start];
+  const fromDir = ports.fromSide ? SIDE_DIRECTION[ports.fromSide] : undefined;
   if (fromDir) points.push(offset(start, fromDir));
   points.push(...waypoints);
-  const toDir = SIDE_DIRECTION[ports.toSide];
+  const toDir = ports.toSide ? SIDE_DIRECTION[ports.toSide] : undefined;
   if (toDir) points.push(offset(end, toDir));
   points.push(end);
 
-  const routed = [points[0]];
+  const routed          = [points[0] ];
   for (let i = 1; i < points.length; i++) {
-    const previous = routed.at(-1), next = points[i];
+    const previous = routed.at(-1) , next = points[i] ;
     if (previous.x !== next.x && previous.y !== next.y) routed.push({ x: next.x, y: previous.y });
     routed.push(next);
   }
   return routed.map((point, index) => `${index ? "L" : "M"} ${round(point.x)} ${round(point.y)}`).join(" ");
 }
-const round = number => Math.round(number * 100) / 100;
+const round = (number        )         => Math.round(number * 100) / 100;
 
     Object.assign(module.exports, { orthogonalPath, round });
   });
@@ -2613,7 +2639,7 @@ function createGridSpace(frame, grid) {
   __define("src/areas.js", function (module) {
 const { KINDS } = __require("src/model.js");
 const { createGridSpace } = __require("src/layout.js");
-const { resolveTracks } = __require("src/tracks.js");
+const { resolveTracks } = __require("src/tracks.ts");
 const DEFAULT_TITLE_BAR = 28;
 
 function resolveDocument(doc) {
@@ -2839,8 +2865,12 @@ function inset(box, padding) {
 
     Object.assign(module.exports, { resolveDocument });
   });
-  __define("src/tracks.js", function (module) {
-function parseTrack(value, name) {
+  __define("src/tracks.ts", function (module) {
+                                                   
+                                                     
+                                               
+
+function parseTrack(value         , name        )        {
   if (typeof value === "number" && value > 0) return { px: value };
   if (typeof value === "string") {
     const fr = value.match(/^(\d*\.?\d+)fr$/);
@@ -2851,7 +2881,7 @@ function parseTrack(value, name) {
   throw new Error(`${name} has invalid track "${value}" (use a px number or "Nfr")`);
 }
 
-function resolveTracks(tracks, available, gap, name, report) {
+function resolveTracks(tracks         , available        , gap        , name        , report        )         {
   if (!Array.isArray(tracks) || !tracks.length) throw new Error(`${name} must be a non-empty track array`);
   const parsed = tracks.map((track, index) => parseTrack(track, `${name}[${index}]`));
   const fixed = parsed.reduce((sum, track) => sum + (track.px || 0), 0);
@@ -2863,7 +2893,7 @@ function resolveTracks(tracks, available, gap, name, report) {
 
   let cursor = 0;
   return parsed.map(track => {
-    const size = track.px ?? track.fr * frUnit;
+    const size = track.px ?? track.fr  * frUnit;
     const cell = { start: cursor, size };
     cursor += size + gap;
     return cell;

@@ -1,7 +1,7 @@
 import { validateModel } from "./src/model.js";
 import { resolveDocument } from "./src/areas.js";
 import { renderDiagram, renderResolvedDiagram, renderElkComparisonDiagram, renderElkHierarchyComparisonDiagram, renderElkPartitionedComparisonDiagram } from "./src/renderer.js";
-import { toDom } from "./src/vdom.js";
+import { toDom } from "./src/vdom.ts";
 import { parseDrawio } from "./src/importers/drawio.js";
 import { convertToKaavandinho } from "./src/importers/toKaavandinho.js";
 import { SHAPE_BUFFER_DISTANCE } from "./src/avoidRouting.js";

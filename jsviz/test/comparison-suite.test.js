@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 import path from "node:path";
 import { resolveDocument } from "../src/areas.js";
 import { renderResolvedDiagram, renderElkHierarchyComparisonDiagram } from "../src/renderer.js";
-import { serialize } from "../src/vdom.js";
+import { serialize } from "../src/vdom.ts";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const FIXTURE_01 = path.join(here, "..", "examples", "comparison-suite", "01-quadrant-no-connections.kaavandinho.json");

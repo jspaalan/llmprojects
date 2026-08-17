@@ -1,6 +1,6 @@
 import { KINDS } from "./model.js";
 import { createGridSpace } from "./layout.js";
-import { resolveTracks } from "./tracks.js";
+import { resolveTracks } from "./tracks.ts";
 
 const DEFAULT_TITLE_BAR = 28;
 

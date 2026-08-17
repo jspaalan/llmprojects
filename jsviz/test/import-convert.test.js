@@ -15,7 +15,7 @@ import { parseDrawio } from "../src/importers/drawio.js";
 import { convertToKaavandinho } from "../src/importers/toKaavandinho.js";
 import { resolveDocument } from "../src/areas.js";
 import { renderResolvedDiagram } from "../src/renderer.js";
-import { serialize } from "../src/vdom.js";
+import { serialize } from "../src/vdom.ts";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const FIXTURE = path.join(here, "..", "fixtures", "sample.drawio.xml");

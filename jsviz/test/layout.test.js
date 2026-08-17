@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createLayout } from "../src/layout.js";
-import { orthogonalPath } from "../src/router.js";
+import { orthogonalPath } from "../src/router.ts";
 
 const model = () => ({
   canvas: { width: 1000, height: 500 },

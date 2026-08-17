@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { h, text, serialize } from "../src/vdom.js";
+import { h, text, serialize } from "../src/vdom.ts";
 
 test("serializes attributes, skipping null/undefined", () => {
   const node = h("g", { x: 1, y: 2, width: 10, fill: null, opacity: undefined });
