@@ -4,13 +4,14 @@
 // - see that tool's README for the rationale behind each heuristic. Only
 // uncompressed XML is supported (an <mxfile><diagram> whose body is a
 // base64+deflate blob is not decoded).
-import { parseXml, findAll, findChild, decodeEntities } from "./xml.js";
+import { parseXml, findAll, findChild, decodeEntities } from "./xml.ts";
+import type { XmlElement } from "./xml.ts";
 
 const _BLOCK_BREAK = /<\s*br\s*\/?\s*>|<\/\s*(?:div|p|li|tr)\s*>/gi;
 const _TAGS = /<[^>]+>/g;
-const _WS = /[ \t ]+/g;
+const _WS = /[ \t ]+/g;
 
-export function htmlToText(value) {
+export function htmlToText(value: string | undefined): string {
   if (!value) return "";
   let text = value.replace(_BLOCK_BREAK, "\n");
   text = text.replace(_TAGS, "");
@@ -19,8 +20,11 @@ export function htmlToText(value) {
   return text.split("\n").map(s => s.trim()).filter(Boolean).join("\n");
 }
 
-export function parseStyle(style) {
-  const result = {};
+export type StyleValue = string | true;
+export type StyleMap = Record<string, StyleValue>;
+
+export function parseStyle(style: string | undefined): StyleMap {
+  const result: StyleMap = {};
   for (const token of String(style || "").split(";")) {
     const t = token.trim();
     if (!t) continue;
@@ -31,17 +35,19 @@ export function parseStyle(style) {
   return result;
 }
 
-const _NO_ARROW = new Set(["none", ""]);
-const _ER_CARDINALITY = {
+const _NO_ARROW = new Set<StyleValue>(["none", ""]);
+const _ER_CARDINALITY: Record<string, string> = {
   ERone: "1", ERmandOne: "1", ERzeroToOne: "0..1",
   ERmany: "N", ERoneToMany: "1..N", ERzeroToMany: "0..N"
 };
 
-export function edgeDirection(startArrow, endArrow) {
-  const kind = (name, fallback) => {
+export type EdgeDirection = "association" | "bidirectional" | "forward" | "backward" | "undirected";
+
+export function edgeDirection(startArrow: StyleValue | undefined, endArrow: StyleValue | undefined): EdgeDirection {
+  const kind = (name: StyleValue | undefined, fallback: "none" | "arrow"): "none" | "arrow" | "er" => {
     if (name == null) return fallback;
     if (_NO_ARROW.has(name)) return "none";
-    if (_ER_CARDINALITY[name]) return "er";
+    if (typeof name === "string" && _ER_CARDINALITY[name]) return "er";
     return "arrow";
   };
   const start = kind(startArrow, "none");
@@ -55,9 +61,9 @@ export function edgeDirection(startArrow, endArrow) {
 
 const ROOT_IDS = new Set(["0", "1"]);
 
-function iterCells(root) {
-  const wrapped = new Set();
-  const out = [];
+function iterCells(root: XmlElement): [XmlElement, XmlElement | null][] {
+  const wrapped = new Set<XmlElement>();
+  const out: [XmlElement, XmlElement | null][] = [];
   for (const tag of ["object", "UserObject"]) {
     for (const el of findAll(root, tag)) {
       const cell = findChild(el, "mxCell");
@@ -70,24 +76,29 @@ function iterCells(root) {
   return out;
 }
 
-function num(v, fallback = 0) {
+function num(v: string | undefined, fallback = 0): number {
   const n = Number(v);
   return Number.isFinite(n) ? n : fallback;
 }
 
-function geometryOf(cell) {
+export interface Point { x: number; y: number }
+export interface Bounds extends Point { width: number; height: number }
+
+interface Geometry_ { geometry: Bounds | null; relative: boolean; waypoints: Point[]; sourcePoint: Point | null; targetPoint: Point | null }
+
+function geometryOf(cell: XmlElement): Geometry_ {
   const g = findChild(cell, "mxGeometry");
   if (!g) return { geometry: null, relative: false, waypoints: [], sourcePoint: null, targetPoint: null };
   const geometry = { x: num(g.attrs.x), y: num(g.attrs.y), width: num(g.attrs.width), height: num(g.attrs.height) };
   const relative = g.attrs.relative === "1";
-  const waypoints = [];
-  let sourcePoint = null, targetPoint = null;
+  const waypoints: Point[] = [];
+  let sourcePoint: Point | null = null, targetPoint: Point | null = null;
   for (const child of g.children || []) {
-    if (child.tag === "Array" && child.attrs.as === "points") {
+    if ("tag" in child && child.tag === "Array" && child.attrs.as === "points") {
       for (const pt of child.children || []) {
-        if (pt.tag === "mxPoint") waypoints.push({ x: num(pt.attrs.x), y: num(pt.attrs.y) });
+        if ("tag" in pt && pt.tag === "mxPoint") waypoints.push({ x: num(pt.attrs.x), y: num(pt.attrs.y) });
       }
-    } else if (child.tag === "mxPoint") {
+    } else if ("tag" in child && child.tag === "mxPoint") {
       const p = { x: num(child.attrs.x), y: num(child.attrs.y) };
       if (child.attrs.as === "sourcePoint") sourcePoint = p;
       else if (child.attrs.as === "targetPoint") targetPoint = p;
@@ -96,12 +107,37 @@ function geometryOf(cell) {
   return { geometry, relative, waypoints, sourcePoint, targetPoint };
 }
 
-function parseDiagram(xmlText) {
+interface CellRecord {
+  id: string;
+  parent: string | undefined;
+  isVertex: boolean;
+  isEdge: boolean;
+  label: string;
+  style: StyleMap;
+  geometry: Bounds | null;
+  relative: boolean;
+  waypoints: Point[];
+  sourcePoint: Point | null;
+  targetPoint: Point | null;
+  source: string | undefined;
+  target: string | undefined;
+  wrapper: Record<string, string> | null;
+  bounds?: Bounds | null;
+  container?: string | null;
+}
+
+interface ParsedDiagram {
+  nodes: Map<string, CellRecord>;
+  edges: Map<string, CellRecord>;
+  edgeChildren: Map<string, CellRecord[]>;
+}
+
+function parseDiagram(xmlText: string): ParsedDiagram {
   const root = parseXml(xmlText);
   const model = root.tag === "mxGraphModel" ? root : findAll(root, "mxGraphModel")[0];
   if (!model) throw new Error("No mxGraphModel element found");
 
-  const raw = new Map();
+  const raw = new Map<string, CellRecord>();
   for (const [cell, wrapper] of iterCells(model)) {
     const cid = cell.attrs.id || wrapper?.attrs.id;
     if (!cid || ROOT_IDS.has(cid)) continue;
@@ -122,11 +158,11 @@ function parseDiagram(xmlText) {
     });
   }
 
-  function absoluteBounds(rec) {
+  function absoluteBounds(rec: CellRecord): Bounds | null {
     if (!rec.geometry || rec.relative) return null;
     let x = rec.geometry.x, y = rec.geometry.y;
     let pid = rec.parent;
-    const seen = new Set();
+    const seen = new Set<string>();
     while (pid && !ROOT_IDS.has(pid) && !seen.has(pid)) {
       seen.add(pid);
       const parent = raw.get(pid);
@@ -138,19 +174,20 @@ function parseDiagram(xmlText) {
   }
   for (const rec of raw.values()) rec.bounds = absoluteBounds(rec);
 
-  const nodes = new Map(), edges = new Map(), edgeChildren = new Map();
+  const nodes = new Map<string, CellRecord>(), edges = new Map<string, CellRecord>(), edgeChildren = new Map<string, CellRecord[]>();
   for (const [cid, rec] of raw) {
     if (rec.isEdge) edges.set(cid, rec);
     else if (rec.isVertex) {
       const parent = rec.parent;
-      if (raw.has(parent) && raw.get(parent).isEdge) {
+      const parentRec = parent ? raw.get(parent) : undefined;
+      if (parent && parentRec && parentRec.isEdge) {
         if (!edgeChildren.has(parent)) edgeChildren.set(parent, []);
-        edgeChildren.get(parent).push(rec);
+        edgeChildren.get(parent)!.push(rec);
       } else nodes.set(cid, rec);
     }
   }
 
-  function contains(outer, inner, margin = 1) {
+  function contains(outer: Bounds, inner: Bounds, margin = 1): boolean {
     return outer.x - margin <= inner.x && outer.y - margin <= inner.y &&
       outer.x + outer.width + margin >= inner.x + inner.width &&
       outer.y + outer.height + margin >= inner.y + inner.height;
@@ -160,7 +197,7 @@ function parseDiagram(xmlText) {
     rec.container = null;
     const b = rec.bounds;
     if (!b) continue;
-    let best = null, bestArea = null;
+    let best: string | null = null, bestArea: number | null = null;
     for (const [oid, other] of nodes) {
       if (oid === cid || !other.bounds) continue;
       const ob = other.bounds;
@@ -174,50 +211,85 @@ function parseDiagram(xmlText) {
   return { nodes, edges, edgeChildren };
 }
 
-function classifyNode(rec) {
+function classifyNode(rec: CellRecord): string {
   const wrapper = rec.wrapper || {};
   if (wrapper.type === "factSheet") return "factSheet";
-  if (rec.style.shape) return rec.style.shape;
+  if (rec.style.shape) return String(rec.style.shape);
   if (rec.style.text) return "text";
   return "box";
 }
 
-const idSortKey = cid => /^\d+$/.test(cid) ? [0, Number(cid)] : [1, cid];
+const idSortKey = (cid: string): [number, string | number] => /^\d+$/.test(cid) ? [0, Number(cid)] : [1, cid];
 
-function nodeToJson(rec, childrenIds) {
+export interface FactSheetRef { type: string; id?: string; label?: string }
+export interface VisualProps { fillColor?: StyleValue; strokeColor?: StyleValue; fontColor?: StyleValue; dashed?: StyleValue }
+
+export interface DrawioNode {
+  id: string;
+  kind: string;
+  label: string;
+  bounds: Bounds | null;
+  container: string | null;
+  children: string[];
+  style: StyleMap;
+  factSheet?: FactSheetRef;
+  link?: string;
+  visual?: VisualProps;
+}
+
+function nodeToJson(rec: CellRecord, childrenIds: Iterable<string>): DrawioNode {
   const wrapper = rec.wrapper || {};
-  const out = {
+  const out: DrawioNode = {
     id: rec.id,
     kind: classifyNode(rec),
     label: rec.label,
-    bounds: rec.bounds,
-    container: rec.container,
+    bounds: rec.bounds ?? null,
+    container: rec.container ?? null,
     children: [...childrenIds].sort((a, b) => a < b ? -1 : a > b ? 1 : 0),
     style: rec.style
   };
   if (wrapper.factSheetType) out.factSheet = { type: wrapper.factSheetType, id: wrapper.factSheetId, label: wrapper.label };
   if (wrapper.link) out.link = wrapper.link;
-  const visual = {};
-  for (const key of ["fillColor", "strokeColor", "fontColor", "dashed"]) if (rec.style[key] != null) visual[key] = rec.style[key];
+  const visual: VisualProps = {};
+  for (const key of ["fillColor", "strokeColor", "fontColor", "dashed"] as const) {
+    const v = rec.style[key];
+    if (v != null) visual[key] = v;
+  }
   if (Object.keys(visual).length) out.visual = visual;
   return out;
 }
 
-function arrowInfo(name) {
+export interface ArrowInfo { type: string; cardinality?: string }
+
+function arrowInfo(name: StyleValue | undefined): ArrowInfo | null {
   if (name == null) return null;
   if (_NO_ARROW.has(name)) return { type: "none" };
-  const info = { type: name };
-  if (_ER_CARDINALITY[name]) info.cardinality = _ER_CARDINALITY[name];
+  const info: ArrowInfo = { type: typeof name === "string" ? name : String(name) };
+  if (typeof name === "string" && _ER_CARDINALITY[name]) info.cardinality = _ER_CARDINALITY[name];
   return info;
 }
 
-function edgeToJson(rec, labels, nodes) {
+export interface EdgeEndpoint { nodeId: string | null; label?: string | null; point?: Point }
+
+export interface DrawioEdge {
+  id: string;
+  source: EdgeEndpoint;
+  target: EdgeEndpoint;
+  direction: EdgeDirection;
+  labels: string[];
+  arrows: { start: ArrowInfo; end: ArrowInfo };
+  cardinality?: { source?: string; target?: string };
+  lineStyle?: "dashed";
+  waypoints?: Point[];
+}
+
+function edgeToJson(rec: CellRecord, labels: CellRecord[], nodes: Map<string, CellRecord>): DrawioEdge {
   const style = rec.style;
   const startArrow = style.startArrow, endArrow = style.endArrow;
   const direction = edgeDirection(startArrow, endArrow);
 
-  const endpoint = (nodeId, freePoint) => {
-    if (nodeId && nodes.has(nodeId)) return { nodeId, label: nodes.get(nodeId).label };
+  const endpoint = (nodeId: string | undefined, freePoint: Point | null): EdgeEndpoint => {
+    if (nodeId && nodes.has(nodeId)) return { nodeId, label: nodes.get(nodeId)!.label };
     if (nodeId) return { nodeId, label: null };
     if (freePoint) return { nodeId: null, point: freePoint };
     return { nodeId: null };
@@ -226,7 +298,7 @@ function edgeToJson(rec, labels, nodes) {
   const labelTexts = [rec.label, ...labels.map(l => l.label)].filter(Boolean);
   const startInfo = arrowInfo(startArrow);
   const endInfo = arrowInfo(endArrow) || { type: "classic(default)" };
-  const out = {
+  const out: DrawioEdge = {
     id: rec.id,
     source: endpoint(rec.source, rec.sourcePoint),
     target: endpoint(rec.target, rec.targetPoint),
@@ -242,17 +314,28 @@ function edgeToJson(rec, labels, nodes) {
   return out;
 }
 
+export interface HierarchyEntry { id: string; label: string; children?: HierarchyEntry[] }
+
+export interface ParsedDrawio {
+  source: string;
+  format: string;
+  counts: { nodes: number; edges: number };
+  nodes: DrawioNode[];
+  edges: DrawioEdge[];
+  hierarchy: HierarchyEntry[];
+}
+
 // Parses a draw.io / mxGraph XML document (string) into a plain-data schema:
 // nodes[] (boxes with absolute bounds + containment), edges[] (source/target,
 // direction, labels), hierarchy (nested id/label tree). See README for the
 // full schema description.
-export function parseDrawio(xmlText, source = "") {
+export function parseDrawio(xmlText: string, source = ""): ParsedDrawio {
   const { nodes, edges, edgeChildren } = parseDiagram(xmlText);
 
-  const nodeChildren = new Map();
+  const nodeChildren = new Map<string, string[]>();
   for (const [cid, rec] of nodes) if (rec.container) {
     if (!nodeChildren.has(rec.container)) nodeChildren.set(rec.container, []);
-    nodeChildren.get(rec.container).push(cid);
+    nodeChildren.get(rec.container)!.push(cid);
   }
 
   const nodeList = [...nodes.entries()].sort((a, b) => {
@@ -267,9 +350,9 @@ export function parseDrawio(xmlText, source = "") {
 
   const roots = nodeList.filter(n => !n.container).map(n => n.id);
   const byId = new Map(nodeList.map(n => [n.id, n]));
-  const tree = cid => {
-    const rec = byId.get(cid);
-    const entry = { id: cid, label: rec.label };
+  const tree = (cid: string): HierarchyEntry => {
+    const rec = byId.get(cid)!;
+    const entry: HierarchyEntry = { id: cid, label: rec.label };
     const kids = (nodeChildren.get(cid) || []).slice().sort();
     if (kids.length) entry.children = kids.map(tree);
     return entry;

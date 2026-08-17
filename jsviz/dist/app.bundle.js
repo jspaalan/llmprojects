@@ -8,13 +8,13 @@
     if (!__cache[id]) { const module = { exports: {} }; __cache[id] = module; __modules[id](module); }
     return __cache[id].exports;
   }
-  console.log("[Kaavando] bundle fingerprint 4aec377b7d");
+  console.log("[Kaavando] bundle fingerprint 8fa3674200");
   __define("app.js", function (module) {
 const { validateModel } = __require("src/model.ts");
 const { resolveDocument } = __require("src/areas.ts");
 const { renderDiagram, renderResolvedDiagram, renderElkComparisonDiagram, renderElkHierarchyComparisonDiagram, renderElkPartitionedComparisonDiagram } = __require("src/renderer.js");
 const { toDom } = __require("src/vdom.ts");
-const { parseDrawio } = __require("src/importers/drawio.js");
+const { parseDrawio } = __require("src/importers/drawio.ts");
 const { convertToKaavandinho } = __require("src/importers/toKaavandinho.js");
 const { SHAPE_BUFFER_DISTANCE } = __require("src/avoidRouting.ts");
 const { CORNER_MARGIN } = __require("src/ports.ts");
@@ -966,19 +966,19 @@ function wrapLines(label                   , fontSize        , maxWidth         
 
     Object.assign(module.exports, { wrapLines, AVG_CHAR_WIDTH });
   });
-  __define("src/importers/drawio.js", function (module) {
+  __define("src/importers/drawio.ts", function (module) {
 // Parser for draw.io / mxGraph XML exports (and LeanIX's free-draw export,
 // which is the same format plus <object factSheetType=...> wrappers). Ported
 // from the standalone Python tool at VR-Suunta/leanix-parser/leanix_parser.py
 // - see that tool's README for the rationale behind each heuristic. Only
 // uncompressed XML is supported (an <mxfile><diagram> whose body is a
 // base64+deflate blob is not decoded).
-const { parseXml, findAll, findChild, decodeEntities } = __require("src/importers/xml.js");
+const { parseXml, findAll, findChild, decodeEntities } = __require("src/importers/xml.ts");
 const _BLOCK_BREAK = /<\s*br\s*\/?\s*>|<\/\s*(?:div|p|li|tr)\s*>/gi;
 const _TAGS = /<[^>]+>/g;
-const _WS = /[ \t ]+/g;
+const _WS = /[ \t ]+/g;
 
-function htmlToText(value) {
+function htmlToText(value                    )         {
   if (!value) return "";
   let text = value.replace(_BLOCK_BREAK, "\n");
   text = text.replace(_TAGS, "");
@@ -987,8 +987,11 @@ function htmlToText(value) {
   return text.split("\n").map(s => s.trim()).filter(Boolean).join("\n");
 }
 
-function parseStyle(style) {
-  const result = {};
+                                       
+                                                  
+
+function parseStyle(style                    )           {
+  const result           = {};
   for (const token of String(style || "").split(";")) {
     const t = token.trim();
     if (!t) continue;
@@ -999,17 +1002,19 @@ function parseStyle(style) {
   return result;
 }
 
-const _NO_ARROW = new Set(["none", ""]);
-const _ER_CARDINALITY = {
+const _NO_ARROW = new Set            (["none", ""]);
+const _ER_CARDINALITY                         = {
   ERone: "1", ERmandOne: "1", ERzeroToOne: "0..1",
   ERmany: "N", ERoneToMany: "1..N", ERzeroToMany: "0..N"
 };
 
-function edgeDirection(startArrow, endArrow) {
-  const kind = (name, fallback) => {
+                                                                                                    
+
+function edgeDirection(startArrow                        , endArrow                        )                {
+  const kind = (name                        , fallback                  )                          => {
     if (name == null) return fallback;
     if (_NO_ARROW.has(name)) return "none";
-    if (_ER_CARDINALITY[name]) return "er";
+    if (typeof name === "string" && _ER_CARDINALITY[name]) return "er";
     return "arrow";
   };
   const start = kind(startArrow, "none");
@@ -1023,9 +1028,9 @@ function edgeDirection(startArrow, endArrow) {
 
 const ROOT_IDS = new Set(["0", "1"]);
 
-function iterCells(root) {
-  const wrapped = new Set();
-  const out = [];
+function iterCells(root            )                                    {
+  const wrapped = new Set            ();
+  const out                                    = [];
   for (const tag of ["object", "UserObject"]) {
     for (const el of findAll(root, tag)) {
       const cell = findChild(el, "mxCell");
@@ -1038,24 +1043,29 @@ function iterCells(root) {
   return out;
 }
 
-function num(v, fallback = 0) {
+function num(v                    , fallback = 0)         {
   const n = Number(v);
   return Number.isFinite(n) ? n : fallback;
 }
 
-function geometryOf(cell) {
+                                               
+                                                                       
+
+                                                                                                                                            
+
+function geometryOf(cell            )            {
   const g = findChild(cell, "mxGeometry");
   if (!g) return { geometry: null, relative: false, waypoints: [], sourcePoint: null, targetPoint: null };
   const geometry = { x: num(g.attrs.x), y: num(g.attrs.y), width: num(g.attrs.width), height: num(g.attrs.height) };
   const relative = g.attrs.relative === "1";
-  const waypoints = [];
-  let sourcePoint = null, targetPoint = null;
+  const waypoints          = [];
+  let sourcePoint               = null, targetPoint               = null;
   for (const child of g.children || []) {
-    if (child.tag === "Array" && child.attrs.as === "points") {
+    if ("tag" in child && child.tag === "Array" && child.attrs.as === "points") {
       for (const pt of child.children || []) {
-        if (pt.tag === "mxPoint") waypoints.push({ x: num(pt.attrs.x), y: num(pt.attrs.y) });
+        if ("tag" in pt && pt.tag === "mxPoint") waypoints.push({ x: num(pt.attrs.x), y: num(pt.attrs.y) });
       }
-    } else if (child.tag === "mxPoint") {
+    } else if ("tag" in child && child.tag === "mxPoint") {
       const p = { x: num(child.attrs.x), y: num(child.attrs.y) };
       if (child.attrs.as === "sourcePoint") sourcePoint = p;
       else if (child.attrs.as === "targetPoint") targetPoint = p;
@@ -1064,12 +1074,37 @@ function geometryOf(cell) {
   return { geometry, relative, waypoints, sourcePoint, targetPoint };
 }
 
-function parseDiagram(xmlText) {
+                      
+             
+                             
+                    
+                  
+                
+                  
+                          
+                    
+                     
+                            
+                            
+                             
+                             
+                                         
+                         
+                            
+ 
+
+                         
+                                 
+                                 
+                                          
+ 
+
+function parseDiagram(xmlText        )                {
   const root = parseXml(xmlText);
   const model = root.tag === "mxGraphModel" ? root : findAll(root, "mxGraphModel")[0];
   if (!model) throw new Error("No mxGraphModel element found");
 
-  const raw = new Map();
+  const raw = new Map                    ();
   for (const [cell, wrapper] of iterCells(model)) {
     const cid = cell.attrs.id || wrapper?.attrs.id;
     if (!cid || ROOT_IDS.has(cid)) continue;
@@ -1090,11 +1125,11 @@ function parseDiagram(xmlText) {
     });
   }
 
-  function absoluteBounds(rec) {
+  function absoluteBounds(rec            )                {
     if (!rec.geometry || rec.relative) return null;
     let x = rec.geometry.x, y = rec.geometry.y;
     let pid = rec.parent;
-    const seen = new Set();
+    const seen = new Set        ();
     while (pid && !ROOT_IDS.has(pid) && !seen.has(pid)) {
       seen.add(pid);
       const parent = raw.get(pid);
@@ -1106,19 +1141,20 @@ function parseDiagram(xmlText) {
   }
   for (const rec of raw.values()) rec.bounds = absoluteBounds(rec);
 
-  const nodes = new Map(), edges = new Map(), edgeChildren = new Map();
+  const nodes = new Map                    (), edges = new Map                    (), edgeChildren = new Map                      ();
   for (const [cid, rec] of raw) {
     if (rec.isEdge) edges.set(cid, rec);
     else if (rec.isVertex) {
       const parent = rec.parent;
-      if (raw.has(parent) && raw.get(parent).isEdge) {
+      const parentRec = parent ? raw.get(parent) : undefined;
+      if (parent && parentRec && parentRec.isEdge) {
         if (!edgeChildren.has(parent)) edgeChildren.set(parent, []);
-        edgeChildren.get(parent).push(rec);
+        edgeChildren.get(parent) .push(rec);
       } else nodes.set(cid, rec);
     }
   }
 
-  function contains(outer, inner, margin = 1) {
+  function contains(outer        , inner        , margin = 1)          {
     return outer.x - margin <= inner.x && outer.y - margin <= inner.y &&
       outer.x + outer.width + margin >= inner.x + inner.width &&
       outer.y + outer.height + margin >= inner.y + inner.height;
@@ -1128,7 +1164,7 @@ function parseDiagram(xmlText) {
     rec.container = null;
     const b = rec.bounds;
     if (!b) continue;
-    let best = null, bestArea = null;
+    let best                = null, bestArea                = null;
     for (const [oid, other] of nodes) {
       if (oid === cid || !other.bounds) continue;
       const ob = other.bounds;
@@ -1142,50 +1178,85 @@ function parseDiagram(xmlText) {
   return { nodes, edges, edgeChildren };
 }
 
-function classifyNode(rec) {
+function classifyNode(rec            )         {
   const wrapper = rec.wrapper || {};
   if (wrapper.type === "factSheet") return "factSheet";
-  if (rec.style.shape) return rec.style.shape;
+  if (rec.style.shape) return String(rec.style.shape);
   if (rec.style.text) return "text";
   return "box";
 }
 
-const idSortKey = cid => /^\d+$/.test(cid) ? [0, Number(cid)] : [1, cid];
+const idSortKey = (cid        )                            => /^\d+$/.test(cid) ? [0, Number(cid)] : [1, cid];
 
-function nodeToJson(rec, childrenIds) {
+                                                                           
+                                                                                                                              
+
+                             
+             
+               
+                
+                        
+                           
+                     
+                  
+                           
+                
+                       
+ 
+
+function nodeToJson(rec            , childrenIds                  )             {
   const wrapper = rec.wrapper || {};
-  const out = {
+  const out             = {
     id: rec.id,
     kind: classifyNode(rec),
     label: rec.label,
-    bounds: rec.bounds,
-    container: rec.container,
+    bounds: rec.bounds ?? null,
+    container: rec.container ?? null,
     children: [...childrenIds].sort((a, b) => a < b ? -1 : a > b ? 1 : 0),
     style: rec.style
   };
   if (wrapper.factSheetType) out.factSheet = { type: wrapper.factSheetType, id: wrapper.factSheetId, label: wrapper.label };
   if (wrapper.link) out.link = wrapper.link;
-  const visual = {};
-  for (const key of ["fillColor", "strokeColor", "fontColor", "dashed"]) if (rec.style[key] != null) visual[key] = rec.style[key];
+  const visual              = {};
+  for (const key of ["fillColor", "strokeColor", "fontColor", "dashed"]         ) {
+    const v = rec.style[key];
+    if (v != null) visual[key] = v;
+  }
   if (Object.keys(visual).length) out.visual = visual;
   return out;
 }
 
-function arrowInfo(name) {
+                                                                 
+
+function arrowInfo(name                        )                   {
   if (name == null) return null;
   if (_NO_ARROW.has(name)) return { type: "none" };
-  const info = { type: name };
-  if (_ER_CARDINALITY[name]) info.cardinality = _ER_CARDINALITY[name];
+  const info            = { type: typeof name === "string" ? name : String(name) };
+  if (typeof name === "string" && _ER_CARDINALITY[name]) info.cardinality = _ER_CARDINALITY[name];
   return info;
 }
 
-function edgeToJson(rec, labels, nodes) {
+                                                                                             
+
+                             
+             
+                       
+                       
+                           
+                   
+                                               
+                                                     
+                       
+                      
+ 
+
+function edgeToJson(rec            , labels              , nodes                         )             {
   const style = rec.style;
   const startArrow = style.startArrow, endArrow = style.endArrow;
   const direction = edgeDirection(startArrow, endArrow);
 
-  const endpoint = (nodeId, freePoint) => {
-    if (nodeId && nodes.has(nodeId)) return { nodeId, label: nodes.get(nodeId).label };
+  const endpoint = (nodeId                    , freePoint              )               => {
+    if (nodeId && nodes.has(nodeId)) return { nodeId, label: nodes.get(nodeId) .label };
     if (nodeId) return { nodeId, label: null };
     if (freePoint) return { nodeId: null, point: freePoint };
     return { nodeId: null };
@@ -1194,7 +1265,7 @@ function edgeToJson(rec, labels, nodes) {
   const labelTexts = [rec.label, ...labels.map(l => l.label)].filter(Boolean);
   const startInfo = arrowInfo(startArrow);
   const endInfo = arrowInfo(endArrow) || { type: "classic(default)" };
-  const out = {
+  const out             = {
     id: rec.id,
     source: endpoint(rec.source, rec.sourcePoint),
     target: endpoint(rec.target, rec.targetPoint),
@@ -1210,17 +1281,28 @@ function edgeToJson(rec, labels, nodes) {
   return out;
 }
 
+                                                                                          
+
+                               
+                 
+                 
+                                           
+                      
+                      
+                              
+ 
+
 // Parses a draw.io / mxGraph XML document (string) into a plain-data schema:
 // nodes[] (boxes with absolute bounds + containment), edges[] (source/target,
 // direction, labels), hierarchy (nested id/label tree). See README for the
 // full schema description.
-function parseDrawio(xmlText, source = "") {
+function parseDrawio(xmlText        , source = "")               {
   const { nodes, edges, edgeChildren } = parseDiagram(xmlText);
 
-  const nodeChildren = new Map();
+  const nodeChildren = new Map                  ();
   for (const [cid, rec] of nodes) if (rec.container) {
     if (!nodeChildren.has(rec.container)) nodeChildren.set(rec.container, []);
-    nodeChildren.get(rec.container).push(cid);
+    nodeChildren.get(rec.container) .push(cid);
   }
 
   const nodeList = [...nodes.entries()].sort((a, b) => {
@@ -1235,9 +1317,9 @@ function parseDrawio(xmlText, source = "") {
 
   const roots = nodeList.filter(n => !n.container).map(n => n.id);
   const byId = new Map(nodeList.map(n => [n.id, n]));
-  const tree = cid => {
-    const rec = byId.get(cid);
-    const entry = { id: cid, label: rec.label };
+  const tree = (cid        )                 => {
+    const rec = byId.get(cid) ;
+    const entry                 = { id: cid, label: rec.label };
     const kids = (nodeChildren.get(cid) || []).slice().sort();
     if (kids.length) entry.children = kids.map(tree);
     return entry;
@@ -1255,15 +1337,19 @@ function parseDrawio(xmlText, source = "") {
 
     Object.assign(module.exports, { htmlToText, parseStyle, edgeDirection, parseDrawio });
   });
-  __define("src/importers/xml.js", function (module) {
+  __define("src/importers/xml.ts", function (module) {
 // Minimal, dependency-free, isomorphic XML parser. Sufficient for
 // uncompressed mxGraph/draw.io documents (elements, attributes, text
 // content, self-closing tags, comments, CDATA, the XML declaration). Not a
 // general XML parser: no DTD, no namespaces, no external entities.
-const ENTITIES = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
+const ENTITIES                         = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
 
-function decodeEntities(s) {
-  return String(s).replace(/&(#x?[0-9a-fA-F]+|[a-zA-Z]+);/g, (m, body) => {
+                                         
+                                                                                               
+                                           
+
+function decodeEntities(s        )         {
+  return String(s).replace(/&(#x?[0-9a-fA-F]+|[a-zA-Z]+);/g, (m, body        ) => {
     if (body[0] === "#") {
       const code = body[1] === "x" || body[1] === "X" ? parseInt(body.slice(2), 16) : parseInt(body.slice(1), 10);
       return Number.isFinite(code) ? String.fromCodePoint(code) : m;
@@ -1272,12 +1358,12 @@ function decodeEntities(s) {
   });
 }
 
-function parseXml(source) {
+function parseXml(source        )             {
   let i = 0;
   const n = source.length;
-  const ws = c => c === " " || c === "\t" || c === "\n" || c === "\r";
+  const ws = (c                    ) => c === " " || c === "\t" || c === "\n" || c === "\r";
 
-  function skipMisc() {
+  function skipMisc()       {
     for (;;) {
       while (i < n && ws(source[i])) i++;
       if (source.startsWith("<?", i)) { i = source.indexOf("?>", i) + 2; continue; }
@@ -1287,8 +1373,8 @@ function parseXml(source) {
     }
   }
 
-  function parseAttrs() {
-    const attrs = {};
+  function parseAttrs()                         {
+    const attrs                         = {};
     for (;;) {
       while (i < n && ws(source[i])) i++;
       if (source[i] === ">" || source.startsWith("/>", i) || i >= n) break;
@@ -1314,10 +1400,10 @@ function parseXml(source) {
     return attrs;
   }
 
-  function parseElement() {
+  function parseElement()             {
     i++; // consume "<"
     const m = /^[^\s/>]+/.exec(source.slice(i));
-    const tag = m[0];
+    const tag = m [0];
     i += tag.length;
     const attrs = parseAttrs();
     if (source.startsWith("/>", i)) {
@@ -1326,7 +1412,7 @@ function parseXml(source) {
     }
     if (source[i] !== ">") throw new Error(`Malformed tag <${tag}> at offset ${i}`);
     i++;
-    const children = [];
+    const children            = [];
     for (;;) {
       if (i >= n) throw new Error(`Unclosed tag <${tag}>`);
       if (source.startsWith("</", i)) { i = source.indexOf(">", i) + 1; break; }
@@ -1351,19 +1437,19 @@ function parseXml(source) {
   return parseElement();
 }
 
-function findAll(node, tag) {
-  const out = [];
-  (function walk(el) {
+function findAll(node            , tag        )               {
+  const out               = [];
+  (function walk(el            ) {
     for (const c of el.children || []) {
-      if (c.tag === tag) out.push(c);
-      walk(c);
+      if ("tag" in c && c.tag === tag) out.push(c);
+      if ("tag" in c) walk(c);
     }
   })(node);
   return out;
 }
 
-function findChild(node, tag) {
-  return (node.children || []).find(c => c.tag === tag) || null;
+function findChild(node            , tag        )                    {
+  return (node.children || []).find((c)                  => "tag" in c && c.tag === tag) || null;
 }
 
     Object.assign(module.exports, { decodeEntities, parseXml, findAll, findChild });

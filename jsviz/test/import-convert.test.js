@@ -11,7 +11,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
-import { parseDrawio } from "../src/importers/drawio.js";
+import { parseDrawio } from "../src/importers/drawio.ts";
 import { convertToKaavandinho } from "../src/importers/toKaavandinho.js";
 import { resolveDocument } from "../src/areas.ts";
 import { renderResolvedDiagram } from "../src/renderer.js";

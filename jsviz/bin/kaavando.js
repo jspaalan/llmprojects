@@ -4,7 +4,7 @@ import { validateModel } from "../src/model.ts";
 import { resolveDocument } from "../src/areas.ts";
 import { renderDiagram, renderResolvedDiagram } from "../src/renderer.js";
 import { serialize } from "../src/vdom.ts";
-import { parseDrawio } from "../src/importers/drawio.js";
+import { parseDrawio } from "../src/importers/drawio.ts";
 import { convertToKaavandinho } from "../src/importers/toKaavandinho.js";
 
 const [command, file, ...rest] = process.argv.slice(2);

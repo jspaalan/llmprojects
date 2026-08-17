@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
-import { parseDrawio, edgeDirection, htmlToText, parseStyle } from "../src/importers/drawio.js";
+import { parseDrawio, edgeDirection, htmlToText, parseStyle } from "../src/importers/drawio.ts";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const FIXTURE = path.join(here, "..", "fixtures", "sample.drawio.xml");

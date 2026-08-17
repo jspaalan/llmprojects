@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseXml, findAll, findChild, decodeEntities } from "../src/importers/xml.js";
+import { parseXml, findAll, findChild, decodeEntities } from "../src/importers/xml.ts";
 
 test("parses nested elements, attributes and text", () => {
   const doc = parseXml('<a x="1"><b y="2">hi</b><c/></a>');
