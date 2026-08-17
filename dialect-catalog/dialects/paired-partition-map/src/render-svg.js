@@ -120,47 +120,34 @@ function textTag(id, kind, variant, labelBox, lines, typography, align = "start"
   return `<text id="${esc(id)}" data-kind="${esc(kind)}"${variantAttr} data-width="${n(labelBox.width)}" data-height="${n(labelBox.height)}" x="${n(labelBox.x)}" y="${n(labelBox.y)}" dominant-baseline="text-before-edge" text-anchor="${anchor}" font-family="${esc(typography.family)}" font-size="${n(typography.size)}" fill="${esc(typography.color)}">${tspans}</text>`;
 }
 
-// Renders a resource as one rect spanning its full box (icon rasterization
-// against the asset layer is out of scope for the vector-geometry contract
-// this milestone verifies - `data-kind`/`data-variant` are enough for a
-// future asset-substitution pass to find the right element) plus, if the
-// resource has a label, a second <text> positioned at the box's own bottom
-// edge, one or more lines tall (`box.labelLines` - CONTRACT.md's text-wrap
-// addendum, layout.js's measureResource/measureWrappedText). `box.height`
-// already reserves exactly `labelGap + labelHeight` of extra space for
-// however many lines that label needed.
-function renderResource(box, kind, variant, presentation, typography, elements, textAlign = "start") {
-  const rect = rectTag(box, kind, variant, paintAttrs("resource", variant, presentation));
-  if (!box.label) {
-    elements.push(rect);
-    return;
-  }
-  const lines = box.labelLines ?? [box.label];
-  const labelHeight = lines.length * typography.size * LINE_HEIGHT_EM;
-  const labelBox = { x: box.x, y: box.y + box.height - labelHeight, width: box.width, height: labelHeight };
-  const label = textTag(`${box.id}-label`, "resource-label", variant, labelBox, lines, typography, textAlign);
-  elements.push(groupTag(kind, `${box.id}-group`, [rect, label]));
-}
-
-// iconLabelLayout.outsideResource === "inline" (layout-profile.schema.json):
-// an outsideLeft/outsideRight item carries its own headerIcon/labelBox
-// instead of the plain product/label renderResource expects - same split
-// as an area's own inline header (renderSVGFromLayout's area loop below),
-// reused here rather than duplicated further.
-function renderOutsideResource(box, presentation, typography, elements, textAlign) {
-  if (!box.headerIcon) {
-    renderResource(box, "outside-resource", bareId(box.id), presentation, typography, elements, textAlign);
-    return;
-  }
+// Renders any resource-family box (resource/center-resource/outward-
+// resource/area-decoration/crosscut-decoration/outside-resource) - every
+// one of them is an IconLabelBlock now (layout.js's placeIconLabelBox()),
+// so this is the ONE shared renderer for all of them: box.headerIcon is
+// always present (its own fixed-size icon rect - icon rasterization
+// against a real asset layer is still out of scope for the vector-
+// geometry contract this milestone verifies, `data-kind`/`data-variant`
+// are enough for a future asset-substitution pass to find the right
+// element), box.labelBox is present only when the resource has a label.
+// Grouped in a <g> (groupTag's own header) so an SVG editor treats the
+// icon+label pair as one selectable/movable object.
+//
+// Replaces v0.1's original renderResource, which drew ONE rect spanning
+// the box's full (icon-or-label-whichever-was-wider) width with the label
+// overlaid near the bottom - a real bug (see layout.js's measureResource
+// for the full diagnosis): the "icon" wasn't actually icon-sized whenever
+// its label was wider.
+function renderIconLabelBox(box, presentation, typography, elements, defaultTextAlign) {
   const variant = bareId(box.id);
-  const icon = rectTag(box.headerIcon, "outside-resource", variant, paintAttrs("resource", variant, presentation));
+  const icon = rectTag(box.headerIcon, box.headerIcon.kind, variant, paintAttrs("resource", variant, presentation));
   if (!box.labelBox) {
     elements.push(icon);
     return;
   }
   const lines = box.labelBox.lines ?? [box.labelBox.text];
-  const label = textTag(`${box.id}-label`, "resource-label", variant, box.labelBox, lines, typography);
-  elements.push(groupTag("outside-resource", `${box.id}-group`, [icon, label]));
+  const align = box.labelBox.align ?? defaultTextAlign;
+  const label = textTag(`${box.id}-label`, "resource-label", variant, box.labelBox, lines, typography, align);
+  elements.push(groupTag(box.headerIcon.kind, `${box.id}-group`, [icon, label]));
 }
 
 export function renderSVGFromLayout(layout, presentation) {
@@ -207,7 +194,7 @@ export function renderSVGFromLayout(layout, presentation) {
   }
 
   for (const box of layout.centerResources) {
-    renderResource(box, "center-resource", bareId(box.id), presentation, typography, elements, textAlign);
+    renderIconLabelBox(box, presentation, typography, elements, textAlign);
   }
 
   for (const row of layout.rows) {
@@ -233,10 +220,10 @@ export function renderSVGFromLayout(layout, presentation) {
         else elements.push(...parts);
       }
       for (const resource of side.resources) {
-        renderResource(resource, "resource", bareId(resource.id), presentation, typography, elements, textAlign);
+        renderIconLabelBox(resource, presentation, typography, elements, textAlign);
       }
       if (side.decoration) {
-        renderResource(side.decoration, "area-decoration", bareId(side.decoration.id), presentation, typography, elements, textAlign);
+        renderIconLabelBox(side.decoration, presentation, typography, elements, textAlign);
       }
     }
     if (row.crosscut) {
@@ -244,15 +231,15 @@ export function renderSVGFromLayout(layout, presentation) {
       elements.push(rectTag(row.crosscut, "crosscut", variant, paintAttrs("crosscut", variant, presentation), row.id));
     }
     if (row.decoration) {
-      renderResource(row.decoration, "crosscut-decoration", bareId(row.decoration.id), presentation, typography, elements, textAlign);
+      renderIconLabelBox(row.decoration, presentation, typography, elements, textAlign);
     }
     for (const box of [...row.outwardLeft, ...row.outwardRight]) {
-      renderResource(box, "outward-resource", bareId(box.id), presentation, typography, elements, textAlign);
+      renderIconLabelBox(box, presentation, typography, elements, textAlign);
     }
   }
 
-  for (const box of layout.outsideLeft) renderOutsideResource(box, presentation, typography, elements, textAlign);
-  for (const box of layout.outsideRight) renderOutsideResource(box, presentation, typography, elements, textAlign);
+  for (const box of layout.outsideLeft) renderIconLabelBox(box, presentation, typography, elements, textAlign);
+  for (const box of layout.outsideRight) renderIconLabelBox(box, presentation, typography, elements, textAlign);
 
   const w = n(layout.domain.width);
   const h = n(layout.domain.height);

@@ -23,9 +23,10 @@
     "outsideStackAlign": "center"
   },
   "iconLabelLayout": {
-    "area": "inline",
-    "outsideResource": "inline",
-    "scope": "inline"
+    "area": "beside",
+    "resource": "icon-above-label",
+    "outsideResource": "beside",
+    "scope": "beside"
   },
   "textBounds": {
     "resource": {

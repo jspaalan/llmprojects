@@ -126,47 +126,64 @@ above the intended position (a real bug found by rasterizing and looking, not by
 ended up flush against its enclosing area's top edge instead of respecting `cellPadding`).
 
 `text-anchor` is `"start"` for area/crosscut labels always (v0.1 has no per-profile alignment
-concept for them). For resource labels (the `renderResource` icon-fills-the-box,
-label-overlaid-near-the-bottom pattern - `data-kind` one of `resource`, `center-resource`,
+concept for them). For resource labels (`data-kind` one of `resource`, `center-resource`,
 `outward-resource`, `outside-resource`, `area-decoration`, `crosscut-decoration`) `text-anchor` is
 `"start"` or `"middle"` per the active layout profile's `alignment.resourceTextAlign`
-(`layout-profile.schema.json`). When it's `"middle"`, each `<tspan>`'s own `x` is set to the label
-box's horizontal CENTER instead of its left edge - a child `<tspan>` with an explicit `x` overrides
-the parent `<text>`'s positioning for that line (SVG semantics), so the parent `<text>`'s own `x`/
-`data-width` still literally describe the box's left edge/width either way, and `src/svg-observer.js`'s
-box model reading those two attributes is unaffected by which alignment is active. This exists
-because a resource's box width is `max(iconSize, labelWidth)`; whenever the icon sets the width, a
-left-aligned label leaves a visible gap that reads as sloppy (found from a real screenshot) -
-`"center"` closes that gap. `"start"` remains the schema default so profiles authored before this
-field existed keep their exact prior rendering.
+(`layout-profile.schema.json`) - but only when `iconLabelLayout.resource`/`outsideResource` is one
+of the two STACKED arrangements (`"icon-above-label"`/`"label-above-icon"`); `"beside"` labels are
+always `text-anchor="start"` regardless (see the `iconLabelLayout` addendum below). When it's
+`"middle"`, each `<tspan>`'s own `x` is set to the label box's horizontal CENTER instead of its
+left edge - a child `<tspan>` with an explicit `x` overrides the parent `<text>`'s positioning for
+that line (SVG semantics), so the parent `<text>`'s own `x`/`data-width` still literally describe
+the label's own box's left edge/width either way, and `src/svg-observer.js`'s box model reading
+those two attributes is unaffected by which alignment is active. `"start"` remains the schema
+default so profiles authored before this field existed keep their exact prior rendering.
 
-**Post-Milestone-7 addition - `iconLabelLayout` (area header icon):** real AWS reference diagrams
-draw container-like elements (a VPC, a subnet) with a small icon and its label side by side, not
-`renderResource`'s icon-fills-the-box pattern. An area authored with its own `icon`
-(content.schema.json) under a layout profile whose `iconLabelLayout.area` is `"inline"`
-(layout-profile.schema.json) gets a `<rect data-kind="area-icon">` at its own top-left corner,
-painted via the `resource`/`resource.<areaId>` selector (not `area` - that selector already governs
-the area's own big background fill/border, the wrong paint for a small icon glyph). The area's own
-label `<text data-kind="area-label">` sits immediately to its right, `text-anchor="start"` ALWAYS
-(never `"middle"`, regardless of `resourceTextAlign` above - an inline label sits beside a
-fixed-position icon in its own sub-area, not centered inside a shared box the way a resource label
-can be), vertically centered against the icon's own height. An area with no `icon` authored renders
-its label-only header exactly as before even when the profile is `"inline"` - purely additive, not
-a behavior change for existing content.
+**`iconLabelLayout` (2026-08-17 rewrite - every resource-family element is now an IconLabelBlock):**
+`shared/icon-label-block.ts`'s `resolveIconLabelBlock()` is the ONE shared primitive behind every
+icon+label pair this dialect draws - `layout.js`'s `placeIconLabelBox()` is a thin adapter from its
+relative geometry to this dialect's absolute coordinate space. `iconLabelLayout.resource`
+(area/center/outward/decoration elements) and `iconLabelLayout.outsideResource`
+(`domain.outsideLeft`/`outsideRight`) each pick one of three arrangements: `"beside"` (icon then
+label, side by side - `text-anchor="start"` always), `"icon-above-label"` (stacked, icon on top -
+the schema default, and the AWS-reference-typical look for a leaf service icon), or
+`"label-above-icon"` (stacked, label on top). Whichever arrangement, the drawn `<rect>` keeps its
+element's own established `data-kind` (`resource`/`center-resource`/`outward-resource`/
+`outside-resource`/`area-decoration`/`crosscut-decoration`) and bare/suffixed id exactly as before -
+only its GEOMETRY changed. The two are wrapped in one `<g>` (§1's icon+label grouping addendum).
 
-**Post-Milestone-7 addition - `iconLabelLayout.outsideResource` (outside-stack inline icons):** the
-same "inline" pattern, applied instead to `domain.outsideLeft`/`domain.outsideRight` items
-(CONTRACT.md §2.10) per `iconLabelLayout.outsideResource` (layout-profile.schema.json). When
-active, an outside item's drawn `<rect>` keeps `data-kind="outside-resource"` and its own bare id
-either way (unlike an area's headerIcon, an outside item has no separate competing rect that would
-need a distinct kind/id - the icon rect IS the item's only shape, "stacked" or "inline"), just
-narrower (icon-sized, not box-sized) with its label `<text data-kind="resource-label">` beside it
-rather than overlaid near the bottom, `text-anchor="start"` always. When inactive (the schema
-default), an outside item keeps `renderResource`'s original icon-fills-the-box pattern exactly as
-before. Independently, `alignment.outsideStackAlign` (also layout-profile.schema.json) controls
-whether each stack item is left-aligned within the stack's own shared width (`"start"`, v0.1's
-original behavior - ragged wherever item widths differ) or centered on one shared vertical line
-(`"center"`) - orthogonal to whether the item itself is `"stacked"` or `"inline"`.
+Before this rewrite (through 2026-08-16), `resource`/`outsideResource` only had a "stacked"/
+"inline" choice, and "stacked" (the schema default at the time) meant a real bug: the icon
+"region" and the label shared ONE `<rect>` stretched to `max(iconSize, labelWidth)` - so a label
+wider than its icon made the drawn shape balloon to match the LABEL's width, with no actual
+icon-sized shape ever drawn (diagnosed from a screenshot: "EC2 instances (Web)" rendered as one
+solid box with no separable icon at all). `"icon-above-label"` now means what "stacked" always
+should have: a fixed `iconSize` icon, with the label as its own separately-sized/positioned
+`<text>`.
+
+**`iconLabelLayout.area`/`.scope` (container headers):** same three arrangements (plus `"none"` -
+the container has no header at all beyond its plain label, or no `icon` was authored), applied to
+an area's or the scope frame's own top-left header instead of a resource. This dialect's own
+default profile uses `"beside"` for both (the AWS-reference look for a VPC/subnet label: small
+icon, label immediately to its right) - a `<rect data-kind="area-icon">`/`<rect
+data-kind="scope-icon">` at the container's own top-left corner (painted via the
+`resource`/`resource.<id>` selector, not `area`/`scope` - those selectors already govern the
+container's own big background fill/border, the wrong paint for a small icon glyph), with the
+label `<text data-kind="area-label">`/`<text data-kind="scope-label">` immediately beside it,
+`text-anchor="start"` ALWAYS (never `"middle"`, regardless of `resourceTextAlign` - a "beside"
+label sits beside a fixed-position icon in its own sub-area, never centered inside a shared box the
+way a stacked resource label can be), vertically centered against the icon's own height. A
+container with no `icon` authored renders its label-only header exactly as before regardless of
+this setting - purely additive, not a behavior change for existing content. The scope frame's own
+label ALWAYS renders regardless of `iconLabelLayout.scope` (a real, always-present v0.1 gap, fixed
+independently of this field - see the scope-frame addendum below); this field only controls
+whether an authored scope `icon` additionally draws beside it.
+
+Independently, `alignment.outsideStackAlign` (layout-profile.schema.json) controls whether each
+`domain.outsideLeft`/`outsideRight` item is left-aligned within the stack's own shared width
+(`"start"`, v0.1's original behavior - ragged wherever item widths differ) or centered on one
+shared vertical line (`"center"`) - orthogonal to which `iconLabelLayout.outsideResource`
+arrangement is active.
 
 **Post-Milestone-7 addition - the scope frame's own label/icon:** v0.1 never rendered
 `domain.scope.label` at all, in any mode - CONTRACT.md §2.11 always allowed the field, but

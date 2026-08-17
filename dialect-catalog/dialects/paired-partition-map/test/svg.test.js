@@ -66,7 +66,7 @@ test("area labels stay text-anchor=\"start\" regardless of the profile's resourc
   for (const tag of areaLabelTags) assert.match(tag, /text-anchor="start"/, tag);
 
   // reference-b's outsideLeft carries "s3-gateway", which the default
-  // profile's iconLabelLayout.outsideResource: "inline" renders always
+  // profile's iconLabelLayout.outsideResource: "beside" renders always
   // text-anchor="start" (see icon-label-layout.test.js) - "resource-label"
   // is shared across every resource-family kind (cell resource, outside,
   // outward, decorations, ...), so scope this assertion to an actual CELL

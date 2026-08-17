@@ -55,7 +55,7 @@ test("an area's icon is ignored (label-only header, no headerIcon) when the prof
 });
 
 test("an area with no icon still gets a label-only header even when the profile's iconLabelLayout.area is \"inline\"", () => {
-  const layoutProfile = load("default.layout-profile.json"); // area: "inline"
+  const layoutProfile = load("default.layout-profile.json"); // area: "beside"
   const content = contentWithAreaIcon();
   delete content.domain.partitions.rows[0].cells.area.icon;
   const layout = computeLayout(content, layoutProfile, presentation);
@@ -82,7 +82,7 @@ test("an area with an icon under iconLabelLayout.area: \"inline\" gets a headerI
 });
 
 test("the rendered SVG emits the header icon as its own <rect data-kind=\"area-icon\"> and the label's <tspan> starts at the label box's own left edge (never centered, regardless of resourceTextAlign)", () => {
-  const layoutProfile = load("default.layout-profile.json"); // resourceTextAlign: "center", iconLabelLayout.area: "inline"
+  const layoutProfile = load("default.layout-profile.json"); // resourceTextAlign: "center", iconLabelLayout.area: "beside"
   const layout = computeLayout(contentWithAreaIcon(), layoutProfile, presentation);
   const svg = renderSVGFromLayout(layout, presentation);
 
@@ -168,7 +168,7 @@ function contentWithTwoDifferentWidthAreas() {
 // to rule out, so getting the expected value itself wrong here was a real
 // gap in this test, not just a wording issue.
 test("DSL contract: an area with icon+label explicated via iconLabelLayout.area:\"inline\" renders that icon+label sub-area flush against the area's own literal top-left corner - x/y exactly boxX/boxY, 0px of any gap, never cellPadding's usual inset and never cellContentAlign's centering offset", () => {
-  const layoutProfile = load("default.layout-profile.json"); // cellContentAlign: "center", iconLabelLayout.area: "inline"
+  const layoutProfile = load("default.layout-profile.json"); // cellContentAlign: "center", iconLabelLayout.area: "beside"
   const content = contentWithTwoDifferentWidthAreas();
   const layout = computeLayout(content, layoutProfile, presentation);
 
@@ -222,7 +222,7 @@ test("a fixture with no area.icon authored (asymmetric-row - reference-a/b now D
   assert.equal(svgWithInline, svgNone);
 });
 
-// Second feedback round: iconLabelLayout.outsideResource ("inline" - a
+// Second feedback round: iconLabelLayout.outsideResource ("beside" - a
 // standalone outsideLeft/outsideRight item gets a small icon + label beside
 // it, same pattern as an area's own header) and alignment.outsideStackAlign
 // ("center" - every item's icon shares one vertical line instead of
@@ -242,16 +242,27 @@ function contentWithOutsideRight(items) {
   };
 }
 
-test("outsideResource: \"stacked\" (the schema default) keeps renderResource's original icon-fills-the-box rendering - no headerIcon on the box", () => {
+// Pre-2026-08-17, "stacked" meant "no headerIcon at all - one rect shared
+// by icon and label, stretched to the label's own width" - a real bug
+// (layout.js's measureResource has the full diagnosis), not a legitimate
+// third rendering mode worth preserving. Every outsideResource arrangement
+// (including the renamed "icon-above-label", ex-"stacked") now goes
+// through shared/icon-label-block.ts, so EVERY arrangement always has a
+// real, correctly-sized headerIcon - this test now checks that positively
+// instead of checking for the old bug's absence of one.
+test("outsideResource: \"icon-above-label\" (was \"stacked\") gives each item a real, icon-sized headerIcon - not a rect stretched to the label's own width", () => {
   const layoutProfile = load("default.layout-profile.json");
-  const stackedProfile = { ...layoutProfile, iconLabelLayout: { ...layoutProfile.iconLabelLayout, outsideResource: "stacked" } };
+  const stackedProfile = { ...layoutProfile, iconLabelLayout: { ...layoutProfile.iconLabelLayout, outsideResource: "icon-above-label" } };
   const content = contentWithOutsideRight([{ id: "waf", product: "aws.waf", label: "AWS WAF" }]);
   const layout = computeLayout(content, stackedProfile, presentation);
-  assert.equal(layout.outsideRight[0].headerIcon, undefined);
+  const waf = layout.outsideRight[0];
+  assert.ok(waf.headerIcon, "expected a headerIcon box");
+  assert.equal(waf.headerIcon.width, waf.headerIcon.height, "the icon itself must stay a square, never stretched to the label's own width");
+  assert.ok(waf.labelBox, "expected a separate labelBox too");
 });
 
 test("outsideResource: \"inline\" (this dialect's own default) gives each item a headerIcon distinct from its label, and every icon shares the same x when outsideStackAlign is \"center\" regardless of label width", () => {
-  const layoutProfile = load("default.layout-profile.json"); // outsideResource: "inline", outsideStackAlign: "center"
+  const layoutProfile = load("default.layout-profile.json"); // outsideResource: "beside", outsideStackAlign: "center"
   const content = contentWithOutsideRight([
     { id: "waf", product: "aws.waf", label: "AWS WAF" },
     { id: "iam", product: "aws.iam", label: "AWS Identity and Access Management" }
@@ -321,7 +332,7 @@ test("a scope's label renders even with iconLabelLayout.scope: \"none\" (the def
 });
 
 test("DSL contract: a scope with icon+label explicated via iconLabelLayout.scope:\"inline\" renders that icon+label flush against the scope frame's own literal corner (x/y exactly scope.x/scope.y, 0px of any gap)", () => {
-  const layoutProfile = load("default.layout-profile.json"); // iconLabelLayout.scope: "inline"
+  const layoutProfile = load("default.layout-profile.json"); // iconLabelLayout.scope: "beside"
   const layout = computeLayout(contentWithScope({ label: "VPC", icon: "aws.vpc" }), layoutProfile, presentation);
   assert.ok(layout.scope.headerIcon, "expected a scope headerIcon");
   assert.equal(layout.scope.headerIcon.x, layout.scope.x);
