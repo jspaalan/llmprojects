@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import path from "node:path";
 import { computeLayout, flatten } from "../src/layout.ts";
 import { geometryHash } from "../../../shared/presentation.ts";
-import { validateContent } from "../src/validate-content.js";
+import { validateContent } from "../src/validate-content.ts";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.join(here, "..");

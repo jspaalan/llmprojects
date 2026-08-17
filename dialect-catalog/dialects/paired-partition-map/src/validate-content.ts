@@ -16,16 +16,21 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
-import Ajv2020 from "ajv/dist/2020.js";
+import { Ajv2020 } from "ajv/dist/2020.js";
 import { diagnostic } from "../../../shared/diagnostics.ts";
 import { collectRows, authoredIdsInRow, collectFinalIds, collectResources } from "./model-walk.ts";
 import { closest } from "../../../shared/suggest.ts";
+import type { ErrorObject } from "ajv";
+import type { Diagnostic } from "../../../shared/diagnostics.ts";
+import type { ContentDoc } from "./content-model.ts";
+
+export interface ValidationResult { valid: boolean; diagnostics: Diagnostic[] }
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.join(here, "..");
 
 const contentSchema = JSON.parse(readFileSync(path.join(root, "schemas/content.schema.json"), "utf8"));
-const knownProducts = new Set(JSON.parse(readFileSync(path.join(root, "assets/known-products.json"), "utf8")).products);
+const knownProducts: Set<string> = new Set(JSON.parse(readFileSync(path.join(root, "assets/known-products.json"), "utf8")).products);
 
 // strictRequired disabled - see test/content-schema.test.js's comment: a
 // false positive for content.schema.json's "at least one of left/right"
@@ -41,7 +46,7 @@ const validateSchema = ajv.compile(contentSchema);
 // papered over: a `cells` oneOf mismatch reports which branch's
 // sub-schema failed, not a single crisp "you used the wrong mode" message -
 // good enough for v0.1, worth revisiting if real use shows it's not.
-function fromAjvError(error) {
+function fromAjvError(error: ErrorObject): Diagnostic {
   const path = error.instancePath || "/";
   switch (error.keyword) {
     case "enum":
@@ -61,7 +66,7 @@ function fromAjvError(error) {
       });
     case "maxItems":
     case "minItems":
-      return diagnostic("KVD-CONTENT-CARDINALITY", `${path}: ${error.message}`, path, { invalidValue: error.data?.length });
+      return diagnostic("KVD-CONTENT-CARDINALITY", `${path}: ${error.message}`, path, { invalidValue: Array.isArray(error.data) ? error.data.length : undefined });
     case "pattern":
       return diagnostic("KVD-CONTENT-PATTERN", `${path}: "${error.data}" does not match the required format (${error.params.pattern})`, path, {
         invalidValue: error.data
@@ -76,13 +81,13 @@ function fromAjvError(error) {
   }
 }
 
-function checkDuplicateIds(doc) {
-  const byId = new Map();
+function checkDuplicateIds(doc: ContentDoc): Diagnostic[] {
+  const byId = new Map<string, { id: string; kind: string; path: string }[]>();
   for (const entry of collectFinalIds(doc)) {
     if (!byId.has(entry.id)) byId.set(entry.id, []);
-    byId.get(entry.id).push(entry);
+    byId.get(entry.id)!.push(entry);
   }
-  const diagnostics = [];
+  const diagnostics: Diagnostic[] = [];
   for (const [id, entries] of byId) {
     if (entries.length < 2) continue;
     for (const entry of entries) {
@@ -97,8 +102,8 @@ function checkDuplicateIds(doc) {
   return diagnostics;
 }
 
-function checkCrosscutMembers(doc) {
-  const diagnostics = [];
+function checkCrosscutMembers(doc: ContentDoc): Diagnostic[] {
+  const diagnostics: Diagnostic[] = [];
   for (const rowEntry of collectRows(doc)) {
     const validIds = [...authoredIdsInRow(rowEntry)].sort();
     (rowEntry.row.crosscuts ?? []).forEach((crosscut, ci) => {
@@ -116,8 +121,8 @@ function checkCrosscutMembers(doc) {
   return diagnostics;
 }
 
-function checkProductMappings(doc) {
-  const diagnostics = [];
+function checkProductMappings(doc: ContentDoc): Diagnostic[] {
+  const diagnostics: Diagnostic[] = [];
   for (const { resource, path: p } of collectResources(doc)) {
     if (!resource.product || knownProducts.has(resource.product)) continue;
     const alternatives = [...knownProducts].sort();
@@ -142,9 +147,9 @@ function checkProductMappings(doc) {
 // there is no dangling-reference case to construct - noted here rather than
 // silently omitted.
 
-export function validateContent(doc) {
-  const diagnostics = [];
-  if (!validateSchema(doc)) diagnostics.push(...validateSchema.errors.map(fromAjvError));
+export function validateContent(doc: ContentDoc): ValidationResult {
+  const diagnostics: Diagnostic[] = [];
+  if (!validateSchema(doc)) diagnostics.push(...(validateSchema.errors ?? []).map(fromAjvError));
 
   // Semantic checks assume a structurally valid document (they index into
   // arrays/objects the schema already guarantees exist in the right shape);

@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 import { generateContent, shrink } from "../testlib/generators.js";
-import { validateContent } from "../src/validate-content.js";
+import { validateContent } from "../src/validate-content.ts";
 import { computeLayout, flatten } from "../src/layout.ts";
 import { renderSVG } from "../src/render-svg.ts";
 import { observeSVG } from "../src/svg-observer.ts";

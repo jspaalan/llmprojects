@@ -12,7 +12,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
-import { validateContent } from "../src/validate-content.js";
+import { validateContent } from "../src/validate-content.ts";
 import { computeLayout } from "../src/layout.ts";
 import { renderSVG } from "../src/render-svg.ts";
 import { observeSVG } from "../src/svg-observer.ts";

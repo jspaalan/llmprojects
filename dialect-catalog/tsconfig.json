@@ -20,6 +20,11 @@
     "allowJs": true,
     "checkJs": false,
     "resolveJsonModule": true,
+    // ajv (CJS) needs this for `import Ajv2020 from "ajv/dist/2020.js"`'s
+    // default import to type-check under "nodenext" - a tsc-only concern,
+    // Node's own runtime ESM/CJS interop already handles this regardless
+    // (this exact import worked before this file had any types at all).
+    "esModuleInterop": true,
     "noEmit": true,
     // Node's runtime resolver has no TS-aware ".js"-means-".ts" remapping
     // (verified empirically: `import "./mod.js"` fails when only mod.ts
