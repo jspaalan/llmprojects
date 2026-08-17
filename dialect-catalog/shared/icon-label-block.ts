@@ -48,7 +48,7 @@ export const DEFAULT_ICON_LABEL_GAP = 8;
 //     own.
 //   - `paint` is PRESENTATION: stroke thickness/color/line style. This
 //     module does NOT resolve these from a presentation profile's tokens/
-//     selectors - shared/presentation.js and render-svg.js's paintAttrs()
+//     selectors - shared/presentation.ts and render-svg.js's paintAttrs()
 //     already do exactly that, for every other bordered element in this
 //     codebase (area/scope/partition/crosscut). Duplicating that
 //     resolution here would create a second, inconsistent path to the

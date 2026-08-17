@@ -12,7 +12,7 @@ import { computeLayout, flatten } from "../src/layout.js";
 import { renderSVG } from "../src/render-svg.js";
 import { observeSVG } from "../src/svg-observer.js";
 import { equalPartitionWidth, rowCellsAligned, noOverlap } from "../src/predicates.js";
-import { geometryHash } from "../../../shared/presentation.js";
+import { geometryHash } from "../../../shared/presentation.ts";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.join(here, "..");

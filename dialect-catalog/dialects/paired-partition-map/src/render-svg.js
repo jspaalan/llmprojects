@@ -5,7 +5,7 @@
 // #9): a bug shared between renderer and observer must not be able to
 // validate itself.
 import { computeLayout } from "./layout.js";
-import { computedPropertiesFor, resolveValue } from "../../../shared/presentation.js";
+import { computedPropertiesFor, resolveValue } from "../../../shared/presentation.ts";
 import { resolveLength, DEFAULT_FONT_SIZE, LINE_HEIGHT_EM } from "./measure.ts";
 import { interFontFaceStyleTag } from "../../../shared/embed-font.js";
 
