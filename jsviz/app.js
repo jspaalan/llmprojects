@@ -1,11 +1,11 @@
-import { validateModel } from "./src/model.js";
+import { validateModel } from "./src/model.ts";
 import { resolveDocument } from "./src/areas.js";
 import { renderDiagram, renderResolvedDiagram, renderElkComparisonDiagram, renderElkHierarchyComparisonDiagram, renderElkPartitionedComparisonDiagram } from "./src/renderer.js";
 import { toDom } from "./src/vdom.ts";
 import { parseDrawio } from "./src/importers/drawio.js";
 import { convertToKaavandinho } from "./src/importers/toKaavandinho.js";
 import { SHAPE_BUFFER_DISTANCE } from "./src/avoidRouting.js";
-import { CORNER_MARGIN } from "./src/ports.js";
+import { CORNER_MARGIN } from "./src/ports.ts";
 
 // Read directly from the actual live modules, never hand-copied, so this
 // can never itself be the stale thing when diagnosing "is my fix actually

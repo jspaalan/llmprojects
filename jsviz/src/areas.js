@@ -1,5 +1,5 @@
-import { KINDS } from "./model.js";
-import { createGridSpace } from "./layout.js";
+import { KINDS } from "./model.ts";
+import { createGridSpace } from "./layout.ts";
 import { resolveTracks } from "./tracks.ts";
 
 const DEFAULT_TITLE_BAR = 28;

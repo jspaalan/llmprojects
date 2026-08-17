@@ -10,6 +10,7 @@
 // one drawn later (on top) bridges over the one drawn earlier, exactly like
 // a piece of paper laid over another - deterministic and stable under
 // reordering only the connection that actually moved.
+import type { Point } from "./router.ts";
 
 const EPS = 0.01;
 
@@ -17,7 +18,7 @@ const EPS = 0.01;
 // produces orthogonal polylines): treat one as vertical, the other as
 // horizontal, and find where they'd cross - if that point lies strictly
 // inside both segments (not at an end), that's a real crossing.
-function segmentCrossing(a1, a2, b1, b2) {
+function segmentCrossing(a1: Point, a2: Point, b1: Point, b2: Point): Point | null {
   const aVertical = Math.abs(a1.x - a2.x) < EPS;
   const bVertical = Math.abs(b1.x - b2.x) < EPS;
   if (aVertical === bVertical) return null; // parallel (or both degenerate) - never a crossing
@@ -27,24 +28,27 @@ function segmentCrossing(a1, a2, b1, b2) {
   return null;
 }
 
+export interface Polyline { key: string; points: Point[] }
+export interface Bridge { segmentIndex: number; point: Point }
+
 // polylines: [{ key, points }] in z-order (later entries drawn on top).
 // Returns Map(key -> [{ segmentIndex, point }]) for connections that need
 // at least one bridge - `segmentIndex` is the 1-based index into `points`
 // (the segment from points[segmentIndex-1] to points[segmentIndex]), so
 // callers can slot it straight into the same loop that builds the path.
-export function computeBridges(polylines) {
-  const bridges = new Map();
+export function computeBridges(polylines: Polyline[]): Map<string, Bridge[]> {
+  const bridges = new Map<string, Bridge[]>();
   for (let i = 0; i < polylines.length; i++) {
-    const onTop = polylines[i];
+    const onTop = polylines[i]!;
     for (let j = 0; j < i; j++) {
-      const underneath = polylines[j];
+      const underneath = polylines[j]!;
       if (onTop.key === underneath.key) continue;
       for (let a = 1; a < onTop.points.length; a++) {
         for (let b = 1; b < underneath.points.length; b++) {
-          const point = segmentCrossing(onTop.points[a - 1], onTop.points[a], underneath.points[b - 1], underneath.points[b]);
+          const point = segmentCrossing(onTop.points[a - 1]!, onTop.points[a]!, underneath.points[b - 1]!, underneath.points[b]!);
           if (!point) continue;
           if (!bridges.has(onTop.key)) bridges.set(onTop.key, []);
-          bridges.get(onTop.key).push({ segmentIndex: a, point });
+          bridges.get(onTop.key)!.push({ segmentIndex: a, point });
         }
       }
     }
@@ -57,16 +61,16 @@ export function computeBridges(polylines) {
 // to fit a hop (rare - would need two crossings very close together, or one
 // very close to a bend) just skip that particular hop and pass straight
 // through, rather than emit a malformed arc.
-export function pathWithBridges(points, bridgePoints, radius, round) {
-  const bySegment = new Map();
+export function pathWithBridges(points: Point[], bridgePoints: Bridge[], radius: number, round: (n: number) => number): string {
+  const bySegment = new Map<number, Point[]>();
   for (const b of bridgePoints) {
     if (!bySegment.has(b.segmentIndex)) bySegment.set(b.segmentIndex, []);
-    bySegment.get(b.segmentIndex).push(b.point);
+    bySegment.get(b.segmentIndex)!.push(b.point);
   }
 
-  const cmds = [`M ${round(points[0].x)} ${round(points[0].y)}`];
+  const cmds = [`M ${round(points[0]!.x)} ${round(points[0]!.y)}`];
   for (let i = 1; i < points.length; i++) {
-    const start = points[i - 1], end = points[i];
+    const start = points[i - 1]!, end = points[i]!;
     const dx = end.x - start.x, dy = end.y - start.y;
     const length = Math.hypot(dx, dy);
     const ux = dx / length, uy = dy / length;

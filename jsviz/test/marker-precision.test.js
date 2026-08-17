@@ -9,7 +9,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { renderDiagram } from "../src/renderer.js";
 import { serialize } from "../src/vdom.ts";
-import { validateModel } from "../src/model.js";
+import { validateModel } from "../src/model.ts";
 
 function tipOf(pathD) {
   // "M0,0 L9,4.5 L0,9 z" -> triangle vertices; the tip is the vertex whose

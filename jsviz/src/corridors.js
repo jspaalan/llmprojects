@@ -21,7 +21,7 @@
 // output, byte-for-byte).
 
 import { SHAPE_BUFFER_DISTANCE } from "./avoidRouting.js";
-import { autoAnchor } from "./ports.js";
+import { autoAnchor } from "./ports.ts";
 
 const isRelated = (a, b) => a === b || a.startsWith(`${b}/`) || b.startsWith(`${a}/`);
 

@@ -8,16 +8,16 @@
     if (!__cache[id]) { const module = { exports: {} }; __cache[id] = module; __modules[id](module); }
     return __cache[id].exports;
   }
-  console.log("[Kaavando] bundle fingerprint 4798eee3fc");
+  console.log("[Kaavando] bundle fingerprint d721fe86f3");
   __define("app.js", function (module) {
-const { validateModel } = __require("src/model.js");
+const { validateModel } = __require("src/model.ts");
 const { resolveDocument } = __require("src/areas.js");
 const { renderDiagram, renderResolvedDiagram, renderElkComparisonDiagram, renderElkHierarchyComparisonDiagram, renderElkPartitionedComparisonDiagram } = __require("src/renderer.js");
 const { toDom } = __require("src/vdom.ts");
 const { parseDrawio } = __require("src/importers/drawio.js");
 const { convertToKaavandinho } = __require("src/importers/toKaavandinho.js");
 const { SHAPE_BUFFER_DISTANCE } = __require("src/avoidRouting.js");
-const { CORNER_MARGIN } = __require("src/ports.js");
+const { CORNER_MARGIN } = __require("src/ports.ts");
 // Read directly from the actual live modules, never hand-copied, so this
 // can never itself be the stale thing when diagnosing "is my fix actually
 // loaded" (a real recurring problem testing the standalone file:// build,
@@ -226,7 +226,7 @@ loadFile?.addEventListener("change", async () => {
 start();
 
   });
-  __define("src/ports.js", function (module) {
+  __define("src/ports.ts", function (module) {
 // Automatic connection anchoring (v1, replacing the earlier author-declared
 // port model - see docs/SPEC.md's note on anchors and docs/ROADMAP.md's
 // "Partitioned ELK experiment"). Kaavandinho no longer lets a document
@@ -241,7 +241,10 @@ start();
 // the other endpoint (compare the vector between box centers against its
 // dominant axis) - the same simple heuristic a person sketching an
 // architecture diagram by hand would use without thinking about it.
-function pickSide(fromBox, toBox) {
+                                        
+                                               
+
+function pickSide(fromBox      , toBox      )       {
   const dx = (toBox.x + toBox.width / 2) - (fromBox.x + fromBox.width / 2);
   const dy = (toBox.y + toBox.height / 2) - (fromBox.y + fromBox.height / 2);
   if (Math.abs(dx) >= Math.abs(dy)) return dx >= 0 ? "right" : "left";
@@ -269,7 +272,7 @@ const CORNER_MARGIN = 20;
 // sits well off to one side, the same shortcut a person sketching this by
 // hand would take by eye. Falls back to the exact midpoint when there's no
 // `otherBox` to aim at (e.g. a bare fixed point with nothing to align to).
-function slideFraction(sideLength, ownStart, otherCenter) {
+function slideFraction(sideLength        , ownStart        , otherCenter        )         {
   const margin = Math.min(CORNER_MARGIN, sideLength / 3);
   const target = Math.min(Math.max(otherCenter, ownStart + margin), ownStart + sideLength - margin);
   return (target - ownStart) / sideLength;
@@ -277,7 +280,7 @@ function slideFraction(sideLength, ownStart, otherCenter) {
 
 // The point on a box's given side, `t` (0..1) of the way along it - t=0.5 is
 // the midpoint `sidePoint` used to return unconditionally; see `autoAnchor`.
-function sidePointAt(box, side, t) {
+function sidePointAt(box      , side      , t        )        {
   switch (side) {
     case "top": return { x: box.x + box.width * t, y: box.y };
     case "bottom": return { x: box.x + box.width * t, y: box.y + box.height };
@@ -287,16 +290,18 @@ function sidePointAt(box, side, t) {
 }
 
 // The midpoint of a box's given side, in absolute canvas px.
-function sidePoint(box, side) {
+function sidePoint(box      , side      )        {
   return sidePointAt(box, side, 0.5);
 }
+
+                                                               
 
 // The side, point and side-relative offset (`t`, 0..1) a connection should
 // leave `fromBox` at, heading toward `toBox` - see `slideFraction` for why
 // this isn't always the side's exact midpoint. `t` is exposed alongside
 // `point` because avoidRouting.js's libavoid pins are addressed
 // proportionally, not by absolute px.
-function autoAnchor(fromBox, toBox) {
+function autoAnchor(fromBox      , toBox      )         {
   const side = pickSide(fromBox, toBox);
   const horizontal = side === "top" || side === "bottom";
   const t = horizontal
@@ -1369,14 +1374,14 @@ const escapeText = (value         )         => String(value).replace(/&/g, "&amp
     Object.assign(module.exports, { h, text, serialize, toDom });
   });
   __define("src/renderer.js", function (module) {
-const { createLayout } = __require("src/layout.js");
+const { createLayout } = __require("src/layout.ts");
 const { orthogonalPath, round } = __require("src/router.ts");
-const { autoAnchor } = __require("src/ports.js");
+const { autoAnchor } = __require("src/ports.ts");
 const { h, text } = __require("src/vdom.ts");
 const { wrapLines } = __require("src/textMetrics.ts");
 const { routeConnections } = __require("src/avoidRouting.js");
 const { layoutWithElk, layoutWithElkHierarchy, layoutWithElkPartitions } = __require("src/elkLayout.js");
-const { computeBridges, pathWithBridges } = __require("src/crossings.js");
+const { computeBridges, pathWithBridges } = __require("src/crossings.ts");
 const { widenCorridors, assignCorridorTracks } = __require("src/corridors.js");
 const BRIDGE_RADIUS = 6;
 
@@ -1737,7 +1742,7 @@ function pathFromPoints(points) {
 // Shared by every render*Diagram function: computes crossing bridges once
 // across the whole set of routed connections (document/z-order - later
 // entries are drawn on top and bridge over earlier ones, see
-// src/crossings.js), then draws every connection. `items[].routedPoints`
+// src/crossings.ts), then draws every connection. `items[].routedPoints`
 // may be absent/empty (falls back to orthogonalPath, no bridges - the stub
 // router's paths aren't real polylines to cross-check against).
 function drawRoutedConnections(items) {
@@ -1918,7 +1923,7 @@ function drawBadge(element, boxes, layout) {
 // output, byte-for-byte).
 
 const { SHAPE_BUFFER_DISTANCE } = __require("src/avoidRouting.js");
-const { autoAnchor } = __require("src/ports.js");
+const { autoAnchor } = __require("src/ports.ts");
 const isRelated = (a, b) => a === b || a.startsWith(`${b}/`) || b.startsWith(`${a}/`);
 
 function commonAncestorSplit(pathA, pathB) {
@@ -2162,7 +2167,7 @@ function assignCorridorTracks(resolved, { trackPitch = 14 } = {}) {
 
     Object.assign(module.exports, { findCorridors, widenCorridors, assignCorridorTracks });
   });
-  __define("src/crossings.js", function (module) {
+  __define("src/crossings.ts", function (module) {
 // Crossing "bridges" - a small hop drawn where two *different* connections'
 // orthogonal routes cross, so a crossing never looks like a junction (the
 // same convention circuit/schematic diagrams use for wires that cross
@@ -2175,6 +2180,7 @@ function assignCorridorTracks(resolved, { trackPitch = 14 } = {}) {
 // one drawn later (on top) bridges over the one drawn earlier, exactly like
 // a piece of paper laid over another - deterministic and stable under
 // reordering only the connection that actually moved.
+                                         
 
 const EPS = 0.01;
 
@@ -2182,7 +2188,7 @@ const EPS = 0.01;
 // produces orthogonal polylines): treat one as vertical, the other as
 // horizontal, and find where they'd cross - if that point lies strictly
 // inside both segments (not at an end), that's a real crossing.
-function segmentCrossing(a1, a2, b1, b2) {
+function segmentCrossing(a1       , a2       , b1       , b2       )               {
   const aVertical = Math.abs(a1.x - a2.x) < EPS;
   const bVertical = Math.abs(b1.x - b2.x) < EPS;
   if (aVertical === bVertical) return null; // parallel (or both degenerate) - never a crossing
@@ -2192,24 +2198,27 @@ function segmentCrossing(a1, a2, b1, b2) {
   return null;
 }
 
+                                                          
+                                                              
+
 // polylines: [{ key, points }] in z-order (later entries drawn on top).
 // Returns Map(key -> [{ segmentIndex, point }]) for connections that need
 // at least one bridge - `segmentIndex` is the 1-based index into `points`
 // (the segment from points[segmentIndex-1] to points[segmentIndex]), so
 // callers can slot it straight into the same loop that builds the path.
-function computeBridges(polylines) {
-  const bridges = new Map();
+function computeBridges(polylines            )                        {
+  const bridges = new Map                  ();
   for (let i = 0; i < polylines.length; i++) {
-    const onTop = polylines[i];
+    const onTop = polylines[i] ;
     for (let j = 0; j < i; j++) {
-      const underneath = polylines[j];
+      const underneath = polylines[j] ;
       if (onTop.key === underneath.key) continue;
       for (let a = 1; a < onTop.points.length; a++) {
         for (let b = 1; b < underneath.points.length; b++) {
-          const point = segmentCrossing(onTop.points[a - 1], onTop.points[a], underneath.points[b - 1], underneath.points[b]);
+          const point = segmentCrossing(onTop.points[a - 1] , onTop.points[a] , underneath.points[b - 1] , underneath.points[b] );
           if (!point) continue;
           if (!bridges.has(onTop.key)) bridges.set(onTop.key, []);
-          bridges.get(onTop.key).push({ segmentIndex: a, point });
+          bridges.get(onTop.key) .push({ segmentIndex: a, point });
         }
       }
     }
@@ -2222,16 +2231,16 @@ function computeBridges(polylines) {
 // to fit a hop (rare - would need two crossings very close together, or one
 // very close to a bend) just skip that particular hop and pass straight
 // through, rather than emit a malformed arc.
-function pathWithBridges(points, bridgePoints, radius, round) {
-  const bySegment = new Map();
+function pathWithBridges(points         , bridgePoints          , radius        , round                       )         {
+  const bySegment = new Map                 ();
   for (const b of bridgePoints) {
     if (!bySegment.has(b.segmentIndex)) bySegment.set(b.segmentIndex, []);
-    bySegment.get(b.segmentIndex).push(b.point);
+    bySegment.get(b.segmentIndex) .push(b.point);
   }
 
-  const cmds = [`M ${round(points[0].x)} ${round(points[0].y)}`];
+  const cmds = [`M ${round(points[0] .x)} ${round(points[0] .y)}`];
   for (let i = 1; i < points.length; i++) {
-    const start = points[i - 1], end = points[i];
+    const start = points[i - 1] , end = points[i] ;
     const dx = end.x - start.x, dy = end.y - start.y;
     const length = Math.hypot(dx, dy);
     const ux = dx / length, uy = dy / length;
@@ -2568,24 +2577,38 @@ const round = (number        )         => Math.round(number * 100) / 100;
 
     Object.assign(module.exports, { orthogonalPath, round });
   });
-  __define("src/layout.js", function (module) {
-function createLayout(model) {
+  __define("src/layout.ts", function (module) {
+                                                                 
+                                               
+
+                                                                             
+                            
+                                                                                               
+                                                   
+                                
+ 
+                                           
+                                                                                                                                               
+                                          
+ 
+
+function createLayout(model       )         {
   const root = createGridSpace({ x: 0, y: 0, width: model.canvas.width, height: model.canvas.height }, model.grid);
 
-  function resolveBoxes(elements, elementMap) {
-    const boxes = new Map();
-    const spaces = new Map([[null, root]]);
+  function resolveBoxes(elements           , elementMap                      )                                                                      {
+    const boxes = new Map              ();
+    const spaces = new Map                          ([[null, root]]);
     const unresolved = [...elements].filter(element => element.kind !== "badge");
 
     while (unresolved.length) {
       let progress = false;
       for (let i = unresolved.length - 1; i >= 0; i--) {
-        const element = unresolved[i];
+        const element = unresolved[i] ;
         const parentId = element.parent || null;
         const parentSpace = spaces.get(parentId);
         if (!parentSpace) continue;
 
-        const rect = parentSpace.box(element.position);
+        const rect = parentSpace.box(element.position );
         boxes.set(element.id, rect);
         if (element.grid) spaces.set(element.id, createGridSpace(rect, element.grid));
         unresolved.splice(i, 1);
@@ -2601,7 +2624,7 @@ function createLayout(model) {
   return {
     ...root,
     resolveBoxes,
-    port: (rect, side) => ({
+    port: (rect      , side      )        => ({
       top: { x: rect.x + rect.width / 2, y: rect.y },
       right: { x: rect.x + rect.width, y: rect.y + rect.height / 2 },
       bottom: { x: rect.x + rect.width / 2, y: rect.y + rect.height },
@@ -2610,7 +2633,7 @@ function createLayout(model) {
   };
 }
 
-function createGridSpace(frame, grid) {
+function createGridSpace(frame      , grid      )            {
   const padding = Number(grid.padding || 0);
   const gap = Number(grid.gap || 0);
   const innerX = frame.x + padding;
@@ -2621,11 +2644,11 @@ function createGridSpace(frame, grid) {
   const cellHeight = (innerHeight - gap * (grid.rows - 1)) / grid.rows;
   if (cellWidth <= 0 || cellHeight <= 0) throw new Error("Grid padding and gaps do not fit inside the available frame");
 
-  const point = ({ c, r }) => ({
+  const point = ({ c, r }                          )        => ({
     x: innerX + c * (cellWidth + gap),
     y: innerY + r * (cellHeight + gap)
   });
-  const box = ({ c, r, w, h }) => ({
+  const box = ({ c, r, w, h }          )       => ({
     ...point({ c, r }),
     width: w * cellWidth + (w - 1) * gap,
     height: h * cellHeight + (h - 1) * gap
@@ -2637,8 +2660,8 @@ function createGridSpace(frame, grid) {
     Object.assign(module.exports, { createLayout, createGridSpace });
   });
   __define("src/areas.js", function (module) {
-const { KINDS } = __require("src/model.js");
-const { createGridSpace } = __require("src/layout.js");
+const { KINDS } = __require("src/model.ts");
+const { createGridSpace } = __require("src/layout.ts");
 const { resolveTracks } = __require("src/tracks.ts");
 const DEFAULT_TITLE_BAR = 28;
 
@@ -2902,55 +2925,102 @@ function resolveTracks(tracks         , available        , gap        , name    
 
     Object.assign(module.exports, { parseTrack, resolveTracks });
   });
-  __define("src/model.js", function (module) {
-const KINDS = new Set(["container", "outline", "shape", "node", "badge", "text"]);
+  __define("src/model.ts", function (module) {
+// The Kaavandinho document shape (docs/SPEC.md) - this file both validates
+// an untrusted, JSON.parse()'d document AND is the source of truth for its
+// types. `Raw*` types describe the AUTHORED (untrusted) input, permissive
+// with index signatures since a document may carry extra fields (label,
+// style, ...) this validator doesn't care about; the non-`Raw` `Element`/
+// `Model` types describe what validateModel() guarantees on its way OUT -
+// every downstream module (layout.ts, renderer.js, ports.js, ...) builds
+// on those, not the raw shape.
+                                                                                 
+const KINDS            = new Set(["container", "outline", "shape", "node", "badge", "text"]);
 
-function object(value, name) {
+                                                                                       
+                                                                        
+
+                             
+              
+                
+                  
+              
+                      
+                                   
+                         
+ 
+                                                                      
+
+                                                                          
+                                                                                              
+                                                         
+                                                     
+                           
+                  
+              
+                      
+                             
+                         
+ 
+
+                                         
+                 
+             
+                            
+                      
+                                   
+ 
+
+function object(value         , name        )       {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error(`${name} must be an object`);
 }
 
-function validateGrid(grid, name) {
+function validateGrid(grid         , name        )                       {
   object(grid, name);
+  const g = grid                           ;
   for (const key of ["columns", "rows"]) {
-    if (!Number.isInteger(grid[key]) || grid[key] < 1) throw new Error(`${name}.${key} must be a positive integer`);
+    if (!Number.isInteger(g[key]) || (g[key]          ) < 1) throw new Error(`${name}.${key} must be a positive integer`);
   }
   for (const key of ["gap", "padding"]) {
-    if (grid[key] != null && (!(grid[key] >= 0) || typeof grid[key] !== "number")) throw new Error(`${name}.${key} must be a non-negative number`);
+    if (g[key] != null && (!((g[key]          ) >= 0) || typeof g[key] !== "number")) throw new Error(`${name}.${key} must be a non-negative number`);
   }
 }
 
-function validateModel(model) {
+function validateModel(model          )        {
   object(model, "Diagram"); object(model.canvas, "canvas"); validateGrid(model.grid, "grid");
-  for (const key of ["width", "height"]) if (!(model.canvas[key] > 0)) throw new Error(`canvas.${key} must be a positive number`);
+  const canvas = model.canvas                                      ;
+  for (const key of ["width", "height"]) if (!((canvas[key]          ) > 0)) throw new Error(`canvas.${key} must be a positive number`);
   if (!Array.isArray(model.layers)) throw new Error("layers must be an array");
 
-  const elements = model.layers.flatMap((layer, li) => {
+  const elements               = model.layers.flatMap((layer, li) => {
     object(layer, `layers[${li}]`);
     if (!Array.isArray(layer.elements)) throw new Error(`layers[${li}].elements must be an array`);
     return layer.elements;
   });
-  const ids = new Set();
+  const ids = new Set        ();
   elements.forEach((element, index) => {
     object(element, `element ${index}`);
     if (!element.id || ids.has(element.id)) throw new Error(`Element IDs must be present and unique (found "${element.id || ""}")`);
     ids.add(element.id);
-    if (!KINDS.has(element.kind)) throw new Error(`Element "${element.id}" has unsupported kind "${element.kind}"`);
+    if (!KINDS.has(element.kind        )) throw new Error(`Element "${element.id}" has unsupported kind "${element.kind}"`);
     if (element.kind === "badge") {
       if (!element.target) throw new Error(`Badge "${element.id}" needs a target`);
     } else {
       object(element.position, `position for "${element.id}"`);
-      for (const key of ["c", "r", "w", "h"]) if (typeof element.position[key] !== "number") throw new Error(`position.${key} for "${element.id}" must be a number`);
+      const pos = element.position                                      ;
+      for (const key of ["c", "r", "w", "h"]) if (typeof pos[key] !== "number") throw new Error(`position.${key} for "${element.id}" must be a number`);
       if (element.grid) validateGrid(element.grid, `grid for "${element.id}"`);
     }
   });
+  const typedElements = elements             ;
 
-  const elementMap = new Map(elements.map(e => [e.id, e]));
-  elements.forEach(element => {
+  const elementMap = new Map                 (typedElements.map(e => [e.id, e]));
+  typedElements.forEach(element => {
     if (element.parent) {
       const parent = elementMap.get(element.parent);
       if (!parent) throw new Error(`Element "${element.id}" references missing parent "${element.parent}"`);
       if (!parent.grid) throw new Error(`Parent "${element.parent}" needs a grid for child "${element.id}"`);
-      let cursor = parent;
+      let cursor                      = parent;
       while (cursor?.parent) {
         if (cursor.parent === element.id) throw new Error(`Parent cycle detected at "${element.id}"`);
         cursor = elementMap.get(cursor.parent);
@@ -2958,8 +3028,8 @@ function validateModel(model) {
     }
   });
 
-  elements.filter(e => e.kind === "badge").forEach(e => {
-    const target = typeof e.target === "string" ? e.target : e.target.id;
+  typedElements.filter(e => e.kind === "badge").forEach(e => {
+    const target = typeof e.target === "string" ? e.target : e.target .id;
     if (!ids.has(target)) throw new Error(`Badge "${e.id}" references missing target "${target}"`);
   });
 
@@ -2970,12 +3040,12 @@ function validateModel(model) {
   const connections = model.connections || [];
   if (!Array.isArray(connections)) throw new Error("connections must be an array");
   connections.forEach((connection, index) => {
-    for (const end of ["from", "to"]) {
+    for (const end of ["from", "to"]         ) {
       object(connection[end], `connections[${index}].${end}`);
       if (!ids.has(connection[end].element)) throw new Error(`Connection ${index + 1} references missing element "${connection[end].element}"`);
     }
   });
-  return { ...model, connections, elements, elementMap };
+  return { ...model, canvas: model.canvas          , grid: model.grid        , connections, elements: typedElements, elementMap };
 }
 
     Object.assign(module.exports, { validateModel, KINDS });

@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 import path from "node:path";
 import { routeConnections } from "../src/avoidRouting.js";
 import { resolveDocument } from "../src/areas.js";
-import { autoAnchor } from "../src/ports.js";
+import { autoAnchor } from "../src/ports.ts";
 import { widenCorridors, assignCorridorTracks } from "../src/corridors.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -225,7 +225,7 @@ test("real complex diagram: no connection cuts through an unrelated element (exa
 // exercise any of those): nudging (enabled so unrelated overlapping
 // connections stay visually distinguishable, see docs/ROUTING.md) shifted a
 // connector's final attachment point a couple of px closer to its corner
-// than src/ports.js's autoAnchor had placed it, inside the 12px radius.
+// than src/ports.ts's autoAnchor had placed it, inside the 12px radius.
 test("real complex diagram: no connection lands within a corner's rounding radius (examples/aws-reference.kaavandinho.json)", async () => {
   const CORNER_RADIUS = 12;
   const resolved = widenCorridors(resolveDocument(JSON.parse(readFileSync(path.join(here, "..", "examples", "aws-reference.kaavandinho.json"), "utf8"))));

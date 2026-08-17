@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { findCorridors, widenCorridors, assignCorridorTracks } from "../src/corridors.js";
-import { autoAnchor } from "../src/ports.js";
+import { autoAnchor } from "../src/ports.ts";
 
 // A minimal resolveDocument()-shaped object: two side-by-side sibling
 // areas ("left", "right") each with one element, connected by `n`

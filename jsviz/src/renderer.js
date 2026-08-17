@@ -1,11 +1,11 @@
-import { createLayout } from "./layout.js";
+import { createLayout } from "./layout.ts";
 import { orthogonalPath, round } from "./router.ts";
-import { autoAnchor } from "./ports.js";
+import { autoAnchor } from "./ports.ts";
 import { h, text } from "./vdom.ts";
 import { wrapLines } from "./textMetrics.ts";
 import { routeConnections } from "./avoidRouting.js";
 import { layoutWithElk, layoutWithElkHierarchy, layoutWithElkPartitions } from "./elkLayout.js";
-import { computeBridges, pathWithBridges } from "./crossings.js";
+import { computeBridges, pathWithBridges } from "./crossings.ts";
 import { widenCorridors, assignCorridorTracks } from "./corridors.js";
 
 const BRIDGE_RADIUS = 6;
@@ -367,7 +367,7 @@ function pathFromPoints(points) {
 // Shared by every render*Diagram function: computes crossing bridges once
 // across the whole set of routed connections (document/z-order - later
 // entries are drawn on top and bridge over earlier ones, see
-// src/crossings.js), then draws every connection. `items[].routedPoints`
+// src/crossings.ts), then draws every connection. `items[].routedPoints`
 // may be absent/empty (falls back to orthogonalPath, no bridges - the stub
 // router's paths aren't real polylines to cross-check against).
 function drawRoutedConnections(items) {

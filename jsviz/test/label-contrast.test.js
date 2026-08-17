@@ -6,7 +6,7 @@
 // color was nearly unreadable.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { validateModel } from "../src/model.js";
+import { validateModel } from "../src/model.ts";
 import { renderDiagram } from "../src/renderer.js";
 import { serialize } from "../src/vdom.ts";
 

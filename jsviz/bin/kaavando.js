@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { readFile, writeFile } from "node:fs/promises";
-import { validateModel } from "../src/model.js";
+import { validateModel } from "../src/model.ts";
 import { resolveDocument } from "../src/areas.js";
 import { renderDiagram, renderResolvedDiagram } from "../src/renderer.js";
 import { serialize } from "../src/vdom.ts";

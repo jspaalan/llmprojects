@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createLayout } from "../src/layout.js";
+import { createLayout } from "../src/layout.ts";
 import { orthogonalPath } from "../src/router.ts";
 
 const model = () => ({

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { validateModel } from "../src/model.js";
+import { validateModel } from "../src/model.ts";
 
 const base = () => ({
   canvas: { width: 1200, height: 720 },

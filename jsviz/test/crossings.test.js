@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { computeBridges, pathWithBridges } from "../src/crossings.js";
+import { computeBridges, pathWithBridges } from "../src/crossings.ts";
 
 test("two crossing connections: only the later (on top) one gets a bridge", () => {
   const horizontal = { key: "h", points: [{ x: 0, y: 50 }, { x: 100, y: 50 }] };

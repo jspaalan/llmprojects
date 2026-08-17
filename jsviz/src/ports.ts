@@ -12,7 +12,10 @@
 // the other endpoint (compare the vector between box centers against its
 // dominant axis) - the same simple heuristic a person sketching an
 // architecture diagram by hand would use without thinking about it.
-export function pickSide(fromBox, toBox) {
+import type { Rect } from "./layout.ts";
+import type { Point, Side } from "./router.ts";
+
+export function pickSide(fromBox: Rect, toBox: Rect): Side {
   const dx = (toBox.x + toBox.width / 2) - (fromBox.x + fromBox.width / 2);
   const dy = (toBox.y + toBox.height / 2) - (fromBox.y + fromBox.height / 2);
   if (Math.abs(dx) >= Math.abs(dy)) return dx >= 0 ? "right" : "left";
@@ -40,7 +43,7 @@ export const CORNER_MARGIN = 20;
 // sits well off to one side, the same shortcut a person sketching this by
 // hand would take by eye. Falls back to the exact midpoint when there's no
 // `otherBox` to aim at (e.g. a bare fixed point with nothing to align to).
-function slideFraction(sideLength, ownStart, otherCenter) {
+function slideFraction(sideLength: number, ownStart: number, otherCenter: number): number {
   const margin = Math.min(CORNER_MARGIN, sideLength / 3);
   const target = Math.min(Math.max(otherCenter, ownStart + margin), ownStart + sideLength - margin);
   return (target - ownStart) / sideLength;
@@ -48,7 +51,7 @@ function slideFraction(sideLength, ownStart, otherCenter) {
 
 // The point on a box's given side, `t` (0..1) of the way along it - t=0.5 is
 // the midpoint `sidePoint` used to return unconditionally; see `autoAnchor`.
-function sidePointAt(box, side, t) {
+function sidePointAt(box: Rect, side: Side, t: number): Point {
   switch (side) {
     case "top": return { x: box.x + box.width * t, y: box.y };
     case "bottom": return { x: box.x + box.width * t, y: box.y + box.height };
@@ -58,16 +61,18 @@ function sidePointAt(box, side, t) {
 }
 
 // The midpoint of a box's given side, in absolute canvas px.
-export function sidePoint(box, side) {
+export function sidePoint(box: Rect, side: Side): Point {
   return sidePointAt(box, side, 0.5);
 }
+
+export interface Anchor { side: Side; point: Point; t: number }
 
 // The side, point and side-relative offset (`t`, 0..1) a connection should
 // leave `fromBox` at, heading toward `toBox` - see `slideFraction` for why
 // this isn't always the side's exact midpoint. `t` is exposed alongside
 // `point` because avoidRouting.js's libavoid pins are addressed
 // proportionally, not by absolute px.
-export function autoAnchor(fromBox, toBox) {
+export function autoAnchor(fromBox: Rect, toBox: Rect): Anchor {
   const side = pickSide(fromBox, toBox);
   const horizontal = side === "top" || side === "bottom";
   const t = horizontal
