@@ -38,10 +38,10 @@
 // any current fixture, see known-products.json's assets).
 import metricsData from "./fonts/inter/metrics.json" with { type: "json" };
 
-const CHAR_WIDTH_EM = metricsData.metrics;
+const CHAR_WIDTH_EM: Record<string, number> = metricsData.metrics;
 const FALLBACK_WIDTH_EM = 0.56;
 
-function charWidthEm(ch) {
+function charWidthEm(ch: string): number {
   return CHAR_WIDTH_EM[ch] ?? FALLBACK_WIDTH_EM;
 }
 
@@ -55,13 +55,13 @@ export const LINE_HEIGHT_EM = 1.4;
 export const DEFAULT_MAX_LINES = 4;
 export const DEFAULT_ELLIPSIS = "…";
 
-export function measureTextWidth(text, fontSize) {
+export function measureTextWidth(text: string, fontSize: number): number {
   let sumEm = 0;
   for (const ch of text) sumEm += charWidthEm(ch);
   return sumEm * fontSize;
 }
 
-function fitsWidth(text, fontSize, maxWidthPx) {
+function fitsWidth(text: string, fontSize: number, maxWidthPx: number): boolean {
   return measureTextWidth(text, fontSize) <= maxWidthPx;
 }
 
@@ -71,8 +71,8 @@ function fitsWidth(text, fontSize, maxWidthPx) {
 // small even for one character still gets that one character, rather than
 // looping forever) - callers with a pathologically small maxWidthPx get a
 // very tall, very literal wrap rather than a silent hang.
-function forceBreakWord(word, fontSize, maxWidthPx) {
-  const chunks = [];
+function forceBreakWord(word: string, fontSize: number, maxWidthPx: number): string[] {
+  const chunks: string[] = [];
   let rest = word;
   while (rest.length > 0) {
     let take = rest.length;
@@ -83,13 +83,30 @@ function forceBreakWord(word, fontSize, maxWidthPx) {
   return chunks;
 }
 
+export interface WrapTextOptions {
+  fontSize: number;
+  maxWidthPx: number;
+  maxLines?: number;
+  ellipsis?: string;
+}
+
+export interface WrappedText {
+  lines: string[];
+  width: number;
+  height: number;
+  truncated: boolean;
+}
+
 // Greedy word-wrap with a hard line cap and "…" truncation of whatever
-// doesn't fit (this module's whole reason to exist). Returns
-// { lines: string[], width, height, truncated }: `width`/`height` are the
-// wrapped block's own measured box (width = widest produced line; height =
-// lines.length * fontSize * LINE_HEIGHT_EM); `truncated` is true iff real
-// content was cut off (not merely wrapped).
-export function wrapText(text, options) {
+// doesn't fit (this module's whole reason to exist). `width`/`height` are
+// the wrapped block's own measured box (width = widest produced line;
+// height = lines.length * fontSize * LINE_HEIGHT_EM); `truncated` is true
+// iff real content was cut off (not merely wrapped) - shared/text-area.ts
+// is the layer that turns this boolean into a real "grow, then truncate,
+// then offer a hover popup" policy; this function only ever wraps against
+// ONE fixed maxWidthPx/maxLines budget, it has no notion of "try again
+// bigger".
+export function wrapText(text: string, options: WrapTextOptions): WrappedText {
   const {
     fontSize,
     maxWidthPx,
@@ -98,7 +115,7 @@ export function wrapText(text, options) {
   } = options;
 
   const words = text.split(/\s+/).filter(Boolean);
-  const lines = [];
+  const lines: string[] = [];
   let current = "";
   let truncated = false;
 
@@ -142,7 +159,7 @@ export function wrapText(text, options) {
 // `line + ellipsis` fits within maxWidthPx. The ellipsis itself always gets
 // to keep its own room - a truncated line that itself still overflows would
 // just move this module's bug into its own fallback path.
-function truncateWithEllipsis(line, fontSize, maxWidthPx, ellipsis) {
+function truncateWithEllipsis(line: string, fontSize: number, maxWidthPx: number, ellipsis: string): string {
   if (fitsWidth(line + ellipsis, fontSize, maxWidthPx)) return line + ellipsis;
   const lastSpace = line.lastIndexOf(" ");
   let candidate = lastSpace > 0 ? line.slice(0, lastSpace) : line;

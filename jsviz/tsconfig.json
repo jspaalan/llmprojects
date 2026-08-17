@@ -1,0 +1,40 @@
+{
+  // Mirrors dialect-catalog/tsconfig.json's own reasoning - see that
+  // file's comments for the full "why" of every option below (Node 25's
+  // native, unflagged type-stripping; allowImportingTsExtensions matching
+  // what Node's own resolver actually requires at runtime; allowJs+
+  // checkJs:false as the incremental-migration bridge).
+  //
+  // ONE real difference from dialect-catalog: this package also has
+  // tools/build-bundle.js, a hand-rolled regex bundler that turns app.js's
+  // ESM import graph into one classic <script> for the file://-loadable
+  // standalone demo (jsviz/docs/STANDALONE.md). Browsers cannot strip
+  // types the way Node does - once any src/**/*.ts file exists, the
+  // bundler needs an actual `tsc`/esbuild EMIT step in front of it
+  // (either: compile .ts -> .js first, keep the existing regex bundler
+  // unchanged; or replace the whole hand-rolled bundler with esbuild,
+  // which understands TS and bundling natively). Deliberately NOT decided
+  // or built here - noEmit:true below means this tsconfig is pure
+  // type-checking for now (`node --test`/`bin/kaavando.js` both run .ts
+  // directly, same as dialect-catalog), and the bundler question stays
+  // open until src/** actually starts migrating file by file.
+  "compilerOptions": {
+    "target": "esnext",
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    "lib": ["esnext"],
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "allowJs": true,
+    "checkJs": false,
+    "resolveJsonModule": true,
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "erasableSyntaxOnly": true,
+    "verbatimModuleSyntax": true,
+    "forceConsistentCasingInFileNames": true,
+    "skipLibCheck": true
+  },
+  "include": ["bin/**/*", "src/**/*", "app.js", "tools/**/*", "test/**/*"],
+  "exclude": ["node_modules", "**/node_modules", "dist"]
+}

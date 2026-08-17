@@ -4,7 +4,7 @@
 // tests).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { measureTextWidth, wrapText, LINE_HEIGHT_EM } from "../text-layout.js";
+import { measureTextWidth, wrapText, LINE_HEIGHT_EM } from "../text-layout.ts";
 
 const FONT_SIZE = 16;
 
@@ -48,7 +48,8 @@ test("content exceeding maxLines is truncated with an ellipsis, and truncated=tr
   const result = wrapText(text, { fontSize: FONT_SIZE, maxWidthPx: 60, maxLines: 2 });
   assert.equal(result.lines.length, 2);
   assert.equal(result.truncated, true);
-  assert.ok(result.lines[1].endsWith("…"), `expected the last line to end with an ellipsis, got "${result.lines[1]}"`);
+  const lastLine = result.lines[1];
+  assert.ok(lastLine !== undefined && lastLine.endsWith("…"), `expected the last line to end with an ellipsis, got "${lastLine}"`);
 });
 
 test("the truncated line (including its ellipsis) still fits within maxWidthPx - the ellipsis itself must never overflow", () => {
@@ -56,8 +57,10 @@ test("the truncated line (including its ellipsis) still fits within maxWidthPx -
   const maxWidthPx = 60;
   const result = wrapText(text, { fontSize: FONT_SIZE, maxWidthPx, maxLines: 1 });
   assert.equal(result.truncated, true);
-  const lastLineWidth = measureTextWidth(result.lines[0], FONT_SIZE);
-  assert.ok(lastLineWidth <= maxWidthPx + 0.001, `truncated line "${result.lines[0]}" (width ${lastLineWidth}) overflows maxWidthPx ${maxWidthPx}`);
+  const onlyLine = result.lines[0];
+  assert.ok(onlyLine !== undefined);
+  const lastLineWidth = measureTextWidth(onlyLine, FONT_SIZE);
+  assert.ok(lastLineWidth <= maxWidthPx + 0.001, `truncated line "${onlyLine}" (width ${lastLineWidth}) overflows maxWidthPx ${maxWidthPx}`);
 });
 
 test("truncation prefers breaking at the last whitespace boundary over cutting a word in half", () => {
@@ -66,7 +69,9 @@ test("truncation prefers breaking at the last whitespace boundary over cutting a
   const budget = measureTextWidth("one two three", FONT_SIZE) + measureTextWidth("…", FONT_SIZE) + 2;
   const result = wrapText("one two three four", { fontSize: FONT_SIZE, maxWidthPx: budget, maxLines: 1 });
   assert.equal(result.truncated, true);
-  assert.ok(!/\bfou…$/.test(result.lines[0]), `expected a whole-word truncation boundary, got "${result.lines[0]}"`);
+  const onlyLine = result.lines[0];
+  assert.ok(onlyLine !== undefined);
+  assert.ok(!/\bfou…$/.test(onlyLine), `expected a whole-word truncation boundary, got "${onlyLine}"`);
 });
 
 test("default maxLines is 4 when not specified", () => {

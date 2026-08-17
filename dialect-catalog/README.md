@@ -70,26 +70,56 @@ LAYOUT/RENDER code implementing that DSL should be built from these named primit
 reinventing an ad hoc shape per call site, which is what happened before this table existed (see
 the gap noted in the last row).
 
-| Term | Definition | Current implementation (`paired-partition-map`) |
+| Term | Definition | Canonical implementation |
 | --- | --- | --- |
-| **Resource** | A leaf content node: a `product` (icon reference) plus an optional `label`. The atomic "thing with an icon" that everything else in this table is built from. | `content.schema.json`'s `resource` def; `measureResource`/`measureInlineResource` in `layout.js`. |
-| **Icon** | The visual glyph standing for a resource's `product`. | **Not actually rasterized anywhere yet.** Every icon in every dialect is one solid-filled placeholder `<rect>` sized `iconSize × iconSize` (`assets/known-products.json` maps product -> display name only, no glyph). Real per-product pictograms are still out of scope for v0.1 (README's own "Post-v0.1 extensions" §3 note). |
-| **Label** | A resource's or container's text caption, real-font-metric-measured, optionally word-wrapped (`shared/text-layout.js`, `layoutProfile.textBounds`). | `measureText`/`measureWrappedText` in `measure.js`. |
-| **Inline arrangement** | Icon and label side by side on one row, vertically centered against whichever of the two is taller; rendered as two independent elements (own `<rect>` + own `<text>`). | `measureInlineIconLabel(iconSize, labelBox, spacing)` in `layout.js` - the one shared primitive every "side by side" case below is built from. |
-| **Stacked arrangement** | Icon-sized region above the label; the icon region and the label's background are the SAME single filled rect (label text painted on top of it, not beside a second element). | `measureResource`/`renderResource` in `layout.js`/`render-svg.js` - the older, v0.1-era path. |
-| **Icon-only** | Degenerate case of either arrangement with no `label`. | Works in both arrangements today (label branch is simply skipped). |
-| **Label-only** | Degenerate case with no icon at all - just a text box, no icon-sized rect drawn. | Only exists for **headers** (below): `measureAreaHeader`/`measureScopeHeader` fall back to a plain `labelBox` when `area.icon`/`scope.icon` is absent. A plain `resource` has no label-only mode - `iconSize` is always computed and always drawn, even for resources with no real icon asset. |
-| **Header** | An *inline* icon+label, corner-pinned flush (0px, no padding) at a container's own top-left corner - `headerX = boxX; headerY = boxY` exactly, not `boxX + cellPadding` (a bug fixed this session: the container's OWN content padding must never leak into where its own header sits). | `measureAreaHeader`/`measureScopeHeader` + `placeArea`'s `headerX`/`headerY`. Applies to `area` and `scope` only - `iconLabelLayout.{area,scope}` in `layout-profile.schema.json`. |
-| **Edge attachment** | A resource whose icon is centered exactly ON a container's own border line (half inside, half outside), with its label always pointing outward, away from the container's content. | `domain.scope.edgeAttachments` + `placeScopeEdgeAttachments` - currently only for `scope`'s left/right border. |
-| **Outside stack item** | A resource floating in its own column beside the partition grid, with no border relationship to anything - just a vertically stacked group, optionally inline. | `domain.outsideLeft`/`outsideRight` + `iconLabelLayout.outsideResource`. |
-| **Decoration** | A small corner badge attached to a container, positioned OUTSIDE that container's own content flow (doesn't affect its measured content size). | `area.decoration` (e.g. the "Network ACL" badge) - always stacked arrangement, fixed top-right corner. |
+| **Resource** | A leaf content node: a `product` (icon reference) plus an optional `label`. The atomic "thing with an icon" that everything else in this table is built from. | `content.schema.json`'s `resource` def. |
+| **Icon** | The visual glyph standing for a resource's `product`. | **Not actually rasterized anywhere yet.** Every icon in every dialect is one solid-filled placeholder `<rect>` sized `iconSize × iconSize` (`assets/known-products.json` maps product -> display name only, no glyph). Real per-product pictograms are still out of scope for v0.1. |
+| **TextArea** | The full decision ladder for "a string in a box": fits one line -> fits wrapped in the preferred box -> fits wrapped once the box grows to some allowed max -> doesn't fit even then, truncated with "…" and the full text kept for a hover popup (renderer-specific: SVG `<title>`, HTML `title=`, N/A for static raster). | `shared/text-area.ts`'s `resolveTextArea()` (types: `TextAreaBox`, `TextAreaResult`), composing `shared/text-layout.ts`'s `wrapText()` for the actual wrap/truncate mechanics. Wired into both dialects' `measure.js` (`measureText`/`measureWrappedText`) as of the TypeScript migration (2026-08-17) - live in the render pipeline, not a standalone demo. |
+| **IconLabelBlock** | ONE icon plus an optional **TextArea**, in one of three arrangements (`"beside"`, `"icon-above-label"`, `"label-above-icon"`), inside an optional bordered/padded frame. | `shared/icon-label-block.ts`'s `resolveIconLabelBlock()` (types: `IconLabelArrangement`, `IconLabelBorder`, `IconLabelBlockBox`, `IconLabelBlockLayout`). **Not yet wired into `layout.js`** - see the migration note below; `layout.js` still has its own pre-existing `measureInlineIconLabel`/`measureResource` doing equivalent-but-untyped work. |
+| **Beside arrangement** (was "inline") | Icon and label side by side, icon flush at the leading edge, vertically centered against whichever of the two is taller. | `IconLabelBlock` with `arrangement: "beside"`. Pre-migration equivalent still live in `layout.js`: `measureInlineIconLabel(iconSize, labelBox, spacing)`. |
+| **Icon-above-label / label-above-icon arrangements** (was "stacked") | Icon and label stacked vertically, both horizontally centered against whichever is wider. **New, not yet used by any dialect content** - the old "stacked" behavior (icon region and label sharing ONE rect stretched to the label's own width, no real icon/label separation) was a bug, not a third arrangement worth keeping; see the "EC2 instances (Web)" diagnosis below. | `IconLabelBlock` with `arrangement: "icon-above-label"` / `"label-above-icon"`. |
+| **Icon-only** | An `IconLabelBlock` with no `label`. | `resolveIconLabelBlock({ ..., label: undefined })` -> `result.label === null`. |
+| **Header** | An `IconLabelBlock` corner-pinned flush (0px, no padding) at a container's own top-left corner - `headerX = boxX; headerY = boxY` exactly, not `boxX + cellPadding` (a bug fixed 2026-08-16: the container's OWN content padding must never leak into where its own header sits). | `measureAreaHeader`/`measureScopeHeader` + `placeArea`'s `headerX`/`headerY` in `layout.js` (pre-migration; not yet expressed as an `IconLabelBlock` call). Applies to `area` and `scope` only - `iconLabelLayout.{area,scope}` in `layout-profile.schema.json`. |
+| **Edge attachment** | A resource whose icon is centered exactly ON a container's own border line (half inside, half outside), with its label always pointing outward, away from the container's content. | `domain.scope.edgeAttachments` + `placeScopeEdgeAttachments` in `layout.js` - currently only for `scope`'s left/right border. |
+| **Outside stack item** | A resource floating in its own column beside the partition grid, with no border relationship to anything - just a vertically stacked group, optionally an `IconLabelBlock`. | `domain.outsideLeft`/`outsideRight` + `iconLabelLayout.outsideResource`. |
+| **Decoration** | A small corner badge attached to a container, positioned OUTSIDE that container's own content flow (doesn't affect its measured content size). | `area.decoration` (e.g. the "Network ACL" badge) - always the old stacked-rect path, fixed top-right corner. |
 
-**Known gap, not yet fixed:** `iconLabelLayout` only offers an `"inline"` option for `area`,
-`outsideResource`, and `scope` - there is no way to opt a plain in-cell `resource` (e.g. "EC2
-instances (Web)") into the inline arrangement. Every in-cell/center/crosscut-decoration/outward
-resource is still stuck on the stacked arrangement's one-rect-for-everything rendering, which is
-why those boxes currently render as one solid-colored block with no icon distinguishable from the
-label's background (diagnosed in chat 2026-08-16, not yet fixed in code).
+**Migration status (2026-08-17):** `shared/text-area.ts` and `shared/icon-label-block.ts` are the
+new canonical, typed, fully-tested implementations of **TextArea** and **IconLabelBlock** (see
+`shared/test/text-area.test.ts`, `shared/test/icon-label-block.test.ts` - one test per ladder tier/
+arrangement). `TextArea` is already load-bearing in production: both dialects' `measure.js` call
+`resolveTextArea()` under the hood, with `measureText`/`measureWrappedText` kept as thin
+shape-adapters so `layout.js` didn't need to change. `IconLabelBlock` exists and is fully tested
+standalone, but **`layout.js` has not been switched over yet** - `measureInlineIconLabel`/
+`measureResource`/`placeArea`'s own header-placement math are still the untyped, pre-migration
+code actually running. This is the next concrete step (see "TypeScript migration" below), and it
+is exactly what would finally fix the still-open bug this table flagged before this migration
+started: a plain in-cell resource (e.g. "EC2 instances (Web)") has no inline/arrangement option at
+all today and renders as one solid stacked-rect box with no separable icon - switching `layout.js`
+to `IconLabelBlock` gives every element type all three arrangements for free, instead of bolting a
+fourth ad hoc case onto `measureResource`.
+
+## TypeScript migration (started 2026-08-17)
+
+Both `dialect-catalog` and `jsviz` now have a `tsconfig.json` + `npm run typecheck` (`tsc
+--noEmit`). Node 25's own unflagged type-stripping means `.ts` files run directly - `node --test`
+already discovers `.test.ts` files with no config change, and neither package needed a build step
+added just to keep testing/running working. `allowJs`+`checkJs:false` is the incremental bridge:
+every `.js` file still gets parsed (so a `.ts` file importing one gets real inferred types, not
+`any`), but nothing is required to convert or pass strict checks yet - migration proceeds file by
+file, per the designer's own choice of approach. `allowImportingTsExtensions` matches what Node's
+resolver actually requires at runtime (verified empirically: a relative import needs a literal
+`.ts` specifier to reach a `.ts` file - there is no `.js`-request-resolves-to-`.ts` remapping the
+way bundler-oriented tooling sometimes provides), so `tsc`'s idea of what's importable never drifts
+from what actually executes. `erasableSyntaxOnly` keeps the accepted TS syntax scoped to exactly
+what Node's stripper can erase (no `enum`, no parameter properties, ...).
+
+Converted so far: `shared/text-layout.ts` (in place, its existing tests moved to `.test.ts`
+unchanged in behavior), plus the two new modules above. `jsviz` has tooling parity but zero
+converted files yet - its own extra wrinkle is `tools/build-bundle.js`, a hand-rolled regex bundler
+for the file://-loadable standalone demo, which will need an actual compile-to-JS step (or a
+replacement, e.g. esbuild) once any `src/**/*.ts` file exists there, since browsers can't strip
+types the way Node does. Not yet decided; not blocking today's work.
 
 ## Status
 

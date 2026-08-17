@@ -1,0 +1,44 @@
+{
+  // Node 25 runs .ts files directly (unflagged type-stripping) - no build
+  // step for this package. tsc's own job here is ONLY type-checking
+  // ("npm run typecheck"), never emit - noEmit below.
+  //
+  // allowJs+checkJs:false is the incremental-migration bridge: every
+  // existing .js file is still parsed (so a .ts file importing one gets
+  // real cross-file type inference, not `any`), but none of them are
+  // required to pass strict checks yet. A file opts into checking either
+  // by becoming .ts, or by adding a `// @ts-check` pragma at its own top
+  // while staying .js (see shared/README or CLAUDE.md once that migration
+  // note lands) - checkJs:false is a floor, not a ceiling per file.
+  "compilerOptions": {
+    "target": "esnext",
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    "lib": ["esnext"],
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "allowJs": true,
+    "checkJs": false,
+    "resolveJsonModule": true,
+    "noEmit": true,
+    // Node's runtime resolver has no TS-aware ".js"-means-".ts" remapping
+    // (verified empirically: `import "./mod.js"` fails when only mod.ts
+    // exists, `import "./mod.ts"` works) - so relative imports between .ts
+    // files here are written with a literal .ts specifier, matching
+    // exactly what actually executes. allowImportingTsExtensions requires
+    // noEmit (or emitDeclarationOnly) - both true here, so this stays a
+    // pure type-checking config, never a compiler.
+    "allowImportingTsExtensions": true,
+    // Only the TS syntax Node's own --experimental-strip-types (unflagged
+    // as of this Node version) can erase: no `enum`, no parameter
+    // properties, no non-ambient `namespace`/`module` blocks with runtime
+    // code. Keeps "what tsc accepts" and "what Node can actually run"
+    // from silently drifting apart as the migration grows.
+    "erasableSyntaxOnly": true,
+    "verbatimModuleSyntax": true,
+    "forceConsistentCasingInFileNames": true,
+    "skipLibCheck": true
+  },
+  "include": ["shared/**/*", "dialects/**/*"],
+  "exclude": ["node_modules", "**/node_modules", "**/dist", "**/visual-review"]
+}

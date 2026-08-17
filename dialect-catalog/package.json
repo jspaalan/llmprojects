@@ -6,13 +6,16 @@
   "description": "Prototype for doc/spec/llm_generated_diagram_dsl_system_brief.md's catalog-of-narrow-diagram-DSLs approach - see README.md.",
   "scripts": {
     "test": "node --test",
+    "typecheck": "tsc --noEmit",
     "golden:update": "node dialects/paired-partition-map/scripts/generate-golden.mjs",
     "compare:references": "node dialects/paired-partition-map/scripts/compare-references.mjs",
     "golden:update:domain-slices": "node dialects/domain-slices/scripts/generate-golden.mjs",
     "fonts:generate-metrics": "node shared/scripts/generate-font-metrics.mjs"
   },
   "devDependencies": {
+    "@types/node": "^26.2.0",
     "ajv": "^8.20.0",
-    "fontkit": "^2.0.4"
+    "fontkit": "^2.0.4",
+    "typescript": "^5.9.3"
   }
 }
