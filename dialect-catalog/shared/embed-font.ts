@@ -26,7 +26,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 // (shared/fonts/inter/SOURCE.md) rather than exposing an open-ended
 // font-embedding API that would need its own licensing review every time
 // a profile author picked a new `typography.family`.
-export function interFontFaceStyleTag() {
+export function interFontFaceStyleTag(): string {
   const woff2 = readFileSync(path.join(here, "fonts/inter/Inter-Regular-latin.woff2"));
   const base64 = woff2.toString("base64");
   return `<style>@font-face{font-family:"Inter";font-style:normal;font-weight:400;src:url(data:font/woff2;base64,${base64}) format("woff2");}</style>`;

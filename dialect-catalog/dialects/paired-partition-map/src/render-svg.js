@@ -7,7 +7,7 @@
 import { computeLayout } from "./layout.js";
 import { computedPropertiesFor, resolveValue } from "../../../shared/presentation.ts";
 import { resolveLength, DEFAULT_FONT_SIZE, LINE_HEIGHT_EM } from "./measure.ts";
-import { interFontFaceStyleTag } from "../../../shared/embed-font.js";
+import { interFontFaceStyleTag } from "../../../shared/embed-font.ts";
 
 function esc(value) {
   return String(value).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -246,7 +246,7 @@ export function renderSVGFromLayout(layout, presentation) {
   // SVG-CONTRACT.md's font-embedding addendum: exactly one <style> block,
   // first child of <svg>, containing exactly one @font-face rule - so the
   // rendered SVG's glyphs never depend on what's installed on the viewing
-  // machine (shared/embed-font.js's own header explains why).
+  // machine (shared/embed-font.ts's own header explains why).
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">\n${interFontFaceStyleTag()}\n${elements.join("\n")}\n</svg>\n`;
 }
 

@@ -1,5 +1,5 @@
 // Milestone 6: emits this dialect's own verified SVG subset (SVG-CONTRACT.md).
-// Reuses shared/presentation.ts and shared/embed-font.js directly - same
+// Reuses shared/presentation.ts and shared/embed-font.ts directly - same
 // font, same style-resolution mechanism as paired-partition-map, since both
 // are genuinely dialect-agnostic (see those modules' own headers).
 // src/svg-observer.js deliberately does NOT import anything from here
@@ -7,7 +7,7 @@
 import { computeLayout } from "./layout.js";
 import { computedPropertiesFor, resolveValue } from "../../../shared/presentation.ts";
 import { resolveLength, DEFAULT_FONT_SIZE, LINE_HEIGHT_EM } from "./measure.ts";
-import { interFontFaceStyleTag } from "../../../shared/embed-font.js";
+import { interFontFaceStyleTag } from "../../../shared/embed-font.ts";
 
 function esc(value) {
   return String(value).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");

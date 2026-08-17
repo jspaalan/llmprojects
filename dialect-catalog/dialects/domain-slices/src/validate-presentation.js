@@ -9,8 +9,8 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 import Ajv2020 from "ajv/dist/2020.js";
-import { diagnostic } from "../../../shared/diagnostics.js";
-import { closest } from "../../../shared/suggest.js";
+import { diagnostic } from "../../../shared/diagnostics.ts";
+import { closest } from "../../../shared/suggest.ts";
 import { collectFinalIds } from "./model-walk.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));

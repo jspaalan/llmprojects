@@ -23,7 +23,7 @@
 const ALLOWED_TAGS = new Set(["svg", "g", "rect", "text", "tspan", "style"]);
 const TAG_NAME_PATTERN = /<\/?([a-zA-Z][a-zA-Z0-9-]*)\b/g;
 const FORBIDDEN_ATTR_PATTERN = /\son\w+\s*=|transform\s*=/gi;
-// Exactly what shared/embed-font.js's interFontFaceStyleTag() produces -
+// Exactly what shared/embed-font.ts's interFontFaceStyleTag() produces -
 // one line, one @font-face rule, a data: URI src. Deliberately strict: this
 // is the only thing SVG-CONTRACT.md permits inside <style>, not "anything
 // that looks like a font-face."

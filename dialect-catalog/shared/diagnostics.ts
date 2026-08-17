@@ -8,6 +8,16 @@
 // syntax with real line:col is deferred, see the brief's own open question
 // on file syntax/extensions). A JSON Pointer is still exact and machine-
 // resolvable, just coarser than line:col.
-export function diagnostic(code, message, path, extra = {}) {
+export interface Diagnostic {
+  code: string;
+  message: string;
+  path: string;
+  invalidValue: unknown;
+  allowedAlternatives: unknown;
+  suggestion: string | null;
+  [key: string]: unknown;
+}
+
+export function diagnostic(code: string, message: string, path: string, extra: Partial<Diagnostic> = {}): Diagnostic {
   return { code, message, path, invalidValue: null, allowedAlternatives: null, suggestion: null, ...extra };
 }

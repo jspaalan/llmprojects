@@ -14,7 +14,7 @@
 // already uses for that project) without needing a Node-specific shim.
 //
 // Real per-character advance widths, read directly from the SAME font file
-// shared/embed-font.js embeds into every rendered SVG
+// shared/embed-font.ts embeds into every rendered SVG
 // (shared/scripts/generate-font-metrics.mjs generates this JSON from
 // shared/fonts/inter/Inter-Regular-latin.woff2 - see that script's own
 // header). This finally closes the loop the brief's own "Decisions that
