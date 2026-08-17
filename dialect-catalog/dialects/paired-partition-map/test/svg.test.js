@@ -1,7 +1,7 @@
 // Milestone 6 exit criterion: "Deliberately corrupting the final SVG
 // without changing the production scene model is detected by the
 // observer." src/svg-observer.ts is required to import nothing from
-// layout.js/presentation.js/render-svg.js/measure.js (hard constraint #9) -
+// layout.js/presentation.js/render-svg.ts/measure.js (hard constraint #9) -
 // checked directly below, not just asserted in a comment.
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -9,7 +9,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 import { computeLayout, flatten } from "../src/layout.ts";
-import { renderSVG, renderSVGFromLayout } from "../src/render-svg.js";
+import { renderSVG, renderSVGFromLayout } from "../src/render-svg.ts";
 import { observeSVG, validateSvgSubset, findOverlaps } from "../src/svg-observer.ts";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -19,8 +19,8 @@ const load = name => JSON.parse(readFileSync(path.join(root, "examples", name), 
 const layoutProfile = load("default.layout-profile.json");
 const presentation = load("aws-light.presentation.json");
 
-// render-svg.js rounds every coordinate to 3 decimal places (n() in
-// render-svg.js) before serializing; the unrounded computeLayout() value it
+// render-svg.ts rounds every coordinate to 3 decimal places (n() in
+// render-svg.ts) before serializing; the unrounded computeLayout() value it
 // came from can differ in the 13th decimal place from floating-point
 // arithmetic order alone. Round both sides the same way before comparing.
 const round3 = v => Math.round(v * 1000) / 1000;

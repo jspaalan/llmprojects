@@ -14,7 +14,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 import { computeLayout, flatten } from "../src/layout.ts";
-import { renderSVGFromLayout } from "../src/render-svg.js";
+import { renderSVGFromLayout } from "../src/render-svg.ts";
 import { observeSVG, findOverlaps } from "../src/svg-observer.ts";
 import { noOverlap } from "../src/predicates.js";
 
@@ -302,7 +302,7 @@ test("an outsideRight fixture with a single item (no width variance to expose th
 });
 
 // Third feedback round: v0.1 never rendered domain.scope.label at all, in
-// ANY mode - CONTRACT.md §2.11 always allowed the field, but render-svg.js
+// ANY mode - CONTRACT.md §2.11 always allowed the field, but render-svg.ts
 // simply never drew it. A scope is a cross-cutting container spanning BOTH
 // partitions (e.g. a VPC enclosing every Availability Zone), playing the
 // same "top-left icon+label header" role an area plays for one partition's

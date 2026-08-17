@@ -13,7 +13,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 import { computeLayout as computeVpcLayout } from "../../paired-partition-map/src/layout.ts";
-import { renderSVG as renderVpcSVG } from "../../paired-partition-map/src/render-svg.js";
+import { renderSVG as renderVpcSVG } from "../../paired-partition-map/src/render-svg.ts";
 import { renderSVG as renderDomainSlicesSVG } from "../src/render-svg.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));

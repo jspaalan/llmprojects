@@ -10,7 +10,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
-import { renderSVG } from "../src/render-svg.js";
+import { renderSVG } from "../src/render-svg.ts";
 import { observeSVG } from "../src/svg-observer.ts";
 import { equalPartitionWidth, rowCellsAligned, noOverlap, crosscutContainsMembers, scopeExcludesOutside } from "../src/predicates.js";
 

@@ -8,20 +8,25 @@ import { computeLayout } from "./layout.ts";
 import { computedPropertiesFor, resolveValue } from "../../../shared/presentation.ts";
 import { resolveLength, DEFAULT_FONT_SIZE, LINE_HEIGHT_EM } from "./measure.ts";
 import { interFontFaceStyleTag } from "../../../shared/embed-font.ts";
+import type { ContentDoc } from "./content-model.ts";
+import type { Layout, LayoutProfile, Box, HeaderIcon, PlacedLabel, IconLabelPlacedBox, EdgeAttachmentBox } from "./layout.ts";
+import type { PresentationDoc } from "../../../shared/presentation.ts";
 
-function esc(value) {
+interface Typography { family: string; size: number; color: string }
+
+function esc(value: unknown): string {
   return String(value).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 }
 
-function n(value) {
+function n(value: number): number {
   return Math.round(value * 1000) / 1000;
 }
 
-function bareId(id) {
+function bareId(id: string): string {
   return id.replace(/@(left|right)$/, "");
 }
 
-function resolveTypography(presentation) {
+function resolveTypography(presentation: PresentationDoc | null | undefined): Typography {
   const tokens = presentation?.tokens ?? {};
   const family = presentation?.typography?.family ?? "sans-serif";
   const size = presentation?.typography ? resolveLength(presentation.typography.size, tokens, DEFAULT_FONT_SIZE) : DEFAULT_FONT_SIZE;
@@ -43,11 +48,11 @@ function resolveTypography(presentation) {
 // presentation-profile.schema.json and the brief's own §8 example use), so
 // normalize it to `none` here at the SVG-serialization boundary rather than
 // asking every profile author to know this.
-function toSvgPaint(value) {
+function toSvgPaint(value: string): string {
   return value === "transparent" ? "none" : value;
 }
 
-function paintAttrs(selectorKind, variant, presentation) {
+function paintAttrs(selectorKind: string, variant: string | null | undefined, presentation: PresentationDoc | null | undefined): string {
   const props = computedPropertiesFor(selectorKind, variant, presentation);
   const fill = toSvgPaint(props.fill ?? "none");
   const stroke = toSvgPaint(props.borderColor ?? "none");
@@ -56,7 +61,7 @@ function paintAttrs(selectorKind, variant, presentation) {
   return `fill="${esc(fill)}" stroke="${esc(stroke)}" stroke-width="${esc(strokeWidth)}"${dash}`;
 }
 
-function rectTag(box, kind, variant, styleAttrs, row) {
+function rectTag(box: Box, kind: string, variant: string | null | undefined, styleAttrs: string, row?: string | null): string {
   const variantAttr = variant ? ` data-variant="${esc(variant)}"` : "";
   const rowAttr = row ? ` data-row="${esc(row)}"` : "";
   return `<rect id="${esc(box.id)}" data-kind="${esc(kind)}"${variantAttr}${rowAttr} x="${n(box.x)}" y="${n(box.y)}" width="${n(box.width)}" height="${n(box.height)}" ${styleAttrs} />`;
@@ -75,7 +80,7 @@ function rectTag(box, kind, variant, styleAttrs, row) {
 // scans into it for elements - it only validates the tag itself is in the
 // allowed set) - the id here exists purely for the SVG editor's own object
 // list, not for any test-facing contract.
-function groupTag(kind, id, children) {
+function groupTag(kind: string, id: string, children: string[]): string {
   return `<g id="${esc(id)}" data-kind="${esc(kind)}">${children.join("")}</g>`;
 }
 
@@ -110,7 +115,7 @@ function groupTag(kind, id, children) {
 // child tspan's explicit x overrides the parent's for that line's
 // positioning (SVG semantics), so this never disturbs the observer's
 // geometry contract.
-function textTag(id, kind, variant, labelBox, lines, typography, align = "start") {
+function textTag(id: string, kind: string, variant: string | null | undefined, labelBox: { x: number; y: number; width: number; height: number }, lines: string[], typography: Typography, align: "start" | "center" = "start"): string {
   const variantAttr = variant ? ` data-variant="${esc(variant)}"` : "";
   const tspanX = align === "center" ? labelBox.x + labelBox.width / 2 : labelBox.x;
   const anchor = align === "center" ? "middle" : "start";
@@ -137,23 +142,23 @@ function textTag(id, kind, variant, labelBox, lines, typography, align = "start"
 // overlaid near the bottom - a real bug (see layout.js's measureResource
 // for the full diagnosis): the "icon" wasn't actually icon-sized whenever
 // its label was wider.
-function renderIconLabelBox(box, presentation, typography, elements, defaultTextAlign) {
+function renderIconLabelBox(box: IconLabelPlacedBox, presentation: PresentationDoc | null | undefined, typography: Typography, elements: string[], defaultTextAlign: "start" | "center"): void {
   const variant = bareId(box.id);
   const icon = rectTag(box.headerIcon, box.headerIcon.kind, variant, paintAttrs("resource", variant, presentation));
   if (!box.labelBox) {
     elements.push(icon);
     return;
   }
-  const lines = box.labelBox.lines ?? [box.labelBox.text];
+  const lines = box.labelBox.lines ?? [box.labelBox.text ?? ""];
   const align = box.labelBox.align ?? defaultTextAlign;
   const label = textTag(`${box.id}-label`, "resource-label", variant, box.labelBox, lines, typography, align);
   elements.push(groupTag(box.headerIcon.kind, `${box.id}-group`, [icon, label]));
 }
 
-export function renderSVGFromLayout(layout, presentation) {
+export function renderSVGFromLayout(layout: Layout, presentation: PresentationDoc | null | undefined): string {
   const typography = resolveTypography(presentation);
   const textAlign = layout.resourceTextAlign ?? "start";
-  const elements = [];
+  const elements: string[] = [];
 
   elements.push(rectTag(layout.partitions.left, "partition", null, paintAttrs("partition", null, presentation)));
   elements.push(rectTag(layout.partitions.right, "partition", null, paintAttrs("partition", null, presentation)));
@@ -170,9 +175,9 @@ export function renderSVGFromLayout(layout, presentation) {
     // reason area-icon uses it: "scope" itself already governs the scope
     // frame's own big background/border, the wrong paint for a small icon).
     {
-      const parts = [];
+      const parts: string[] = [];
       if (layout.scope.headerIcon) parts.push(rectTag(layout.scope.headerIcon, "scope-icon", null, paintAttrs("resource", null, presentation)));
-      if (layout.scope.labelBox) parts.push(textTag("scope-label", "scope-label", null, layout.scope.labelBox, [layout.scope.labelBox.text], typography));
+      if (layout.scope.labelBox) parts.push(textTag("scope-label", "scope-label", null, layout.scope.labelBox, [layout.scope.labelBox.text ?? ""], typography));
       if (parts.length > 1) elements.push(groupTag("scope-header", "scope-header-group", parts));
       else elements.push(...parts);
     }
@@ -187,7 +192,7 @@ export function renderSVGFromLayout(layout, presentation) {
         elements.push(icon);
         continue;
       }
-      const lines = a.labelBox.lines ?? [a.labelBox.text];
+      const lines = a.labelBox.lines ?? [a.labelBox.text ?? ""];
       const label = textTag(`${a.id}-label`, "resource-label", variant, a.labelBox, lines, typography);
       elements.push(groupTag("scope-edge-attachment", `${a.id}-group`, [icon, label]));
     }
@@ -199,7 +204,7 @@ export function renderSVGFromLayout(layout, presentation) {
 
   for (const row of layout.rows) {
     for (const side of [row.left, row.right]) {
-      if (side.kind === "empty-cell") continue;
+      if (!("resources" in side)) continue;
       const variant = bareId(side.id);
       elements.push(rectTag(side, "area", variant, paintAttrs("area", variant, presentation), row.id));
       // layout-profile.schema.json's iconLabelLayout.area === "inline": an
@@ -213,9 +218,9 @@ export function renderSVGFromLayout(layout, presentation) {
       // resourceTextAlign - SVG-CONTRACT.md's alignment addendum: an area's
       // own header label, inline or not, is never centered.
       {
-        const parts = [];
+        const parts: string[] = [];
         if (side.headerIcon) parts.push(rectTag(side.headerIcon, "area-icon", variant, paintAttrs("resource", variant, presentation)));
-        if (side.labelBox) parts.push(textTag(`${side.id}-label`, "area-label", variant, side.labelBox, [side.label], typography));
+        if (side.labelBox) parts.push(textTag(`${side.id}-label`, "area-label", variant, side.labelBox, [side.label ?? ""], typography));
         if (parts.length > 1) elements.push(groupTag("area-header", `${side.id}-header-group`, parts));
         else elements.push(...parts);
       }
@@ -250,7 +255,7 @@ export function renderSVGFromLayout(layout, presentation) {
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">\n${interFontFaceStyleTag()}\n${elements.join("\n")}\n</svg>\n`;
 }
 
-export function renderSVG(content, layoutProfile, presentation) {
+export function renderSVG(content: ContentDoc, layoutProfile: LayoutProfile, presentation: PresentationDoc | null | undefined): string {
   const layout = computeLayout(content, layoutProfile, presentation);
   return renderSVGFromLayout(layout, presentation);
 }
