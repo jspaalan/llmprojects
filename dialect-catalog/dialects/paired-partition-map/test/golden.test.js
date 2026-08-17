@@ -27,7 +27,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 import { renderSVG } from "../src/render-svg.js";
-import { validateSvgSubset } from "../src/svg-observer.js";
+import { validateSvgSubset } from "../src/svg-observer.ts";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.join(here, "..");

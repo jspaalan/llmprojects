@@ -1,6 +1,6 @@
 // Milestone 6 exit criterion: "Deliberately corrupting the final SVG
 // without changing the production scene model is detected by the
-// observer." src/svg-observer.js is required to import nothing from
+// observer." src/svg-observer.ts is required to import nothing from
 // layout.js/presentation.js/render-svg.js/measure.js (hard constraint #9) -
 // checked directly below, not just asserted in a comment.
 import { test } from "node:test";
@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 import path from "node:path";
 import { computeLayout, flatten } from "../src/layout.js";
 import { renderSVG, renderSVGFromLayout } from "../src/render-svg.js";
-import { observeSVG, validateSvgSubset, findOverlaps } from "../src/svg-observer.js";
+import { observeSVG, validateSvgSubset, findOverlaps } from "../src/svg-observer.ts";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.join(here, "..");
@@ -78,7 +78,7 @@ test("area labels stay text-anchor=\"start\" regardless of the profile's resourc
 });
 
 // The parent <text>'s own x/data-width must keep meaning "box's left edge/width" even
-// when text-anchor="middle" - src/svg-observer.js's whole box model depends on this, and
+// when text-anchor="middle" - src/svg-observer.ts's whole box model depends on this, and
 // it's the reason centering is done via each <tspan>'s own x rather than the parent's.
 test("a centered resource label's own x/data-width still equal the label box's left edge/width, only its <tspan>s move", () => {
   const layout = computeLayout(load("reference-b.content.json"), layoutProfile, presentation);
@@ -103,13 +103,13 @@ test("dominant-baseline is never the misleadingly-named \"hanging\" keyword", ()
   assert.doesNotMatch(svg, /dominant-baseline="hanging"/);
 });
 
-test("src/svg-observer.js imports nothing from the production geometry modules (hard constraint #9)", () => {
-  const src = readFileSync(path.join(root, "src/svg-observer.js"), "utf8");
+test("src/svg-observer.ts imports nothing from the production geometry modules (hard constraint #9)", () => {
+  const src = readFileSync(path.join(root, "src/svg-observer.ts"), "utf8");
   const importSpecifiers = [...src.matchAll(/^\s*import\b.*?from\s+["']([^"']+)["']/gm)].map(m => m[1]);
   for (const forbidden of ["layout.js", "presentation.js", "render-svg.js", "measure.js", "model-walk.js"]) {
     assert.ok(
       !importSpecifiers.some(spec => spec.includes(forbidden)),
-      `svg-observer.js must not import ${forbidden} - it has to observe the SVG artifact independently (found imports: ${importSpecifiers.join(", ")})`
+      `svg-observer.ts must not import ${forbidden} - it has to observe the SVG artifact independently (found imports: ${importSpecifiers.join(", ")})`
     );
   }
 });

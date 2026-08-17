@@ -15,7 +15,7 @@ import path from "node:path";
 import { validateContent } from "../src/validate-content.js";
 import { computeLayout } from "../src/layout.js";
 import { renderSVG } from "../src/render-svg.js";
-import { observeSVG } from "../src/svg-observer.js";
+import { observeSVG } from "../src/svg-observer.ts";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.join(here, "..");

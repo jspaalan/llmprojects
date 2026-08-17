@@ -10,7 +10,7 @@ import { generateContent, shrink } from "../testlib/generators.js";
 import { validateContent } from "../src/validate-content.js";
 import { computeLayout, flatten } from "../src/layout.js";
 import { renderSVG } from "../src/render-svg.js";
-import { observeSVG } from "../src/svg-observer.js";
+import { observeSVG } from "../src/svg-observer.ts";
 import { equalPartitionWidth, rowCellsAligned, noOverlap } from "../src/predicates.js";
 import { geometryHash } from "../../../shared/presentation.ts";
 

@@ -11,7 +11,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 import { renderSVG } from "../src/render-svg.js";
-import { observeSVG } from "../src/svg-observer.js";
+import { observeSVG } from "../src/svg-observer.ts";
 import { equalPartitionWidth, rowCellsAligned, noOverlap, crosscutContainsMembers, scopeExcludesOutside } from "../src/predicates.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));

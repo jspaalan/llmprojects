@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 import { renderSVG } from "../src/render-svg.js";
-import { observeSVG, validateSvgSubset, findOverlaps } from "../src/svg-observer.js";
+import { observeSVG, validateSvgSubset, findOverlaps } from "../src/svg-observer.ts";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.join(here, "..");
@@ -14,8 +14,8 @@ const layoutProfile = load("default.layout-profile.json");
 const presentation = load("aws-light.presentation.json");
 const embeds = { vpc: { svg: "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"500\" height=\"600\"></svg>\n", width: 500, height: 600 } };
 
-test("src/svg-observer.js imports nothing from the production geometry modules (hard constraint #9)", () => {
-  const src = readFileSync(path.join(root, "src/svg-observer.js"), "utf8");
+test("src/svg-observer.ts imports nothing from the production geometry modules (hard constraint #9)", () => {
+  const src = readFileSync(path.join(root, "src/svg-observer.ts"), "utf8");
   const importSpecifiers = [...src.matchAll(/^\s*import\b.*?from\s+["']([^"']+)["']/gm)].map(m => m[1]);
   for (const forbidden of ["layout.js", "presentation.js", "render-svg.js", "measure.js"]) {
     assert.ok(!importSpecifiers.some(spec => spec.includes(forbidden)), `must not import ${forbidden}`);

@@ -15,7 +15,7 @@ import { fileURLToPath } from "node:url";
 import path from "node:path";
 import { computeLayout, flatten } from "../src/layout.js";
 import { renderSVGFromLayout } from "../src/render-svg.js";
-import { observeSVG, findOverlaps } from "../src/svg-observer.js";
+import { observeSVG, findOverlaps } from "../src/svg-observer.ts";
 import { noOverlap } from "../src/predicates.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
