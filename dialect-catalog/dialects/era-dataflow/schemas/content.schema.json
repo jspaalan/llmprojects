@@ -1,0 +1,120 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://kaavando.dev/schemas/era-dataflow/content-0.5.schema.json",
+  "title": "era-dataflow content v0.5",
+  "description": "Authored semantic content: a left-to-right sequence of eras, each an edge list. No coordinates, no colors - see CONTRACT.md. Deliberately edge-first: a node is never declared on its own, it is IMPLIED by appearing as some flow's from/to within its era (CONTRACT.md invariant 3) - one canonical form, no separate node list to keep in sync with the edges that reference it. `nodes` is metadata ONLY for ids that need non-default treatment, never a second place a node's existence is declared.",
+  "type": "object",
+  "required": ["dialect", "dialectVersion", "eras"],
+  "additionalProperties": false,
+  "properties": {
+    "dialect": { "const": "era-dataflow" },
+    "dialectVersion": { "const": "0.5" },
+    "title": { "type": "string", "minLength": 1 },
+    "eras": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 8,
+      "items": { "$ref": "#/$defs/era" }
+    }
+  },
+  "$defs": {
+    "nodeId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 60,
+      "description": "A node's id IS its display label (CONTRACT.md invariant 4) - no separate id/label pair. Scoped to its own era only; the same string in two different eras names two unrelated nodes UNLESS explicitly linked via a shared `nodes[id].track` (CONTRACT.md invariant 6)."
+    },
+    "note": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 3,
+      "description": "v0.3: a short numbered-reference badge tag (e.g. \"1\", \"12\", \"a\") drawn as a small high-contrast circle, meant to key into a companion table below the diagram (CONTRACT.md §5). Kept intentionally short - this is a reference key, not the annotation's own text."
+    },
+    "flow": {
+      "type": "object",
+      "required": ["from", "to", "messageType"],
+      "additionalProperties": false,
+      "properties": {
+        "from": { "$ref": "#/$defs/nodeId" },
+        "to": { "$ref": "#/$defs/nodeId" },
+        "messageType": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "The MessageType name, rendered as a TextArea label beside the flow arrow, never as its own box (CONTRACT.md invariant 8)."
+        },
+        "trigger": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "description": "v0.3: what causes this flow (e.g. \"manual\", \"scheduled (hourly)\") - a second, smaller/muted text line beneath messageType, never merged into it."
+        },
+        "note": { "$ref": "#/$defs/note" },
+        "status": {
+          "enum": ["changed", "retired"],
+          "description": "v0.4: a visual \"what changed this era\" marker for the flow's own arrow (CONTRACT.md §5). \"changed\" covers both a genuinely new flow and a modified one (red) - a flow has no separate \"new\" color the way a node does. \"retired\" dashes the line (mirrors a node's own retired treatment). Omitted = normal/unchanged rendering."
+        }
+      }
+    },
+    "nodeMeta": {
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "properties": {
+        "kind": {
+          "enum": ["system", "humanRole"],
+          "description": "Closed 2-entry palette selector (CONTRACT.md invariant 5). Defaults to \"system\" when omitted."
+        },
+        "track": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "Opt-in cross-era identity (CONTRACT.md invariant 6, v0.2): every node across every era sharing the same track value is pinned to the same row. Purely a layout hint - does NOT imply a cross-era flow or merge the nodes into one."
+        },
+        "stereotype": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 30,
+          "description": "v0.5: a UML-style '<<...>>' line rendered ABOVE the main label, e.g. '<<system>>' or '<<human role>>' (CONTRACT.md invariant 19). A third stacked text block, same mechanism as `sublabel` but above the main label instead of below. Not derived from `kind` automatically - author it explicitly when kind's own color (lost to v0.4's status channel) still needs to be legible as text. The guillemets/angle-brackets are the author's own text, not added by the renderer."
+        },
+        "sublabel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "A second, smaller text line under the node's own id/label (e.g. \"planning system\", \"new this era\")."
+        },
+        "status": {
+          "enum": ["new", "changed", "coexisting", "retired"],
+          "description": "A visual \"what changed this era\" marker (CONTRACT.md §5), driving the node's own FILL (v0.4 - not just its border). \"new\" (green) and \"changed\" (red) are visually distinct for a node, unlike a flow's own status. Omitted = normal/unchanged (grey) rendering."
+        },
+        "note": { "$ref": "#/$defs/note" }
+      }
+    },
+    "era": {
+      "type": "object",
+      "required": ["era", "flows"],
+      "additionalProperties": false,
+      "properties": {
+        "era": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "The era's display label, shown as this column's header."
+        },
+        "flows": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 20,
+          "items": { "$ref": "#/$defs/flow" }
+        },
+        "nodes": {
+          "type": "object",
+          "maxProperties": 20,
+          "propertyNames": { "$ref": "#/$defs/nodeId" },
+          "additionalProperties": { "$ref": "#/$defs/nodeMeta" },
+          "description": "Per-node metadata for this era, keyed by node id. Every key MUST also appear as some flow's from/to in this same era - validate-content.ts, not expressible in JSON Schema alone."
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "dialect": "era-dataflow",
+  "dialectVersion": "0.5",
+  "title": "Retirement demo - a legacy system being sunset",
+  "eras": [
+    {
+      "era": "Active",
+      "flows": [
+        { "from": "Reporting", "to": "Legacy Warehouse", "messageType": "nightly batch" }
+      ],
+      "nodes": {
+        "Reporting": { "track": "reporting" },
+        "Legacy Warehouse": { "track": "warehouse" }
+      }
+    },
+    {
+      "era": "Sunsetting",
+      "flows": [
+        { "from": "Reporting", "to": "Legacy Warehouse", "messageType": "final export" }
+      ],
+      "nodes": {
+        "Reporting": { "track": "reporting" },
+        "Legacy Warehouse": { "track": "warehouse", "sublabel": "scheduled for removal", "status": "retired" }
+      }
+    }
+  ]
+}

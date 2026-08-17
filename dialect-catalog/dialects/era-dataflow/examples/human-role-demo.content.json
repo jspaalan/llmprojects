@@ -1,0 +1,29 @@
+{
+  "dialect": "era-dataflow",
+  "dialectVersion": "0.5",
+  "title": "HumanRole demo - a manual approval step",
+  "eras": [
+    {
+      "era": "Before automation",
+      "flows": [
+        { "from": "Order intake system", "to": "Approver", "messageType": "approval request" },
+        { "from": "Approver", "to": "Fulfillment system", "messageType": "approved order" }
+      ],
+      "nodes": {
+        "Order intake system": { "track": "intake" },
+        "Approver": { "kind": "humanRole", "track": "approver" },
+        "Fulfillment system": { "track": "fulfillment" }
+      }
+    },
+    {
+      "era": "After automation",
+      "flows": [
+        { "from": "Order intake system", "to": "Fulfillment system", "messageType": "auto-approved order" }
+      ],
+      "nodes": {
+        "Order intake system": { "track": "intake" },
+        "Fulfillment system": { "track": "fulfillment", "sublabel": "approval step removed" }
+      }
+    }
+  ]
+}

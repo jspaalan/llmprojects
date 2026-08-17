@@ -1,0 +1,33 @@
+{
+  "dialect": "era-dataflow",
+  "dialectVersion": "0.5",
+  "title": "Annotated chain - left-aligned 1:1 flows, triggers, and reference badges",
+  "eras": [
+    {
+      "era": "Current state",
+      "flows": [
+        { "from": "Viriato", "to": "Mylly", "messageType": "ViriatoTimetableImporter", "trigger": "scheduled (nightly)", "note": "1" },
+        { "from": "Mylly", "to": "APS", "messageType": "Timetable/FULL (RailML over JMS)", "trigger": "on change" }
+      ],
+      "nodes": {
+        "Viriato": { "track": "source" },
+        "Mylly": { "track": "hub" },
+        "APS": { "track": "sink", "note": "2" }
+      }
+    },
+    {
+      "era": "Transition",
+      "flows": [
+        { "from": "Viriato", "to": "Mylly Data Hub", "messageType": "Viriato -> Data Hub (file import)", "trigger": "scheduled (nightly)", "status": "changed" },
+        { "from": "Mylly Data Hub", "to": "APS", "messageType": "Timetable/FULL (legacy, still live)", "status": "retired" },
+        { "from": "Mylly Data Hub", "to": "Suunta", "messageType": "Working timetable (MT003, EDA events)", "trigger": "event-driven", "status": "changed" }
+      ],
+      "nodes": {
+        "Viriato": { "track": "source", "sublabel": "integration changed", "status": "changed" },
+        "Mylly Data Hub": { "track": "hub", "sublabel": "new this era", "status": "new" },
+        "APS": { "track": "sink", "sublabel": "coexisting, being phased out", "status": "retired", "note": "2" },
+        "Suunta": { "track": "target", "sublabel": "new", "status": "new" }
+      }
+    }
+  ]
+}

@@ -1,0 +1,61 @@
+{
+  "dialect": "era-dataflow",
+  "dialectVersion": "0.5",
+  "title": "Vallu migration path",
+  "eras": [
+    {
+      "era": "Current state",
+      "flows": [
+        { "from": "Vallu v1", "to": "manual export/import v1", "messageType": "batch export" },
+        { "from": "manual export/import v1", "to": "current planning system", "messageType": "batch import" }
+      ],
+      "nodes": {
+        "Vallu v1": { "track": "vallu" },
+        "manual export/import v1": { "track": "bridge" },
+        "current planning system": { "track": "planning", "sublabel": "planning system" }
+      }
+    },
+    {
+      "era": "Introduce Data Hub Mylly",
+      "flows": [
+        { "from": "Vallu v2", "to": "Data Hub Mylly v1", "messageType": "batch export" },
+        { "from": "Data Hub Mylly v1", "to": "manual export/import v2", "messageType": "transformed export" },
+        { "from": "manual export/import v2", "to": "current planning system", "messageType": "batch import" }
+      ],
+      "nodes": {
+        "Vallu v2": { "track": "vallu" },
+        "Data Hub Mylly v1": { "track": "hub", "sublabel": "new this era", "status": "new" },
+        "manual export/import v2": { "track": "bridge" },
+        "current planning system": { "track": "planning", "sublabel": "planning system" }
+      }
+    },
+    {
+      "era": "Introduce Suunta",
+      "flows": [
+        { "from": "Vallu v2", "to": "Data Hub Mylly v2", "messageType": "batch export" },
+        { "from": "Data Hub Mylly v2", "to": "manual export/import v2", "messageType": "transformed export" },
+        { "from": "manual export/import v2", "to": "current planning system", "messageType": "batch import" },
+        { "from": "Data Hub Mylly v2", "to": "Suunta v1", "messageType": "realtime feed" }
+      ],
+      "nodes": {
+        "Vallu v2": { "track": "vallu" },
+        "Data Hub Mylly v2": { "track": "hub" },
+        "manual export/import v2": { "track": "bridge", "sublabel": "legacy, still live" },
+        "current planning system": { "track": "planning", "sublabel": "coexisting", "status": "coexisting" },
+        "Suunta v1": { "track": "suunta", "sublabel": "new", "status": "new" }
+      }
+    },
+    {
+      "era": "Final target state",
+      "flows": [
+        { "from": "Vallu v2", "to": "Data Hub Mylly v3", "messageType": "batch export" },
+        { "from": "Data Hub Mylly v3", "to": "Suunta v1", "messageType": "realtime feed" }
+      ],
+      "nodes": {
+        "Vallu v2": { "track": "vallu" },
+        "Data Hub Mylly v3": { "track": "hub" },
+        "Suunta v1": { "track": "suunta", "sublabel": "target planning system" }
+      }
+    }
+  ]
+}

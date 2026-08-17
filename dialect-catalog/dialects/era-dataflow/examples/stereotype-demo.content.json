@@ -1,0 +1,29 @@
+{
+  "dialect": "era-dataflow",
+  "dialectVersion": "0.5",
+  "title": "Stereotype demo - kind as text, now that v0.4 gave color to status",
+  "eras": [
+    {
+      "era": "Current state",
+      "flows": [
+        { "from": "Viriato", "to": "Mylly", "messageType": "ViriatoTimetableImporter", "trigger": "scheduled (nightly)" }
+      ],
+      "nodes": {
+        "Viriato": { "stereotype": "<<system>>", "track": "source" },
+        "Mylly": { "stereotype": "<<system>>", "track": "hub" }
+      }
+    },
+    {
+      "era": "Suunta target state",
+      "flows": [
+        { "from": "Viriato", "to": "Mylly Data Hub", "messageType": "Viriato -> Data Hub" },
+        { "from": "Planner", "to": "Mylly Data Hub", "messageType": "manual override", "trigger": "manual" }
+      ],
+      "nodes": {
+        "Viriato": { "stereotype": "<<system>>", "track": "source" },
+        "Mylly Data Hub": { "stereotype": "<<system>>", "track": "hub" },
+        "Planner": { "kind": "humanRole", "stereotype": "<<human role>>" }
+      }
+    }
+  ]
+}

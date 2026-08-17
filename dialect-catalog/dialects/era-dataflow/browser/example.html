@@ -1,0 +1,45 @@
+<!doctype html>
+<!--
+  Demonstrates the whole embedding recipe from browser/README.md: any
+  plain HTML page, opened directly via file:// (no server, no build
+  tooling of its own), can render an era-dataflow diagram with just this
+  one <script> tag plus a few lines of inline JS calling the global it
+  defines. Not a "demo browser" like jsviz/demo/ - this is deliberately
+  the SMALLEST possible standalone consumer, proving the bundle alone is
+  enough.
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>era-dataflow embed example</title>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 2rem; }
+    #diagram { border: 1px solid #ccc; overflow: auto; }
+    #diagram svg { display: block; }
+  </style>
+</head>
+<body>
+  <h1>era-dataflow, embedded in a plain page</h1>
+  <p>Rendered entirely client-side by <code>dist/embed.bundle.js</code> - no server, no build step.</p>
+  <div id="diagram">Rendering…</div>
+
+  <script src="../dist/embed.bundle.js"></script>
+  <script>
+    const content = {
+      dialect: "era-dataflow", dialectVersion: "0.2",
+      title: "Embedded example",
+      eras: [
+        {
+          era: "Before", flows: [{ from: "A", to: "B", messageType: "example" }],
+          nodes: { A: { track: "a" }, B: { track: "b" } }
+        },
+        {
+          era: "After", flows: [{ from: "A", to: "B", messageType: "example v2" }],
+          nodes: { A: { track: "a" }, B: { track: "b", status: "new" } }
+        }
+      ]
+    };
+    document.getElementById("diagram").innerHTML = EraDataflow.renderSvg(content);
+  </script>
+</body>
+</html>

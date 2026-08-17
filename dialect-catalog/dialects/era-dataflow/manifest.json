@@ -1,0 +1,35 @@
+{
+  "name": "era-dataflow",
+  "version": "0.5.0",
+  "status": "in-development",
+  "summary": "A left-to-right sequence of time-period 'eras', each an alternating-background column showing a small System/HumanRole graph connected by labeled MessageType flow arrows. v0.2 adds opt-in cross-era row alignment (track), a second text line (sublabel), and a new/coexisting/retired status treatment. v0.3 (real external usage feedback) adds left-aligned 1:1 flow arrows (fixing a label-truncation bug), a flow.trigger line, and numbered reference badges. v0.4 makes color a genuine status channel (grey=unchanged, green=new, red=changed, dashed=retired) driving a node's own fill directly, and extends status (changed/retired) to flows too. v0.5 adds nodes[id].stereotype, a UML-style '<<...>>' text line above the main label, as a text-based way to say what kind a node is now that v0.4 gave kind's own color away to status.",
+  "milestones": {
+    "1_visual_contract": "done",
+    "2_schema": "done",
+    "3_validator": "done (structural + core semantic checks; no product/asset registry needed, this dialect has none)",
+    "4_layout": "done (v0.2: two-pass track alignment; v0.3: 1:1 left-alignment, trigger, note badges; v0.4: status-driven fill/stroke resolution for both nodes and flows - see CONTRACT.md §3)",
+    "5_presentation": "deferred - fixed, hard-coded status-driven palette instead of an authorable profile; no evidenced need yet for a second palette (hard constraint #15). Note: kind (system/humanRole) no longer has its own color as of v0.4 - see CONTRACT.md §0.4's stated trade-off",
+    "6_svg_output_contract": "done",
+    "7_assertion_kernel": "deferred - no independent SVG observer/predicate suite yet",
+    "8_mutation_and_visual_tests": "deferred - no property/mutation/golden-pixel suite yet; schema-mutant + layout-geometry + rendered-SVG-structure tests only"
+  },
+  "references": [
+    "migration-path reference image (System-version evolution across 4 eras, provided directly by the designer, not checked into doc/spec/)",
+    "Party/System/HumanRole/MessageType meta-model reference image (provided directly by the designer; colors sampled 2026-08-17 with PIL - see CONTRACT.md)",
+    "a second LLM agent's track/instances[] design sketch + rendered mockup (provided by the designer 2026-08-17; reviewed and partially adopted for v0.2 - see CONTRACT.md §0.1)",
+    "CONSUMER-FEEDBACK.md - real external usage feedback (the VR-Suunta project); four of six items adopted for v0.3 - see CONTRACT.md §0.3",
+    "direct designer direction, 2026-08-17 (this session) - color as a status channel; see CONTRACT.md §0.4",
+    "direct designer direction, 2026-08-17 (same session, follow-up) - stereotype ('<<system>>'/'<<human role>>' text line), after an id-string-prefix approximation was tried and found not to wrap correctly; see CONTRACT.md §0.5"
+  ],
+  "contract": "CONTRACT.md",
+  "svgContract": "SVG-CONTRACT.md",
+  "schema": "schemas/content.schema.json",
+  "contentModel": "src/content-model.ts",
+  "validate": "src/validate-content.ts",
+  "layout": "src/layout.ts",
+  "presentation": "src/presentation.ts",
+  "render": "src/render-svg.ts",
+  "browserEmbed": "browser/embed.ts",
+  "browserEmbedBundle": "dist/embed.bundle.js",
+  "browserEmbedReadme": "browser/README.md"
+}
