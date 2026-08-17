@@ -4,7 +4,7 @@
 // reusable piece, not something implicitly coupled to this one dialect.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { inside, contains, intersects, disjoint, touches, clearance, leftOf, rightOf, above, below, alignedX, alignedY } from "../src/assertion-kernel.js";
+import { inside, contains, intersects, disjoint, touches, clearance, leftOf, rightOf, above, below, alignedX, alignedY } from "../src/assertion-kernel.ts";
 
 const box = (x, y, width, height) => ({ x, y, width, height });
 

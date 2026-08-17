@@ -11,7 +11,7 @@ import { validateContent } from "../src/validate-content.ts";
 import { computeLayout, flatten } from "../src/layout.ts";
 import { renderSVG } from "../src/render-svg.ts";
 import { observeSVG } from "../src/svg-observer.ts";
-import { equalPartitionWidth, rowCellsAligned, noOverlap } from "../src/predicates.js";
+import { equalPartitionWidth, rowCellsAligned, noOverlap } from "../src/predicates.ts";
 import { geometryHash } from "../../../shared/presentation.ts";
 
 const here = path.dirname(fileURLToPath(import.meta.url));

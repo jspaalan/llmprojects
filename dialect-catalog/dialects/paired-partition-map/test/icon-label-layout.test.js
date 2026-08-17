@@ -16,7 +16,7 @@ import path from "node:path";
 import { computeLayout, flatten } from "../src/layout.ts";
 import { renderSVGFromLayout } from "../src/render-svg.ts";
 import { observeSVG, findOverlaps } from "../src/svg-observer.ts";
-import { noOverlap } from "../src/predicates.js";
+import { noOverlap } from "../src/predicates.ts";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.join(here, "..");

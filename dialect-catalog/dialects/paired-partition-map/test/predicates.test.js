@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 import path from "node:path";
 import { renderSVG } from "../src/render-svg.ts";
 import { observeSVG } from "../src/svg-observer.ts";
-import { equalPartitionWidth, rowCellsAligned, noOverlap, crosscutContainsMembers, scopeExcludesOutside } from "../src/predicates.js";
+import { equalPartitionWidth, rowCellsAligned, noOverlap, crosscutContainsMembers, scopeExcludesOutside } from "../src/predicates.ts";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.join(here, "..");

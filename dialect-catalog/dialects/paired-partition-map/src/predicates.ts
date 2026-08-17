@@ -20,15 +20,19 @@
 // assertion-kernel.js and SVG-CONTRACT.md §0, none of it applies:
 // CONTRACT.md §5 excludes edges from this dialect entirely, so there is
 // nothing for those predicates to check. Not built, not silently skipped.
-import { selectById, selectByKind, inside, disjoint, alignedY } from "./assertion-kernel.js";
+import { selectById, selectByKind, inside, disjoint, alignedY } from "./assertion-kernel.ts";
+import type { Scene, SceneElement } from "./svg-observer.ts";
 
-function finding(code, message, elements) {
+export interface Finding { code: string; message: string; elementIds: string[]; boxes: { id: string; x: number; y: number; width: number; height: number }[] }
+export interface PredicateResult { pass: boolean; findings: Finding[] }
+
+function finding(code: string, message: string, elements: SceneElement[]): Finding {
   return { code, message, elementIds: elements.map(e => e.id), boxes: elements.map(e => ({ id: e.id, x: e.x, y: e.y, width: e.width, height: e.height })) };
 }
 
 // CONTRACT.md §2.3: "partition left and partition right MUST be
 // equal-width vertical containers."
-export function equalPartitionWidth(scene) {
+export function equalPartitionWidth(scene: Scene): PredicateResult {
   const left = selectById(scene, "partition-left");
   const right = selectById(scene, "partition-right");
   if (left.width !== right.width) {
@@ -43,15 +47,15 @@ export function equalPartitionWidth(scene) {
 // externally, so this predicate is self-contained given only a scene - see
 // SVG-CONTRACT.md's note on why a row with only one present side can't be
 // checked this way (there is no second box to compare against).
-export function rowCellsAligned(scene) {
+export function rowCellsAligned(scene: Scene): PredicateResult {
   const areas = selectByKind(scene, "area");
-  const byRow = new Map();
+  const byRow = new Map<string, SceneElement[]>();
   for (const area of areas) {
     if (!area.row) continue;
     if (!byRow.has(area.row)) byRow.set(area.row, []);
-    byRow.get(area.row).push(area);
+    byRow.get(area.row)!.push(area);
   }
-  const findings = [];
+  const findings: Finding[] = [];
   for (const [rowId, [a, b] = []] of byRow) {
     if (!a || !b) continue; // only one side present - CONTRACT.md §2.7, nothing to compare
     if (!alignedY(a, b) || a.height !== b.height) {
@@ -65,13 +69,14 @@ export function rowCellsAligned(scene) {
 // for CONTRACT.md's implicit "distinct areas/resources are disjoint"
 // invariant (the same check layout.test.js/svg.test.js each re-implemented
 // by hand before this predicate existed).
-export function noOverlap(scene, kinds) {
+export function noOverlap(scene: Scene, kinds: string[]): PredicateResult {
   const boxes = scene.elements.filter(e => kinds.includes(e.kind));
-  const findings = [];
+  const findings: Finding[] = [];
   for (let i = 0; i < boxes.length; i++) {
     for (let j = i + 1; j < boxes.length; j++) {
-      if (!disjoint(boxes[i], boxes[j])) {
-        findings.push(finding("KVD-GEOM-ILLEGAL-OVERLAP", `"${boxes[i].id}" and "${boxes[j].id}" overlap`, [boxes[i], boxes[j]]));
+      const a = boxes[i]!, b = boxes[j]!;
+      if (!disjoint(a, b)) {
+        findings.push(finding("KVD-GEOM-ILLEGAL-OVERLAP", `"${a.id}" and "${b.id}" overlap`, [a, b]));
       }
     }
   }
@@ -86,10 +91,10 @@ export function noOverlap(scene, kinds) {
 // no attribute for it) - consistent with the kernel's own "select by
 // stable ID" primitive rather than this predicate trying to infer
 // membership from geometry.
-export function crosscutContainsMembers(scene, crosscutId, memberElementIds) {
+export function crosscutContainsMembers(scene: Scene, crosscutId: string, memberElementIds: string[]): PredicateResult {
   const hull = selectById(scene, crosscutId);
   const members = memberElementIds.map(id => selectById(scene, id));
-  const findings = [];
+  const findings: Finding[] = [];
   for (const member of members) {
     if (!inside(member, hull)) {
       findings.push(finding("KVD-GEOM-CROSSCUT-MISSING-MEMBER", `crosscut "${crosscutId}" does not fully contain member "${member.id}"`, [hull, member]));
@@ -100,11 +105,11 @@ export function crosscutContainsMembers(scene, crosscutId, memberElementIds) {
 
 // CONTRACT.md §2.11: scope "MUST NOT enclose outside left/outside right
 // content."
-export function scopeExcludesOutside(scene) {
+export function scopeExcludesOutside(scene: Scene): PredicateResult {
   const scope = scene.elements.find(e => e.kind === "scope");
   if (!scope) return { pass: true, findings: [] }; // CONTRACT.md §2.11: scope MAY be absent
   const outsideItems = selectByKind(scene, "outside-resource");
-  const findings = [];
+  const findings: Finding[] = [];
   for (const item of outsideItems) {
     if (!disjoint(scope, item)) {
       findings.push(finding("KVD-GEOM-SCOPE-LEAKS-OUTSIDE", `scope encloses outside item "${item.id}", which CONTRACT.md §2.11 forbids`, [scope, item]));
