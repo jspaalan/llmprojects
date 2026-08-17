@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import path from "node:path";
 import Ajv2020 from "ajv/dist/2020.js";
 import { diagnostic } from "../../../shared/diagnostics.ts";
-import { collectFinalIds } from "./model-walk.js";
+import { collectFinalIds } from "./model-walk.ts";
 import { closest } from "../../../shared/suggest.ts";
 
 const here = path.dirname(fileURLToPath(import.meta.url));

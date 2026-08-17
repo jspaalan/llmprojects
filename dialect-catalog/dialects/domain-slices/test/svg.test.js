@@ -17,8 +17,13 @@ const embeds = { vpc: { svg: "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"
 test("src/svg-observer.ts imports nothing from the production geometry modules (hard constraint #9)", () => {
   const src = readFileSync(path.join(root, "src/svg-observer.ts"), "utf8");
   const importSpecifiers = [...src.matchAll(/^\s*import\b.*?from\s+["']([^"']+)["']/gm)].map(m => m[1]);
-  for (const forbidden of ["layout.js", "presentation.js", "render-svg.js", "measure.js"]) {
-    assert.ok(!importSpecifiers.some(spec => spec.includes(forbidden)), `must not import ${forbidden}`);
+  // Matched by basename, extension stripped - see paired-partition-map's
+  // own identical test for why (a hardcoded extension silently stops
+  // detecting a real violation once a module's own extension changes
+  // during the TypeScript migration).
+  const specBasenames = importSpecifiers.map(spec => spec.replace(/\.(js|ts)$/, "").split("/").pop());
+  for (const forbidden of ["layout", "presentation", "render-svg", "measure"]) {
+    assert.ok(!specBasenames.includes(forbidden), `must not import ${forbidden}`);
   }
 });
 

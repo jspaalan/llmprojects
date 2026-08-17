@@ -106,9 +106,16 @@ test("dominant-baseline is never the misleadingly-named \"hanging\" keyword", ()
 test("src/svg-observer.ts imports nothing from the production geometry modules (hard constraint #9)", () => {
   const src = readFileSync(path.join(root, "src/svg-observer.ts"), "utf8");
   const importSpecifiers = [...src.matchAll(/^\s*import\b.*?from\s+["']([^"']+)["']/gm)].map(m => m[1]);
-  for (const forbidden of ["layout.js", "presentation.js", "render-svg.js", "measure.js", "model-walk.js"]) {
+  // Matched by basename, extension stripped - the TypeScript migration is
+  // converting these one at a time (some are already .ts, some still .js),
+  // and a forbidden list hardcoded to one extension would silently stop
+  // detecting a real violation the moment a module's own extension changed
+  // out from under it (exactly the kind of gap a whole-suite "still green"
+  // check wouldn't surface - found while converting model-walk.ts).
+  const specBasenames = importSpecifiers.map(spec => spec.replace(/\.(js|ts)$/, "").split("/").pop());
+  for (const forbidden of ["layout", "presentation", "render-svg", "measure", "model-walk"]) {
     assert.ok(
-      !importSpecifiers.some(spec => spec.includes(forbidden)),
+      !specBasenames.includes(forbidden),
       `svg-observer.ts must not import ${forbidden} - it has to observe the SVG artifact independently (found imports: ${importSpecifiers.join(", ")})`
     );
   }
