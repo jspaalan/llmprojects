@@ -8,7 +8,7 @@
     if (!__cache[id]) { const module = { exports: {} }; __cache[id] = module; __modules[id](module); }
     return __cache[id].exports;
   }
-  console.log("[Kaavando] bundle fingerprint b200556737");
+  console.log("[Kaavando] bundle fingerprint 507e644d77");
   __define("app.js", function (module) {
 const { validateModel } = __require("src/model.ts");
 const { resolveDocument } = __require("src/areas.ts");
@@ -1440,7 +1440,7 @@ const { wrapLines } = __require("src/textMetrics.ts");
 const { routeConnections } = __require("src/avoidRouting.ts");
 const { layoutWithElk, layoutWithElkHierarchy, layoutWithElkPartitions } = __require("src/elkLayout.js");
 const { computeBridges, pathWithBridges } = __require("src/crossings.ts");
-const { widenCorridors, assignCorridorTracks } = __require("src/corridors.js");
+const { widenCorridors, assignCorridorTracks } = __require("src/corridors.ts");
 const BRIDGE_RADIUS = 6;
 
 const style = (value, fallback) => value == null ? fallback : value;
@@ -1521,7 +1521,7 @@ async function renderDiagram(model) {
 // offsets and connection waypoints are canvas px in v1 (see SPEC §6).
 async function renderResolvedDiagram(rawResolved) {
   // Widens the gap between two sibling areas when several connections need
-  // to share it as a corridor - see src/corridors.js and docs/ROUTING.md's
+  // to share it as a corridor - see src/corridors.ts and docs/ROUTING.md's
   // "Corridor widening". A no-op (same object back) for the common case of
   // no crowded corridors, so most diagrams are entirely unaffected; canvas
   // size only ever grows, and only when it actually needs to.
@@ -1542,7 +1542,7 @@ async function renderResolvedDiagram(rawResolved) {
   const obstacleIds = new Set([...boxes.keys()].filter(id => !frameIds.has(id) && !badgeIds.has(id)));
 
   // Spreads connections that share one (already widened) corridor across
-  // distinct tracks within it - see src/corridors.js's assignCorridorTracks.
+  // distinct tracks within it - see src/corridors.ts's assignCorridorTracks.
   const trackCheckpoints = assignCorridorTracks(resolved);
   const descriptors = resolved.connections.map((connection, index) => {
     const fromBox = boxes.get(connection.from.element), toBox = boxes.get(connection.to.element);
@@ -1708,7 +1708,7 @@ async function renderElkHierarchyComparisonDiagram(resolved) {
 // degenerate case is intentionally identical to renderResolvedDiagram
 // minus the area frames, not an error).
 async function renderElkPartitionedComparisonDiagram(rawResolved) {
-  // Same corridor-widening as renderResolvedDiagram (src/corridors.js) -
+  // Same corridor-widening as renderResolvedDiagram (src/corridors.ts) -
   // untagged elements keep their normal Kaavandinho position in this mode,
   // so the same cross-area-corridor crowding applies to them identically;
   // partition-tagged elements get overwritten by ELK below regardless, so
@@ -1957,7 +1957,7 @@ function drawBadge(element, boxes, layout) {
 
     Object.assign(module.exports, { renderDiagram, renderResolvedDiagram, renderElkComparisonDiagram, renderElkHierarchyComparisonDiagram, renderElkPartitionedComparisonDiagram });
   });
-  __define("src/corridors.js", function (module) {
+  __define("src/corridors.ts", function (module) {
 // Corridor widening (v1, direct-sibling-only - see docs/ROADMAP.md's
 // "Routing quality, round 2"). Leans entirely on an already-true structural
 // fact instead of inventing new machinery: because Kaavandinho's areas are
@@ -1982,14 +1982,16 @@ function drawBadge(element, boxes, layout) {
 
 const { SHAPE_BUFFER_DISTANCE } = __require("src/avoidRouting.ts");
 const { autoAnchor } = __require("src/ports.ts");
-const isRelated = (a, b) => a === b || a.startsWith(`${b}/`) || b.startsWith(`${a}/`);
+const isRelated = (a        , b        )          => a === b || a.startsWith(`${b}/`) || b.startsWith(`${a}/`);
 
-function commonAncestorSplit(pathA, pathB) {
+function commonAncestorSplit(pathA        , pathB        )                                     {
   const segA = pathA.split("/"), segB = pathB.split("/");
   let common = 0;
   while (common < segA.length - 1 && common < segB.length - 1 && segA[common] === segB[common]) common++;
   return { childA: segA.slice(0, common + 1).join("/"), childB: segB.slice(0, common + 1).join("/") };
 }
+
+                                                                                        
 
 // Is the strip of space between `a` and `b` (assuming they sit side by side
 // along `axis`) clear of every other area? `areaBoxes` is checked
@@ -1997,7 +1999,7 @@ function commonAncestorSplit(pathA, pathB) {
 // regardless of how deep `a`/`b` are nested; ancestors/descendants of
 // either are excluded since they geometrically enclose them by definition
 // and would otherwise always spuriously "sit in the gap".
-function clearGapBetween(axis, a, b, areaBoxes, excludePaths) {
+function clearGapBetween(axis      , a      , b      , areaBoxes                   , excludePaths             )             {
   const [near, far] = a[axis] <= b[axis] ? [a, b] : [b, a];
   const size = axis === "x" ? "width" : "height";
   const gapStart = near[axis] + near[size], gapEnd = far[axis];
@@ -2022,6 +2024,9 @@ function clearGapBetween(axis, a, b, areaBoxes, excludePaths) {
   return { gapStart, gapEnd, crossStart, crossEnd };
 }
 
+                                                                                            
+                                                                                                                              
+
 // One entry per (sibling pair) boundary that at least one connection
 // crosses: { axis, gapStart, gapEnd, crossStart, crossEnd, demand,
 // connections }. `connections` is `[{ key, connection }]` - the same `key`
@@ -2030,36 +2035,38 @@ function clearGapBetween(axis, a, b, areaBoxes, excludePaths) {
 // no clear, single-axis adjacency (multi-hop, diagonal placement, or one
 // endpoint with no `.area` - e.g. an overlay free element, or a connection
 // to a frame/whole area) are silently skipped, per v1's scope.
-function findCorridors(resolved) {
+function findCorridors(resolved                  )             {
   const areaOf = new Map(resolved.elements.map(el => [el.id, el.area]));
-  const byBoundary = new Map(); // "childA|childB" (sorted) -> { pathA, pathB, connections }
+  const byBoundary = new Map                                                    (); // "childA|childB" (sorted) -> { connections }
 
   resolved.connections.forEach((connection, index) => {
-    const pathA = areaOf.get(connection.from.element);
-    const pathB = areaOf.get(connection.to.element);
+    const pathA = connection.from ? areaOf.get(connection.from.element) : undefined;
+    const pathB = connection.to ? areaOf.get(connection.to.element) : undefined;
     if (!pathA || !pathB || pathA === pathB) return;
     const { childA, childB } = commonAncestorSplit(pathA, pathB);
     if (childA === childB) return; // one endpoint's area is an ancestor of the other's - not a sibling crossing
     const boundary = [childA, childB].sort().join("|");
     if (!byBoundary.has(boundary)) byBoundary.set(boundary, { connections: [] });
-    byBoundary.get(boundary).connections.push({ key: connection.id ?? index, connection });
+    byBoundary.get(boundary) .connections.push({ key: connection.id ?? index, connection });
   });
 
-  const corridors = [];
+  const corridors             = [];
   for (const [boundary, { connections }] of byBoundary) {
-    const [pathA, pathB] = boundary.split("|");
+    const [pathA, pathB] = boundary.split("|")                    ;
     const boxA = resolved.areaBoxes.get(pathA), boxB = resolved.areaBoxes.get(pathB);
     if (!boxA || !boxB) continue;
     const exclude = new Set([...resolved.areaBoxes.keys()].filter(p => isRelated(p, pathA) || isRelated(p, pathB)));
     const horizontal = clearGapBetween("x", boxA, boxB, resolved.areaBoxes, exclude);
     const vertical = horizontal ? null : clearGapBetween("y", boxA, boxB, resolved.areaBoxes, exclude);
-    const found = horizontal ? { axis: "x", ...horizontal } : vertical ? { axis: "y", ...vertical } : null;
+    const found                                = horizontal ? { axis: "x", ...horizontal } : vertical ? { axis: "y", ...vertical } : null;
     if (found) corridors.push({ ...found, demand: connections.length, connections, boundary });
   }
   return corridors;
 }
 
 const EPS = 1e-6;
+
+                                          
 
 // How one insertion (an extra `delta` px at position `cut`, relevant only
 // across `crossStart`..`crossEnd` on the OTHER axis - see below) affects a
@@ -2085,13 +2092,16 @@ const EPS = 1e-6;
 //   found by rendering a real nested example and seeing the outer frame's
 //   border end up drawn *inside* its child's, instead of around it.
 // - entirely at or after the cut: translate.
-function insertionEffect(originalStart, originalSize, cut, delta) {
+function insertionEffect(originalStart        , originalSize        , cut        , delta        )        {
   if (originalStart >= cut - EPS) return { dx: delta, dw: 0 };
   if (originalStart + originalSize > cut + EPS) return { dx: 0, dw: delta };
   return { dx: 0, dw: 0 };
 }
 
-function adjustBox(box, insertions) {
+                                                                                        
+                                                       
+
+function adjustBox(box      , insertions            )       {
   let dx = 0, dw = 0, dy = 0, dh = 0;
   // An insertion only applies to boxes that overlap its corridor's own
   // cross-range on the OTHER axis - not every box at-or-after its cut,
@@ -2116,6 +2126,8 @@ function adjustBox(box, insertions) {
   return { ...box, x: box.x + dx, y: box.y + dy, width: box.width + dw, height: box.height + dh };
 }
 
+                                                                                              
+
 // Widens every corridor whose demand needs more room than it currently has,
 // by inserting extra space at the FAR side of its gap (pushing everything
 // purely after it outward, and growing - never moving the near edge of -
@@ -2133,9 +2145,9 @@ function adjustBox(box, insertions) {
 // matching whatever avoidRouting.ts actually uses, so the two settings
 // don't have to be kept in sync by hand at every call site. Returns
 // `resolved` unchanged (same object) if no corridor needed widening.
-function widenCorridors(resolved, { trackPitch = 14, margin = 6, bufferReserve = SHAPE_BUFFER_DISTANCE * 2 } = {}) {
+function widenCorridors(resolved                  , { trackPitch = 14, margin = 6, bufferReserve = SHAPE_BUFFER_DISTANCE * 2 }               = {})                   {
   const corridors = findCorridors(resolved);
-  const insertions = { x: [], y: [] };
+  const insertions             = { x: [], y: [] };
   for (const c of corridors) {
     const needed = margin * 2 + c.demand * trackPitch + bufferReserve;
     const have = c.gapEnd - c.gapStart;
@@ -2150,10 +2162,10 @@ function widenCorridors(resolved, { trackPitch = 14, margin = 6, bufferReserve =
   // that sharing. A box is only ever adjusted once, keyed by the original
   // object, and every place that pointed at the same original box gets the
   // same new one back.
-  const adjusted = new Map();
-  const adjustOnce = box => {
+  const adjusted = new Map            ();
+  const adjustOnce = (box      )       => {
     if (!adjusted.has(box)) adjusted.set(box, adjustBox(box, insertions));
-    return adjusted.get(box);
+    return adjusted.get(box) ;
   };
 
   const boxes = new Map([...resolved.boxes].map(([id, box]) => [id, adjustOnce(box)]));
@@ -2163,6 +2175,8 @@ function widenCorridors(resolved, { trackPitch = 14, margin = 6, bufferReserve =
   const canvas = { ...resolved.canvas, width, height };
   return { ...resolved, boxes, areaBoxes, frames, canvas };
 }
+
+                                                     
 
 // For every corridor with more than one connection sharing it, spreads
 // them across evenly spaced "tracks" and returns Map(connection key ->
@@ -2174,11 +2188,11 @@ function widenCorridors(resolved, { trackPitch = 14, margin = 6, bufferReserve =
 // `checkpoints` - libavoid still does the actual fine-grained obstacle
 // avoidance and nudging around the assigned track, this only decides which
 // track each connection should aim for.
-function assignCorridorTracks(resolved, { trackPitch = 14 } = {}) {
-  const checkpoints = new Map();
+function assignCorridorTracks(resolved                  , { trackPitch = 14 }               = {})                              {
+  const checkpoints = new Map                        ();
   for (const corridor of findCorridors(resolved)) {
     if (corridor.connections.length < 2) continue; // nothing to separate
-    const otherAxis = corridor.axis === "x" ? "y" : "x";
+    const otherAxis       = corridor.axis === "x" ? "y" : "x";
     const center = (corridor.gapStart + corridor.gapEnd) / 2;
 
     // The connection's own DESTINATION pin position (not e.g. an average of
@@ -2192,9 +2206,9 @@ function assignCorridorTracks(resolved, { trackPitch = 14 } = {}) {
     // by rendering a real example where using both endpoints' box centers
     // placed a track ~12px from the one connection's actual destination pin
     // for no reason other than the average not caring where the pin was.
-    const posOf = ({ connection }) => {
-      const fromBox = resolved.boxes.get(connection.from.element);
-      const toBox = resolved.boxes.get(connection.to.element);
+    const posOf = ({ connection }                         )         => {
+      const fromBox = resolved.boxes.get(connection.from .element) ;
+      const toBox = resolved.boxes.get(connection.to .element) ;
       return autoAnchor(toBox, fromBox).point[otherAxis];
     };
     const ordered = [...corridor.connections].sort((p, q) => posOf(p) - posOf(q));
@@ -2212,11 +2226,11 @@ function assignCorridorTracks(resolved, { trackPitch = 14 } = {}) {
     // pair, instead of piling all of it onto whichever end the sweep
     // reaches last.
     const positions = ordered.map(posOf);
-    for (let i = 1; i < positions.length; i++) positions[i] = Math.max(positions[i], positions[i - 1] + trackPitch);
-    for (let i = positions.length - 2; i >= 0; i--) positions[i] = Math.min(positions[i], positions[i + 1] - trackPitch);
+    for (let i = 1; i < positions.length; i++) positions[i] = Math.max(positions[i] , positions[i - 1]  + trackPitch);
+    for (let i = positions.length - 2; i >= 0; i--) positions[i] = Math.min(positions[i] , positions[i + 1]  - trackPitch);
 
     ordered.forEach(({ key }, index) => {
-      const track = Math.min(Math.max(positions[index], corridor.crossStart), corridor.crossEnd);
+      const track = Math.min(Math.max(positions[index] , corridor.crossStart), corridor.crossEnd);
       checkpoints.set(key, corridor.axis === "x" ? { x: center, y: track } : { x: track, y: center });
     });
   }
@@ -2746,7 +2760,7 @@ const { resolveTracks } = __require("src/tracks.ts");
                                                         
                                                                           
                                                   
-                                                                                                                           
+                                                                                                                                                 
                                                                           
                                  
                                                                               

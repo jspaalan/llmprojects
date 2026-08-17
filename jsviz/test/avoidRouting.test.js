@@ -10,7 +10,7 @@ import path from "node:path";
 import { routeConnections } from "../src/avoidRouting.ts";
 import { resolveDocument } from "../src/areas.ts";
 import { autoAnchor } from "../src/ports.ts";
-import { widenCorridors, assignCorridorTracks } from "../src/corridors.js";
+import { widenCorridors, assignCorridorTracks } from "../src/corridors.ts";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 

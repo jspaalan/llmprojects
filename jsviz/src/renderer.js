@@ -6,7 +6,7 @@ import { wrapLines } from "./textMetrics.ts";
 import { routeConnections } from "./avoidRouting.ts";
 import { layoutWithElk, layoutWithElkHierarchy, layoutWithElkPartitions } from "./elkLayout.js";
 import { computeBridges, pathWithBridges } from "./crossings.ts";
-import { widenCorridors, assignCorridorTracks } from "./corridors.js";
+import { widenCorridors, assignCorridorTracks } from "./corridors.ts";
 
 const BRIDGE_RADIUS = 6;
 
@@ -88,7 +88,7 @@ export async function renderDiagram(model) {
 // offsets and connection waypoints are canvas px in v1 (see SPEC §6).
 export async function renderResolvedDiagram(rawResolved) {
   // Widens the gap between two sibling areas when several connections need
-  // to share it as a corridor - see src/corridors.js and docs/ROUTING.md's
+  // to share it as a corridor - see src/corridors.ts and docs/ROUTING.md's
   // "Corridor widening". A no-op (same object back) for the common case of
   // no crowded corridors, so most diagrams are entirely unaffected; canvas
   // size only ever grows, and only when it actually needs to.
@@ -109,7 +109,7 @@ export async function renderResolvedDiagram(rawResolved) {
   const obstacleIds = new Set([...boxes.keys()].filter(id => !frameIds.has(id) && !badgeIds.has(id)));
 
   // Spreads connections that share one (already widened) corridor across
-  // distinct tracks within it - see src/corridors.js's assignCorridorTracks.
+  // distinct tracks within it - see src/corridors.ts's assignCorridorTracks.
   const trackCheckpoints = assignCorridorTracks(resolved);
   const descriptors = resolved.connections.map((connection, index) => {
     const fromBox = boxes.get(connection.from.element), toBox = boxes.get(connection.to.element);
@@ -275,7 +275,7 @@ export async function renderElkHierarchyComparisonDiagram(resolved) {
 // degenerate case is intentionally identical to renderResolvedDiagram
 // minus the area frames, not an error).
 export async function renderElkPartitionedComparisonDiagram(rawResolved) {
-  // Same corridor-widening as renderResolvedDiagram (src/corridors.js) -
+  // Same corridor-widening as renderResolvedDiagram (src/corridors.ts) -
   // untagged elements keep their normal Kaavandinho position in this mode,
   // so the same cross-area-corridor crowding applies to them identically;
   // partition-tagged elements get overwritten by ELK below regardless, so

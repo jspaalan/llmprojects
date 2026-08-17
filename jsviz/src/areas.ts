@@ -29,7 +29,7 @@ export interface OverlayElement { id?: string; kind?: string; target?: string | 
 export interface Overlay { elements?: OverlayElement[] }
 export interface ConnectionEnd { element: string; [key: string]: unknown }
 export interface Waypoint { x: number; y: number }
-export interface DocConnection { from?: ConnectionEnd; to?: ConnectionEnd; waypoints?: Waypoint[]; [key: string]: unknown }
+export interface DocConnection { id?: string | number; from?: ConnectionEnd; to?: ConnectionEnd; waypoints?: Waypoint[]; [key: string]: unknown }
 export interface PartitionSpec { id?: string; box?: Rect; label?: string }
 export interface KaavandinhoDoc {
   canvas: Canvas; area: AreaSpec; title?: string; overflow?: "warn" | "error";

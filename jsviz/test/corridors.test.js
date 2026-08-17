@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { findCorridors, widenCorridors, assignCorridorTracks } from "../src/corridors.js";
+import { findCorridors, widenCorridors, assignCorridorTracks } from "../src/corridors.ts";
 import { autoAnchor } from "../src/ports.ts";
 
 // A minimal resolveDocument()-shaped object: two side-by-side sibling
