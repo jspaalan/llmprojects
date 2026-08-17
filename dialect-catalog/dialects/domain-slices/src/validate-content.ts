@@ -6,24 +6,29 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
-import Ajv2020 from "ajv/dist/2020.js";
+import { Ajv2020 } from "ajv/dist/2020.js";
 import { diagnostic } from "../../../shared/diagnostics.ts";
 import { closest } from "../../../shared/suggest.ts";
-import { collectFinalIds, collectResources } from "./model-walk.js";
+import { collectFinalIds, collectResources } from "./model-walk.ts";
+import type { ErrorObject } from "ajv";
+import type { Diagnostic } from "../../../shared/diagnostics.ts";
+import type { ContentDoc } from "./content-model.ts";
+
+export interface ValidationResult { valid: boolean; diagnostics: Diagnostic[] }
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.join(here, "..");
 
 const contentSchema = JSON.parse(readFileSync(path.join(root, "schemas/content.schema.json"), "utf8"));
-const knownProducts = new Set(JSON.parse(readFileSync(path.join(root, "assets/known-products.json"), "utf8")).products);
+const knownProducts: Set<string> = new Set(JSON.parse(readFileSync(path.join(root, "assets/known-products.json"), "utf8")).products);
 
 const ajv = new Ajv2020({ allErrors: true, strict: true, verbose: true });
 const validateSchema = ajv.compile(contentSchema);
 
-// Same mapping strategy as paired-partition-map/src/validate-content.js's
+// Same mapping strategy as paired-partition-map/src/validate-content.ts's
 // fromAjvError - see that file's own comment for why it's deliberately
 // narrow.
-function fromAjvError(error) {
+function fromAjvError(error: ErrorObject): Diagnostic {
   const path = error.instancePath || "/";
   switch (error.keyword) {
     case "additionalProperties":
@@ -37,7 +42,7 @@ function fromAjvError(error) {
       });
     case "maxItems":
     case "minItems":
-      return diagnostic("KVD-CONTENT-CARDINALITY", `${path}: ${error.message}`, path, { invalidValue: error.data?.length });
+      return diagnostic("KVD-CONTENT-CARDINALITY", `${path}: ${error.message}`, path, { invalidValue: Array.isArray(error.data) ? error.data.length : undefined });
     case "pattern":
       return diagnostic("KVD-CONTENT-PATTERN", `${path}: "${error.data}" does not match the required format (${error.params.pattern})`, path, {
         invalidValue: error.data
@@ -52,13 +57,13 @@ function fromAjvError(error) {
   }
 }
 
-function checkDuplicateIds(doc) {
-  const byId = new Map();
+function checkDuplicateIds(doc: ContentDoc): Diagnostic[] {
+  const byId = new Map<string, { id: string; kind: string; path: string }[]>();
   for (const entry of collectFinalIds(doc)) {
     if (!byId.has(entry.id)) byId.set(entry.id, []);
-    byId.get(entry.id).push(entry);
+    byId.get(entry.id)!.push(entry);
   }
-  const diagnostics = [];
+  const diagnostics: Diagnostic[] = [];
   for (const [id, entries] of byId) {
     if (entries.length < 2) continue;
     for (const entry of entries) {
@@ -73,12 +78,12 @@ function checkDuplicateIds(doc) {
   return diagnostics;
 }
 
-function checkProductMappings(doc) {
-  const diagnostics = [];
+function checkProductMappings(doc: ContentDoc): Diagnostic[] {
+  const diagnostics: Diagnostic[] = [];
   for (const { resource, path: p } of collectResources(doc)) {
     if (!resource.product || knownProducts.has(resource.product)) continue;
     const alternatives = [...knownProducts].sort();
-    const label = resource.id ? `resource "${resource.id}"` : "domain icon";
+    const label = "id" in resource && resource.id ? `resource "${resource.id}"` : "domain icon";
     diagnostics.push(diagnostic(
       "KVD-CONTENT-UNMAPPED-PRODUCT",
       `product "${resource.product}" (${label}) has no known asset mapping`,
@@ -95,9 +100,9 @@ function checkProductMappings(doc) {
 // resolvability are different questions, same as an external file
 // reference being syntactically well-formed vs. actually existing on disk.
 
-export function validateContent(doc) {
-  const diagnostics = [];
-  if (!validateSchema(doc)) diagnostics.push(...validateSchema.errors.map(fromAjvError));
+export function validateContent(doc: ContentDoc): ValidationResult {
+  const diagnostics: Diagnostic[] = [];
+  if (!validateSchema(doc)) diagnostics.push(...(validateSchema.errors ?? []).map(fromAjvError));
 
   if (diagnostics.length === 0) {
     diagnostics.push(...checkDuplicateIds(doc));

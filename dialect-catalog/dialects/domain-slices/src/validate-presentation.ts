@@ -1,5 +1,5 @@
 // Milestone 3, presentation side - same two-layer approach as
-// paired-partition-map/src/validate-presentation.js (that file's own
+// paired-partition-map/src/validate-presentation.ts (that file's own
 // header explains the reasoning); this dialect's selector vocabulary is
 // just `domain | resource`, so selector-variant checking is simpler: only
 // `resource.<id>` variants are ever meaningful - `domain` has no variant at
@@ -8,10 +8,19 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
-import Ajv2020 from "ajv/dist/2020.js";
+import { Ajv2020 } from "ajv/dist/2020.js";
 import { diagnostic } from "../../../shared/diagnostics.ts";
 import { closest } from "../../../shared/suggest.ts";
-import { collectFinalIds } from "./model-walk.js";
+import { collectFinalIds } from "./model-walk.ts";
+import type { ErrorObject } from "ajv";
+import type { Diagnostic } from "../../../shared/diagnostics.ts";
+import type { ContentDoc } from "./content-model.ts";
+
+// Same reasoning as paired-partition-map/src/validate-presentation.ts's
+// own PresentationProfileDoc - loosely typed on purpose, see that file.
+export interface PresentationRuleDoc { selector: string; properties?: Record<string, unknown> }
+export interface PresentationProfileDoc { tokens?: Record<string, string>; typography?: Record<string, unknown>; rules?: PresentationRuleDoc[] }
+export interface ValidationResult { valid: boolean; diagnostics: Diagnostic[] }
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.join(here, "..");
@@ -20,7 +29,7 @@ const presentationSchema = JSON.parse(readFileSync(path.join(root, "schemas/pres
 const ajv = new Ajv2020({ allErrors: true, strict: true, verbose: true });
 const validateSchema = ajv.compile(presentationSchema);
 
-function fromAjvError(error) {
+function fromAjvError(error: ErrorObject): Diagnostic {
   const path = error.instancePath || "/";
   if (error.keyword === "pattern" && path.endsWith("/selector")) {
     return diagnostic("KVD-PRES-INVALID-SELECTOR-SYNTAX", `${path}: "${error.data}" is not a valid selector (domain | resource | resource.<id>)`, path, { invalidValue: error.data });
@@ -28,9 +37,9 @@ function fromAjvError(error) {
   return diagnostic("KVD-PRES-SCHEMA", `${path}: ${error.message}`, path, { invalidValue: error.data });
 }
 
-function checkDuplicateSelectors(doc) {
-  const seen = new Map();
-  const diagnostics = [];
+function checkDuplicateSelectors(doc: PresentationProfileDoc): Diagnostic[] {
+  const seen = new Map<string, number>();
+  const diagnostics: Diagnostic[] = [];
   (doc.rules ?? []).forEach((rule, i) => {
     if (seen.has(rule.selector)) {
       diagnostics.push(diagnostic(
@@ -46,12 +55,15 @@ function checkDuplicateSelectors(doc) {
   return diagnostics;
 }
 
-function collectTokenRefs(doc) {
-  const refs = [];
-  const visit = (value, p) => {
+interface TokenRefEntry { token: string; path: string }
+
+function collectTokenRefs(doc: PresentationProfileDoc): TokenRefEntry[] {
+  const refs: TokenRefEntry[] = [];
+  const visit = (value: unknown, p: string): void => {
     if (value && typeof value === "object") {
-      if (typeof value.token === "string" && Object.keys(value).length === 1) refs.push({ token: value.token, path: p });
-      else for (const [k, v] of Object.entries(value)) visit(v, `${p}/${k}`);
+      const obj = value as Record<string, unknown>;
+      if (typeof obj.token === "string" && Object.keys(obj).length === 1) refs.push({ token: obj.token, path: p });
+      else for (const [k, v] of Object.entries(obj)) visit(v, `${p}/${k}`);
     }
   };
   visit(doc.typography, "/typography");
@@ -59,9 +71,9 @@ function collectTokenRefs(doc) {
   return refs;
 }
 
-function checkTokenReferences(doc) {
+function checkTokenReferences(doc: PresentationProfileDoc): Diagnostic[] {
   const known = new Set(Object.keys(doc.tokens ?? {}));
-  const diagnostics = [];
+  const diagnostics: Diagnostic[] = [];
   for (const { token, path: p } of collectTokenRefs(doc)) {
     if (known.has(token)) continue;
     const alternatives = [...known].sort();
@@ -75,17 +87,17 @@ function checkTokenReferences(doc) {
   return diagnostics;
 }
 
-export function unknownSelectorVariantDiagnostics(presentationDoc, content) {
+export function unknownSelectorVariantDiagnostics(presentationDoc: PresentationProfileDoc, content: ContentDoc | null | undefined): Diagnostic[] {
   if (!content) return [];
   const resourceIds = new Set(collectFinalIds(content).filter(e => e.kind === "resource").map(e => e.id));
-  const idsByKind = { domain: new Set(), resource: resourceIds };
-  const diagnostics = [];
+  const idsByKind: Record<string, Set<string>> = { domain: new Set(), resource: resourceIds };
+  const diagnostics: Diagnostic[] = [];
   (presentationDoc.rules ?? []).forEach((rule, i) => {
     const m = /^(domain|resource)\.([a-zA-Z][a-zA-Z0-9_-]*)/.exec(rule.selector);
     if (!m) return;
-    const [, elementKind, variant] = m;
-    if (idsByKind[elementKind].has(variant)) return;
-    const alternatives = [...idsByKind[elementKind]].sort();
+    const [, elementKind, variant] = m as unknown as [string, string, string];
+    if (idsByKind[elementKind]!.has(variant)) return;
+    const alternatives = [...idsByKind[elementKind]!].sort();
     diagnostics.push(diagnostic(
       "KVD-PRES-UNKNOWN-SELECTOR-VARIANT",
       `${elementKind}.${variant}: no such ${elementKind} in the given content`,
@@ -96,9 +108,9 @@ export function unknownSelectorVariantDiagnostics(presentationDoc, content) {
   return diagnostics;
 }
 
-export function validatePresentation(doc, { content } = {}) {
-  const diagnostics = [];
-  if (!validateSchema(doc)) diagnostics.push(...validateSchema.errors.map(fromAjvError));
+export function validatePresentation(doc: PresentationProfileDoc, { content }: { content?: ContentDoc | null } = {}): ValidationResult {
+  const diagnostics: Diagnostic[] = [];
+  if (!validateSchema(doc)) diagnostics.push(...(validateSchema.errors ?? []).map(fromAjvError));
 
   if (diagnostics.length === 0) {
     diagnostics.push(...checkDuplicateSelectors(doc));
