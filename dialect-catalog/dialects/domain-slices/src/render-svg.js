@@ -57,14 +57,35 @@ function textTag(id, kind, variant, labelBox, lines, typography) {
   return `<text id="${esc(id)}" data-kind="${esc(kind)}"${variantAttr} data-width="${n(labelBox.width)}" data-height="${n(labelBox.height)}" x="${n(labelBox.x)}" y="${n(labelBox.y)}" dominant-baseline="text-before-edge" text-anchor="start" font-family="${esc(typography.family)}" font-size="${n(typography.size)}" fill="${esc(typography.color)}">${tspans}</text>`;
 }
 
+// Wraps an icon+label pair in a plain <g>, same reasoning (and same
+// mechanism) as paired-partition-map/src/render-svg.js's own groupTag -
+// see that function's own header for the full "why" (SVG-editor
+// selectability, raised directly by the designer).
+function groupTag(kind, id, children) {
+  return `<g id="${esc(id)}" data-kind="${esc(kind)}">${children.join("")}</g>`;
+}
+
+// Renders a domain-header icon (no label of its own - see layout.js's
+// headerIcon/headerLabel, kept as two independent boxes since the header
+// label's OWN x depends on whether an icon exists at all, computed once in
+// layout.js rather than re-derived here) or a slice resource (icon +
+// optional label, layout.js's placeIconLabelBox()) - box.headerIcon is
+// always present for the latter (2026-08-17: no non-IconLabelBlock
+// fallback), so a plain box with no .headerIcon (the domain-icon case) is
+// rendered as its own bare rect instead.
 function renderResource(box, kind, presentation, typography, elements) {
-  elements.push(rectTag(box, kind, box.id, paintAttrs("resource", box.id, presentation)));
-  if (box.label) {
-    const lines = box.labelLines ?? [box.label];
-    const labelHeight = lines.length * typography.size * LINE_HEIGHT_EM;
-    const labelBox = { x: box.x, y: box.y + box.height - labelHeight, width: box.width, height: labelHeight };
-    elements.push(textTag(`${box.id}-label`, "resource-label", box.id, labelBox, lines, typography));
+  if (!box.headerIcon) {
+    elements.push(rectTag(box, kind, box.id, paintAttrs("resource", box.id, presentation)));
+    return;
   }
+  const icon = rectTag(box.headerIcon, kind, box.id, paintAttrs("resource", box.id, presentation));
+  if (!box.labelBox) {
+    elements.push(icon);
+    return;
+  }
+  const lines = box.labelBox.lines ?? [box.labelBox.text];
+  const label = textTag(`${box.id}-label`, "resource-label", box.id, box.labelBox, lines, typography);
+  elements.push(groupTag(kind, `${box.id}-group`, [icon, label]));
 }
 
 // CONTRACT.md §4: an embedded diagram is inlined as a positioned nested

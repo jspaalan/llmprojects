@@ -98,10 +98,13 @@ already used. Container headers kept byte-identical geometry through the switch 
 golden-file diff being empty for header-only changes) since `"beside"`'s own math already matched
 what the hand-rolled version computed; resource-family geometry DID change (the bug fix above),
 verified by regenerating every golden file, rasterizing with Inkscape, and visually confirming
-against both reference images before committing (this repo's own CLAUDE.md methodology). Domain-
-slices has the identical bug in its own, smaller `measureResource`/`renderResource` (`dialects/
-domain-slices/src/{layout,render-svg}.js`) - not fixed here, deliberately scoped out to keep this
-change reviewable; a clear next step, not forgotten.
+against both reference images before committing (this repo's own CLAUDE.md methodology).
+`domain-slices` had the identical bug in its own, smaller `measureResource`/`renderResource`
+(`dialects/domain-slices/src/{layout,render-svg}.js`) - fixed the same way immediately after
+(2026-08-17, same session), arrangement fixed to `"icon-above-label"` (no per-profile
+`iconLabelLayout` setting added there - this dialect stays deliberately smaller, and there's no
+evidenced need for a configurable arrangement yet, hard constraint #15). Both dialects' own goldens
+regenerated/rasterized/visually confirmed together.
 
 ## TypeScript migration (started 2026-08-17)
 

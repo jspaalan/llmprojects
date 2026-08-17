@@ -11,32 +11,57 @@
 // describes: { [ref]: { width, height, svg } } for every `embedded` slice
 // in the document. Missing an entry is a thrown error (CONTRACT.md §2.7),
 // not a silently-skipped slice.
-import { measureText, measureWrappedText, resolveMetrics } from "./measure.js";
+import { measureText, resolveMetrics } from "./measure.js";
+import { resolveIconLabelBlock } from "../../../shared/icon-label-block.ts";
 
+// A slice resource is an icon plus an optional label - shared/icon-label-
+// block.ts's IconLabelBlock concept, arrangement fixed to
+// "icon-above-label" (no per-profile choice here - this dialect stays
+// deliberately smaller than paired-partition-map's own, and there's no
+// evidenced need yet for a configurable arrangement, hard constraint #15).
+// REPLACES this dialect's own v0.1-era bug (identical to the one
+// paired-partition-map/src/layout.js's own measureResource had until
+// 2026-08-17): the icon "region" and the label used to share ONE rect
+// stretched to max(iconSize, labelWidth), so a wide label (e.g. "AWS
+// Identity and Access Management") made the drawn "icon" balloon to match
+// it, with no actual icon-sized shape ever drawn.
 function measureResource(resource, metrics, spacing, textBounds) {
   const iconSize = metrics.iconSizeForResource(resource.id);
-  let labelBox = null;
-  let labelLines = null;
-  if (resource.label) {
-    if (textBounds) {
-      const wrapped = measureWrappedText(resource.label, metrics.fontSize, textBounds);
-      labelBox = { width: wrapped.width, height: wrapped.height };
-      labelLines = wrapped.lines;
-    } else {
-      labelBox = measureText(resource.label, metrics.fontSize);
-      labelLines = [resource.label];
-    }
-  }
+  const block = resolveIconLabelBlock({
+    arrangement: "icon-above-label",
+    iconSize,
+    label: resource.label ?? undefined,
+    fontSize: metrics.fontSize,
+    gap: spacing.labelGap,
+    box: { preferredWidth: textBounds?.maxWidth ?? Infinity, maxLines: textBounds?.maxLines }
+  });
   return {
     id: resource.id ?? null,
     product: resource.product,
     label: resource.label ?? null,
-    labelLines,
-    iconSize,
-    labelBox,
-    width: Math.max(iconSize, labelBox ? labelBox.width : 0),
-    height: iconSize + (labelBox ? spacing.labelGap + labelBox.height : 0)
+    icon: block.icon,
+    labelRel: block.label,
+    width: block.contentWidth,
+    height: block.contentHeight
   };
+}
+
+// Turns a measureResource() result into the final placed box, at absolute
+// (x, y) - same two-phase measure/place split, and same adapter idea, as
+// paired-partition-map/src/layout.js's own placeIconLabelBox().
+function placeIconLabelBox(measured, kind, id, x, y) {
+  const headerIcon = {
+    id, kind, product: measured.product,
+    x: x + measured.icon.x, y: y + measured.icon.y, width: measured.icon.size, height: measured.icon.size
+  };
+  const labelBox = measured.labelRel
+    ? {
+        text: measured.label, lines: measured.labelRel.lines,
+        x: x + measured.labelRel.x, y: y + measured.labelRel.y,
+        width: measured.labelRel.width, height: measured.labelRel.height
+      }
+    : null;
+  return { id, kind, x, y, width: measured.width, height: measured.height, headerIcon, labelBox };
 }
 
 function groupHeight(list, spacing) {
@@ -55,9 +80,9 @@ export function computeLayout(content, layoutProfile, presentation, { embeds = {
   // matching the same id render-svg.js's headerIcon box uses.
   const iconMeasured = domain.icon ? measureResource({ id: "domain-icon", product: domain.icon.product }, metrics, spacing, null) : null;
   const labelMeasured = domain.label ? measureText(domain.label, metrics.fontSize) : null;
-  const headerHeight = Math.max(iconMeasured ? iconMeasured.iconSize : 0, labelMeasured ? labelMeasured.height : 0);
+  const headerHeight = Math.max(iconMeasured ? iconMeasured.icon.size : 0, labelMeasured ? labelMeasured.height : 0);
   const headerWidth =
-    (iconMeasured ? iconMeasured.iconSize + spacing.labelGap : 0) +
+    (iconMeasured ? iconMeasured.icon.size + spacing.labelGap : 0) +
     (labelMeasured ? labelMeasured.width : 0);
 
   // Step 2: measure each slice - CONTRACT.md §2.3/§4.
@@ -92,9 +117,9 @@ export function computeLayout(content, layoutProfile, presentation, { embeds = {
 
   let hx = spacing.domainPadding;
   const headerIcon = iconMeasured
-    ? { id: "domain-icon", kind: "domain-icon", product: domain.icon.product, x: hx, y: spacing.domainPadding, width: iconMeasured.iconSize, height: iconMeasured.iconSize }
+    ? { id: "domain-icon", kind: "domain-icon", product: domain.icon.product, x: hx, y: spacing.domainPadding, width: iconMeasured.icon.size, height: iconMeasured.icon.size }
     : null;
-  if (headerIcon) hx += iconMeasured.iconSize + spacing.labelGap;
+  if (headerIcon) hx += iconMeasured.icon.size + spacing.labelGap;
   const headerLabel = labelMeasured
     ? { text: domain.label, x: hx, y: spacing.domainPadding + (headerHeight - labelMeasured.height) / 2, width: labelMeasured.width, height: labelMeasured.height }
     : null;
@@ -107,10 +132,7 @@ export function computeLayout(content, layoutProfile, presentation, { embeds = {
     if (sl.mode === "resources") {
       let ry = box.y;
       const resources = sl.resources.map(r => {
-        const rbox = {
-          id: r.id, kind: "resource", product: r.product, label: r.label, labelLines: r.labelLines,
-          x: box.x, y: ry, width: r.width, height: r.height
-        };
+        const rbox = placeIconLabelBox(r, "resource", r.id, box.x, ry);
         ry += r.height + spacing.resourceGap;
         return rbox;
       });
@@ -132,7 +154,11 @@ export function flatten(layout) {
   const out = [layout.domain];
   for (const slice of layout.slices) {
     out.push(slice);
-    if (slice.resources) out.push(...slice.resources);
+    // A slice resource's own OUTER box (icon+label union) is a logical/
+    // measurement construct only, same as paired-partition-map/src/
+    // layout.js's own resource-family boxes - only its headerIcon child is
+    // actually drawn as a <rect>.
+    if (slice.resources) out.push(...slice.resources.map(r => r.headerIcon));
   }
   return out;
 }
