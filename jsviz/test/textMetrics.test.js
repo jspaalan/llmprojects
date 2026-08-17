@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { wrapLines } from "../src/textMetrics.js";
+import { wrapLines } from "../src/textMetrics.ts";
 
 test("returns paragraphs unchanged when there is no width constraint", () => {
   assert.deepEqual(wrapLines("a b c", 14, 0), ["a b c"]);

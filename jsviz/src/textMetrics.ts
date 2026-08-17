@@ -10,7 +10,7 @@
 // where to wrap/how many lines result, not to lay out pixel-perfect lines.
 export const AVG_CHAR_WIDTH = 0.58;
 
-export function wrapLines(label, fontSize, maxWidth) {
+export function wrapLines(label: string | string[], fontSize: number, maxWidth: number | null | undefined): string[] {
   const paragraphs = Array.isArray(label) ? label : String(label).split("\n");
   if (!maxWidth || maxWidth <= 0) return paragraphs;
   const maxChars = Math.max(1, Math.floor(maxWidth / (fontSize * AVG_CHAR_WIDTH)));

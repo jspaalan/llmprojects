@@ -8,7 +8,7 @@
     if (!__cache[id]) { const module = { exports: {} }; __cache[id] = module; __modules[id](module); }
     return __cache[id].exports;
   }
-  console.log("[Kaavando] bundle fingerprint b818fe1b68");
+  console.log("[Kaavando] bundle fingerprint 0e3d2efc34");
   __define("app.js", function (module) {
 const { validateModel } = __require("src/model.js");
 const { resolveDocument } = __require("src/areas.js");
@@ -577,14 +577,14 @@ async function routeConnections({ connections, boxes, obstacleIds }) {
 // that took 3 lines in the original can otherwise need far more height than
 // the original box had. `convertNode` therefore measures bottom-up (using
 // the same wrap estimate the renderer itself will use, from
-// ../textMetrics.js, so the two never disagree) and returns each area's
+// ../textMetrics.ts, so the two never disagree) and returns each area's
 // actual {width, height} alongside its definition; a parent grows the whole
 // row a tall child sits in (never just that one cell, which would overlap
 // the row below) and that growth cascades up through every ancestor, to the
 // canvas itself if needed. Nothing here is a fixed, author-declared size to
 // begin with (unlike a hand-authored diagram), so there is no stability
 // contract being violated by growing it.
-const { wrapLines } = __require("src/textMetrics.js");
+const { wrapLines } = __require("src/textMetrics.ts");
 const MARGIN = 32;
 const SNAP = 2; // px tolerance when merging near-equal edges / matching spans
 const FONT_SIZE = 14; // matches renderer.js's default node label size
@@ -869,7 +869,7 @@ function convertToKaavandinho(parsed, options = {}) {
 
     Object.assign(module.exports, { convertToKaavandinho });
   });
-  __define("src/textMetrics.js", function (module) {
+  __define("src/textMetrics.ts", function (module) {
 // Shared between renderer.js (which wraps a label to a box's width when
 // drawing) and importers/toKaavandinho.js (which needs to know, ahead of
 // rendering, how many lines a label will wrap to in order to size a box
@@ -882,7 +882,7 @@ function convertToKaavandinho(parsed, options = {}) {
 // where to wrap/how many lines result, not to lay out pixel-perfect lines.
 const AVG_CHAR_WIDTH = 0.58;
 
-function wrapLines(label, fontSize, maxWidth) {
+function wrapLines(label                   , fontSize        , maxWidth                           )           {
   const paragraphs = Array.isArray(label) ? label : String(label).split("\n");
   if (!maxWidth || maxWidth <= 0) return paragraphs;
   const maxChars = Math.max(1, Math.floor(maxWidth / (fontSize * AVG_CHAR_WIDTH)));
@@ -1351,7 +1351,7 @@ const { createLayout } = __require("src/layout.js");
 const { orthogonalPath, round } = __require("src/router.js");
 const { autoAnchor } = __require("src/ports.js");
 const { h, text } = __require("src/vdom.js");
-const { wrapLines } = __require("src/textMetrics.js");
+const { wrapLines } = __require("src/textMetrics.ts");
 const { routeConnections } = __require("src/avoidRouting.js");
 const { layoutWithElk, layoutWithElkHierarchy, layoutWithElkPartitions } = __require("src/elkLayout.js");
 const { computeBridges, pathWithBridges } = __require("src/crossings.js");

@@ -27,14 +27,14 @@
 // that took 3 lines in the original can otherwise need far more height than
 // the original box had. `convertNode` therefore measures bottom-up (using
 // the same wrap estimate the renderer itself will use, from
-// ../textMetrics.js, so the two never disagree) and returns each area's
+// ../textMetrics.ts, so the two never disagree) and returns each area's
 // actual {width, height} alongside its definition; a parent grows the whole
 // row a tall child sits in (never just that one cell, which would overlap
 // the row below) and that growth cascades up through every ancestor, to the
 // canvas itself if needed. Nothing here is a fixed, author-declared size to
 // begin with (unlike a hand-authored diagram), so there is no stability
 // contract being violated by growing it.
-import { wrapLines } from "../textMetrics.js";
+import { wrapLines } from "../textMetrics.ts";
 
 const MARGIN = 32;
 const SNAP = 2; // px tolerance when merging near-equal edges / matching spans

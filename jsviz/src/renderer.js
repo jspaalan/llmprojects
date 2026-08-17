@@ -2,7 +2,7 @@ import { createLayout } from "./layout.js";
 import { orthogonalPath, round } from "./router.js";
 import { autoAnchor } from "./ports.js";
 import { h, text } from "./vdom.js";
-import { wrapLines } from "./textMetrics.js";
+import { wrapLines } from "./textMetrics.ts";
 import { routeConnections } from "./avoidRouting.js";
 import { layoutWithElk, layoutWithElkHierarchy, layoutWithElkPartitions } from "./elkLayout.js";
 import { computeBridges, pathWithBridges } from "./crossings.js";
