@@ -31,6 +31,17 @@ const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url))); // jsvi
 const ENTRY = "app.js";
 const OUT = "dist/app.bundle.js";
 
+// Two pages share this bundler: the main app (app.js/index.html/
+// standalone.html) and the demo browser (demo/app.js/demo/index.html/
+// demo/standalone.html, see docs/STANDALONE.md). Each gets its own bundle
+// and its own standalone.html (with its own generated libavoid-js importmap
+// block) built from the same buildBundle()/buildLibavoidImportMap()
+// functions below, just called once per entry.
+const BUNDLES = [
+  { entry: ENTRY, out: OUT, standalone: "standalone.html" },
+  { entry: "demo/app.js", out: "demo/dist/app.bundle.js", standalone: "demo/standalone.html" }
+];
+
 // A short fingerprint of the bundle's own content, logged to the console on
 // load (see app.js) - the actual, oft-recurring failure mode this is for is
 // testing the standalone file:// build after a fix and seeing the OLD
@@ -95,8 +106,8 @@ function collectModules(entry) {
   return modules;
 }
 
-export function buildBundle() {
-  const modules = collectModules(ENTRY);
+export function buildBundle(entry = ENTRY) {
+  const modules = collectModules(entry);
   const header = [
     "// GENERATED FILE - do not edit by hand.",
     "// Regenerate with `npm run build:bundle` (tools/build-bundle.js) after changing app.js or src/**.",
@@ -115,7 +126,7 @@ export function buildBundle() {
     if (exported.length) moduleChunks.push(`    Object.assign(module.exports, { ${exported.join(", ")} });`);
     moduleChunks.push("  });");
   }
-  const footer = [`  __require(${JSON.stringify(ENTRY)});`, "})();"];
+  const footer = [`  __require(${JSON.stringify(entry)});`, "})();"];
 
   // Fingerprints the actual module content (not this stamp line itself, and
   // not header/footer, which never change) and logs it right after
@@ -133,7 +144,6 @@ export function buildBundle() {
 // restrictions are sidestepped by using a `data:` URI instead of a path).
 const LIBAVOID_DIST = "node_modules/libavoid-js/dist";
 const LIBAVOID_EXPORT_MARKER = "export{Br as AvoidLib};";
-const STANDALONE = "standalone.html";
 const IMPORTMAP_START = "<!-- BEGIN GENERATED libavoid-js importmap (npm run build:bundle) -->";
 const IMPORTMAP_END = "<!-- END GENERATED libavoid-js importmap -->";
 
@@ -166,21 +176,23 @@ export function buildLibavoidImportMap() {
 export function injectLibavoidImportMap(html, importMapJson) {
   const start = html.indexOf(IMPORTMAP_START);
   const end = html.indexOf(IMPORTMAP_END);
-  if (start === -1 || end === -1) throw new Error(`${STANDALONE} is missing the ${IMPORTMAP_START} / ${IMPORTMAP_END} markers`);
+  if (start === -1 || end === -1) throw new Error(`standalone HTML is missing the ${IMPORTMAP_START} / ${IMPORTMAP_END} markers`);
   return html.slice(0, start + IMPORTMAP_START.length) +
     `\n  <script type="importmap">${importMapJson}</script>\n  ` +
     html.slice(end);
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
-  const bundle = buildBundle();
-  mkdirSync(path.join(ROOT, "dist"), { recursive: true });
-  writeFileSync(path.join(ROOT, OUT), bundle);
+  const importMapJson = buildLibavoidImportMap();
+  for (const { entry, out, standalone } of BUNDLES) {
+    const bundle = buildBundle(entry);
+    mkdirSync(path.dirname(path.join(ROOT, out)), { recursive: true });
+    writeFileSync(path.join(ROOT, out), bundle);
+    console.log(`Wrote ${out} (${bundle.length} bytes, ${collectModules(entry).size} modules)`);
 
-  const standalonePath = path.join(ROOT, STANDALONE);
-  const updatedStandalone = injectLibavoidImportMap(readFileSync(standalonePath, "utf8"), buildLibavoidImportMap());
-  writeFileSync(standalonePath, updatedStandalone);
-
-  console.log(`Wrote ${OUT} (${bundle.length} bytes, ${collectModules(ENTRY).size} modules)`);
-  console.log(`Updated ${STANDALONE}'s libavoid-js importmap (${updatedStandalone.length} bytes)`);
+    const standalonePath = path.join(ROOT, standalone);
+    const updatedStandalone = injectLibavoidImportMap(readFileSync(standalonePath, "utf8"), importMapJson);
+    writeFileSync(standalonePath, updatedStandalone);
+    console.log(`Updated ${standalone}'s libavoid-js importmap (${updatedStandalone.length} bytes)`);
+  }
 }

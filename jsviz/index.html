@@ -6,10 +6,11 @@
   <title>Security toolkit architecture</title>
   <link rel="stylesheet" href="styles.css">
   <!--
-    Resolves the bare "libavoid-js" specifier used by src/avoidRouting.js.
+    Resolves the bare "libavoid-js" specifier used by src/avoidRouting.ts.
     Browsers can't do Node-style node_modules resolution on their own; an
     import map is the plain-ES-module equivalent (works when served over
-    http(s), e.g. `python3 -m http.server`, since node_modules/ is then just
+    http(s), e.g. `npm run dev` - see docs/STANDALONE.md for why not
+    `python3 -m http.server` - since node_modules/ is then just
     another static path). The bundled standalone.html has no equivalent (a
     classic <script> can't use import maps) and falls back to the plain
     stub-based router instead - see docs/STANDALONE.md and docs/ROUTING.md.

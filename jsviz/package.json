@@ -10,7 +10,9 @@
   "scripts": {
     "test": "node --test",
     "typecheck": "tsc --noEmit",
-    "build:bundle": "node tools/build-bundle.js"
+    "build:bundle": "node tools/build-bundle.js",
+    "build:demo-data": "node tools/build-demo-data.js",
+    "dev": "node tools/dev-server.js"
   },
   "dependencies": {
     "elkjs": "0.12.0",

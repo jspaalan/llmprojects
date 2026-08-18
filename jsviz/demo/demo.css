@@ -1,0 +1,38 @@
+/* Page-specific rules for demo/index.html - base dark theme tokens, .diagram,
+   .loading, .error etc. all come from ../styles.css, loaded first. */
+
+main { max-width: none; margin: 0; padding: 0 2rem 3rem; }
+
+.import-panel { max-width: 1400px; margin: 0 auto 1rem; padding: 0 2rem; }
+
+.demo-layout { max-width: 1400px; margin: auto; padding: 0 2rem; display: grid; grid-template-columns: 280px 1fr; gap: 1.5rem; align-items: start; }
+.demo-layout > main { padding: 0 0 3rem; }
+
+#tree { position: sticky; top: 1rem; max-height: calc(100vh - 2rem); overflow: auto; border: 1px solid #263c58; border-radius: .8rem; background: #0b1727; padding: .5rem; }
+#tree details { margin: .15rem 0; }
+#tree details > summary { list-style: none; cursor: pointer; padding: .4rem .5rem; border-radius: .5rem; font-weight: 700; color: #9db0c8; }
+#tree details > summary::-webkit-details-marker { display: none; }
+#tree details > summary::before { content: "▸"; display: inline-block; width: 1em; color: #67e8f9; transition: transform .12s ease; }
+#tree details[open] > summary::before { transform: rotate(90deg); }
+#tree details > summary:hover { background: #101e30; color: #e8f0fa; }
+#tree ul { list-style: none; margin: 0; padding-left: 1.1rem; }
+#tree li { margin: .1rem 0; }
+#tree button.leaf { all: unset; display: block; width: 100%; box-sizing: border-box; cursor: pointer; padding: .35rem .5rem; border-radius: .5rem; color: #c7d5e6; font-size: .92rem; }
+#tree button.leaf:hover { background: #101e30; color: #e8f0fa; }
+#tree button.leaf.active { background: #0e2433; color: #22d3ee; font-weight: 700; }
+
+.case-intro { color: #9db0c8; font-size: .92rem; max-width: 68ch; margin: .25rem 0 1.5rem; }
+.case { border: 1px solid #263c58; border-radius: 1rem; background: #0b1727; padding: 1.25rem; margin-bottom: 1.5rem; }
+.case h3 { margin: 0 0 .35rem; font-size: 1.05rem; }
+.case-description { color: #9db0c8; font-size: .88rem; margin: 0 0 1rem; max-width: 72ch; }
+.diagram-row { display: flex; flex-wrap: wrap; gap: 1rem; }
+.diagram-pane { flex: 1 1 320px; min-width: 260px; }
+.diagram-pane .engine-label { font-size: .74rem; font-weight: 800; letter-spacing: .06em; color: #67e8f9; text-transform: uppercase; margin-bottom: .35rem; }
+.diagram-pane .diagram { min-height: 80px; }
+.diagram-pane .diagram svg { min-width: 0; }
+.code-panel { margin-top: 1rem; max-height: 360px; overflow: auto; border: 1px solid #263c58; border-radius: .7rem; background: #060d18; padding: .85rem 1rem; font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; color: #a9bdd5; white-space: pre; }
+
+@media (max-width: 900px) {
+  .demo-layout { grid-template-columns: 1fr; }
+  #tree { position: static; max-height: none; }
+}

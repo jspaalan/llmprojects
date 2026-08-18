@@ -55,7 +55,11 @@ double-click, `standalone.html` + `dist/app.bundle.js` avoid that:
   diagram.
 
 Source stays plain ES modules for development (`index.html`, served via
-e.g. `python3 -m http.server`); the bundle is purely a distribution
-artifact for the file:// case, the same relationship the SPEC documents
-between a hand-authored diagram and its exported SVG (see AGENTS.md's
-"exported SVG must be self-contained" lesson — same idea, one level up).
+`npm run dev` — a minimal static server, `tools/dev-server.js`; **not**
+`python3 -m http.server`, whose built-in MIME guesser serves `.ts` files as
+`text/vnd.trolltech.linguist` on many systems, which browsers' strict
+module-script MIME checking then refuses to load); the bundle is purely a
+distribution artifact for the file:// case, the same relationship the SPEC
+documents between a hand-authored diagram and its exported SVG (see
+AGENTS.md's "exported SVG must be self-contained" lesson — same idea, one
+level up).

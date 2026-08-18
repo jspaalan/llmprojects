@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Kaavandinho demo browser</title>
+  <link rel="stylesheet" href="../styles.css">
+  <link rel="stylesheet" href="demo.css">
+  <!-- Same import map / classic script pattern as ../index.html - see
+       ../docs/STANDALONE.md - just with paths adjusted one level up since
+       this page lives in demo/. -->
+  <script type="importmap">
+    { "imports": { "libavoid-js": "../node_modules/libavoid-js/dist/index.js" } }
+  </script>
+  <script src="../node_modules/elkjs/lib/elk.bundled.js"></script>
+</head>
+<body>
+  <header>
+    <div><span class="eyebrow">KAAVANDO</span><h1>Kaavandinho demo browser</h1></div>
+  </header>
+  <section class="import-panel">
+    <label class="import-control">
+      Import demo-json (demo/demo-data.json)
+      <input id="import-demo-json" type="file" accept=".json">
+    </label>
+    <div id="import-status" class="import-status" hidden></div>
+  </section>
+  <div class="demo-layout">
+    <nav id="tree" aria-label="Demo directory"><p class="loading">Loading…</p></nav>
+    <main id="content">
+      <p class="loading">Pick an entry from the directory on the left.</p>
+    </main>
+  </div>
+  <script type="module" src="app.js"></script>
+</body>
+</html>
