@@ -1,13 +1,13 @@
 {
   "name": "era-dataflow",
-  "version": "0.5.0",
+  "version": "0.7.0",
   "status": "in-development",
-  "summary": "A left-to-right sequence of time-period 'eras', each an alternating-background column showing a small System/HumanRole graph connected by labeled MessageType flow arrows. v0.2 adds opt-in cross-era row alignment (track), a second text line (sublabel), and a new/coexisting/retired status treatment. v0.3 (real external usage feedback) adds left-aligned 1:1 flow arrows (fixing a label-truncation bug), a flow.trigger line, and numbered reference badges. v0.4 makes color a genuine status channel (grey=unchanged, green=new, red=changed, dashed=retired) driving a node's own fill directly, and extends status (changed/retired) to flows too. v0.5 adds nodes[id].stereotype, a UML-style '<<...>>' text line above the main label, as a text-based way to say what kind a node is now that v0.4 gave kind's own color away to status.",
+  "summary": "A left-to-right sequence of time-period 'eras', each an alternating-background column showing a small System/HumanRole graph connected by labeled MessageType flow arrows. v0.2 adds opt-in cross-era row alignment (track), a second text line (sublabel), and a new/coexisting/retired status treatment. v0.3 (real external usage feedback) adds left-aligned 1:1 flow arrows (fixing a label-truncation bug), a flow.trigger line, and numbered reference badges. v0.4 makes color a genuine status channel (grey=unchanged, green=new, red=changed, dashed=retired) driving a node's own fill directly, and extends status (changed/retired) to flows too. v0.5 adds nodes[id].stereotype, a UML-style '<<...>>' text line above the main label, as a text-based way to say what kind a node is now that v0.4 gave kind's own color away to status. v0.6 splits flow.status's 'new' out of 'changed' (real usage on DF011 showed a reader can't tell 'never existed' from 'existed and changed' when both render identically red), matching a node's own vocabulary. v0.7 adds a top-level legend boolean: a grey band beneath the diagram unconditionally listing all 4 node and all 4 flow statuses, built on shared/legend.ts - a new dialect-agnostic component (this dialect is its first caller) since the designer expects the same need to recur in future dialects.",
   "milestones": {
     "1_visual_contract": "done",
     "2_schema": "done",
     "3_validator": "done (structural + core semantic checks; no product/asset registry needed, this dialect has none)",
-    "4_layout": "done (v0.2: two-pass track alignment; v0.3: 1:1 left-alignment, trigger, note badges; v0.4: status-driven fill/stroke resolution for both nodes and flows - see CONTRACT.md §3)",
+    "4_layout": "done (v0.2: two-pass track alignment; v0.3: 1:1 left-alignment, trigger, note badges; v0.4: status-driven fill/stroke resolution for both nodes and flows; v0.7: legend band, computed/rendered entirely in render-svg.ts via shared/legend.ts rather than layout.ts's own Layout - see CONTRACT.md §3)",
     "5_presentation": "deferred - fixed, hard-coded status-driven palette instead of an authorable profile; no evidenced need yet for a second palette (hard constraint #15). Note: kind (system/humanRole) no longer has its own color as of v0.4 - see CONTRACT.md §0.4's stated trade-off",
     "6_svg_output_contract": "done",
     "7_assertion_kernel": "deferred - no independent SVG observer/predicate suite yet",
@@ -19,7 +19,9 @@
     "a second LLM agent's track/instances[] design sketch + rendered mockup (provided by the designer 2026-08-17; reviewed and partially adopted for v0.2 - see CONTRACT.md §0.1)",
     "CONSUMER-FEEDBACK.md - real external usage feedback (the VR-Suunta project); four of six items adopted for v0.3 - see CONTRACT.md §0.3",
     "direct designer direction, 2026-08-17 (this session) - color as a status channel; see CONTRACT.md §0.4",
-    "direct designer direction, 2026-08-17 (same session, follow-up) - stereotype ('<<system>>'/'<<human role>>' text line), after an id-string-prefix approximation was tried and found not to wrap correctly; see CONTRACT.md §0.5"
+    "direct designer direction, 2026-08-17 (same session, follow-up) - stereotype ('<<system>>'/'<<human role>>' text line), after an id-string-prefix approximation was tried and found not to wrap correctly; see CONTRACT.md §0.5",
+    "results/examples/era-dataflow/DF011.content.json - a VR-Suunta consumer's own fixture showing an entirely new flow rendering identically to a changed one; see CONTRACT.md §0.6",
+    "direct designer direction, 2026-08-18 (this session) - a legend explaining the status palette, prototyped as a standalone mockup and reviewed before implementation; see CONTRACT.md §0.7"
   ],
   "contract": "CONTRACT.md",
   "svgContract": "SVG-CONTRACT.md",

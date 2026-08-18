@@ -431,3 +431,35 @@ test("REGRESSION: two flow labels converging on the same target (fan-in) diverge
   // by coincidence".
   assert.notEqual(fanIn[0].label.anchor, fanIn[1].label.anchor);
 });
+
+// --- v0.6: flow.status gains "new" (VR-Suunta, DF011) -------------------
+
+test("v0.6: a flow's \"new\" status is carried onto its own FlowLine", () => {
+  const doc = JSON.parse(JSON.stringify(annotatedChain));
+  doc.eras[1].flows[0].status = "new";
+  const layout = computeLayout(doc);
+  const flow = layout.flows.find(f => f.era === doc.eras[1].era && f.from === doc.eras[1].flows[0].from && f.to === doc.eras[1].flows[0].to);
+  assert.equal(flow.status, "new");
+});
+
+test("v0.6: a \"new\" flow's line style is green and solid, distinct from \"changed\"'s red", () => {
+  const doc = JSON.parse(JSON.stringify(annotatedChain));
+  doc.eras[1].flows[0].status = "new";
+  const layout = computeLayout(doc);
+  const newFlow = layout.flows.find(f => f.era === doc.eras[1].era && f.from === doc.eras[1].flows[0].from && f.to === doc.eras[1].flows[0].to);
+  const changed = layout.flows.find(f => f.era === "Transition" && f.from === "Mylly Data Hub" && f.to === "Suunta");
+  assert.equal(newFlow.style.stroke, "#16A34A");
+  assert.equal(newFlow.style.dashed, false);
+  assert.equal(changed.style.stroke, "#DC2626");
+  assert.notEqual(newFlow.style.stroke, changed.style.stroke);
+});
+
+test("v0.6: a \"new\" flow's stroke is the SAME green as a \"new\" node's own fill", () => {
+  const doc = JSON.parse(JSON.stringify(annotatedChain));
+  doc.eras[1].flows[0].status = "new";
+  const layout = computeLayout(doc);
+  const newFlow = layout.flows.find(f => f.era === doc.eras[1].era && f.from === doc.eras[1].flows[0].from && f.to === doc.eras[1].flows[0].to);
+  const newNode = layout.nodes.find(n => n.era === "Transition" && n.id === "Mylly Data Hub");
+  assert.equal(newNode.status, "new");
+  assert.equal(newFlow.style.stroke, newNode.style.fill);
+});

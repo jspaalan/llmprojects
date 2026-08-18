@@ -12,9 +12,11 @@
 // tools/build-font-style.mjs and browser/README.md.
 import { computeLayout, SUBLABEL_GAP, TRIGGER_GAP, NODE_BADGE_RADIUS, FLOW_BADGE_RADIUS, BADGE_FONT_SIZE } from "./layout.ts";
 import { FONT_STYLE_TAG } from "./font-style.generated.ts";
-import { FLOW_STROKE, FLOW_LABEL_COLOR, ERA_HEADER_COLOR, SUBLABEL_OPACITY, TRIGGER_COLOR, TRIGGER_OPACITY, BADGE_FILL, BADGE_BORDER, BADGE_LABEL, eraBandColor } from "./presentation.ts";
+import { FLOW_STROKE, FLOW_LABEL_COLOR, ERA_HEADER_COLOR, SUBLABEL_OPACITY, TRIGGER_COLOR, TRIGGER_OPACITY, BADGE_FILL, BADGE_BORDER, BADGE_LABEL, eraBandColor, resolveNodeStyle, resolveFlowStyle } from "./presentation.ts";
 import { LINE_HEIGHT_EM } from "../../../shared/text-layout.ts";
-import type { ContentDoc } from "./content-model.ts";
+import { renderLegend } from "../../../shared/legend.ts";
+import type { LegendGroup } from "../../../shared/legend.ts";
+import type { ContentDoc, NodeStatus, FlowStatus } from "./content-model.ts";
 import type { NodeBox, FlowLine, EraBand, EraTransition, Badge } from "./layout.ts";
 
 const ARROWHEAD_ID = "era-dataflow-arrowhead";
@@ -154,6 +156,45 @@ function renderNode(node: NodeBox): string {
   return `<g data-kind="node" data-node-id="${esc(node.id)}" data-node-kind="${node.kind}" data-era="${esc(node.era)}"${trackAttr}${statusAttr}>${rect}${text}${badge}</g>`;
 }
 
+// v0.7 (CONTRACT.md §0.7): the legend band always lists all 4 node
+// statuses and all 4 flow statuses, unconditionally - not filtered down to
+// only what this particular document happens to use (the designer's own
+// explicit call, so the legend reads identically across every diagram).
+// Colors come from `resolveNodeStyle`/`resolveFlowStyle` themselves, never
+// hand-copied, so the legend can never drift out of sync with §5's own
+// palette table.
+const NODE_STATUS_LEGEND: Array<{ status: NodeStatus | undefined; label: string }> = [
+  { status: undefined, label: "unchanged" },
+  { status: "new", label: "new" },
+  { status: "changed", label: "changed" },
+  { status: "retired", label: "retired" }
+];
+const FLOW_STATUS_LEGEND: Array<{ status: FlowStatus | undefined; label: string }> = [
+  { status: undefined, label: "unchanged" },
+  { status: "new", label: "new" },
+  { status: "changed", label: "changed" },
+  { status: "retired", label: "retired" }
+];
+
+function buildLegendGroups(): LegendGroup[] {
+  return [
+    {
+      heading: "Nodes",
+      entries: NODE_STATUS_LEGEND.map(({ status, label }) => {
+        const s = resolveNodeStyle(status);
+        return { kind: "box" as const, label, fill: s.fill, border: s.border, dashed: s.dashed };
+      })
+    },
+    {
+      heading: "Flows",
+      entries: FLOW_STATUS_LEGEND.map(({ status, label }) => {
+        const s = resolveFlowStyle(status);
+        return { kind: "line" as const, label, stroke: s.stroke, dashed: s.dashed };
+      })
+    }
+  ];
+}
+
 export function renderSvg(doc: ContentDoc): string {
   const layout = computeLayout(doc);
 
@@ -164,8 +205,16 @@ export function renderSvg(doc: ContentDoc): string {
   const nodes = layout.nodes.map(renderNode).join("");
   const ariaLabel = doc.title ? ` aria-label="${esc(doc.title)}"` : "";
 
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${n(layout.width)} ${n(layout.height)}" role="img"${ariaLabel}>` +
+  let legend = "";
+  let height = layout.height;
+  if (doc.legend) {
+    const result = renderLegend(buildLegendGroups(), { x: 0, y: layout.height, width: layout.width });
+    legend = result.svg;
+    height += result.height;
+  }
+
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${n(layout.width)} ${n(height)}" role="img"${ariaLabel}>` +
     FONT_STYLE_TAG +
-    defs + bands + transitions + flows + nodes +
+    defs + bands + transitions + flows + nodes + legend +
     `</svg>`;
 }

@@ -1,6 +1,6 @@
 {
   "dialect": "era-dataflow",
-  "dialectVersion": "0.5",
+  "dialectVersion": "0.7",
   "title": "Stereotype demo - kind as text, now that v0.4 gave color to status",
   "eras": [
     {

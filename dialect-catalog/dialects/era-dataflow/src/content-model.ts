@@ -39,10 +39,31 @@
 // same mechanism as `sublabel` (v0.2, invariant 11) but above the main
 // label instead of below - not derived from `kind` automatically, because
 // the two are allowed to diverge (CONTRACT.md §0.5).
+//
+// v0.6 (CONTRACT.md §0.6, VR-Suunta again): `FlowStatus` gains `"new"`,
+// reversing part of v0.4's own §0.4 decision to treat a brand-new flow and
+// a modified-existing flow as one red signal. Found not to hold up on a
+// real diagram (DF011): a genuinely new route (no current-state
+// counterpart at all) and a changed route (an existing integration whose
+// behavior changes) are different facts a reader needs told apart, exactly
+// as a node's own new/changed distinction already does. `new` reuses the
+// same green as a new node's own fill (presentation.ts) - one signal,
+// same color, whichever element carries it.
+//
+// v0.7 (CONTRACT.md §0.7, direct designer request, this session): `legend`,
+// a top-level boolean (not per-era - the status palette is the same fixed
+// vocabulary throughout one document, so one legend band explains the
+// whole diagram, not each era separately). When `true`, a legend band is
+// rendered below the diagram (shared/legend.ts, reused rather than
+// hand-rolled here - see that module's own header) listing all 4 node
+// statuses and all 4 flow statuses UNCONDITIONALLY, not filtered down to
+// only the ones this particular document actually uses - the designer's
+// own explicit call, so the legend reads identically across every diagram
+// instead of varying with content.
 
 export type NodeKind = "system" | "humanRole";
 export type NodeStatus = "new" | "changed" | "coexisting" | "retired";
-export type FlowStatus = "changed" | "retired";
+export type FlowStatus = "new" | "changed" | "retired";
 
 export interface NodeMeta {
   kind?: NodeKind;
@@ -70,7 +91,8 @@ export interface Era {
 
 export interface ContentDoc {
   dialect: "era-dataflow";
-  dialectVersion: "0.5";
+  dialectVersion: "0.7";
   title?: string;
+  legend?: boolean;
   eras: Era[];
 }

@@ -1,4 +1,4 @@
-# `era-dataflow@0.5` — Normative Visual Contract
+# `era-dataflow@0.7` — Normative Visual Contract
 
 **Status:** Milestone 1 deliverable (see `doc/spec/llm_generated_diagram_dsl_system_brief.md`,
 "Milestone 1: freeze the minimum visual contract"). Not implementation prose — this document
@@ -38,6 +38,14 @@ is the thing implementation is checked against. Combines what would otherwise be
   (`"<<system>> Viriato"`) and found the wrap algorithm fills lines by available width, not by
   the stereotype boundary — short ids stayed on one line, a long one wrapped mid-phrase instead
   of at the `>>`. Asked for this directly in the schema instead. See §0.5.
+- **Reference G** — direct designer direction (2026-08-18, VR-Suunta again, a real diagram this
+  time: DF011, fleet master data): asked to explain why none of `eKalre`/`FCAPI`/`Mylly` were
+  drawn red in a diagram where the whole `eKalre → FCAPI → Mylly → Suunta` route was new, the
+  requester's own answer distinguished a genuinely NEW route (no current-state counterpart at
+  all) from a CHANGED existing one (an integration whose behavior changes) — a distinction v0.4
+  had deliberately collapsed into one red "changed" signal for flows (§0.4), while keeping it for
+  nodes. Confirmed by the designer directly: flows should get the same new/changed split nodes
+  already have. See §0.6.
 
 ## 0. Scope decisions
 
@@ -129,6 +137,55 @@ already isn't derived from anything either. This directly answers §0.4's own st
 `kind` lost its color once `status` took over the fill channel — with a text-based alternative,
 without reopening §0.4's color decision itself.
 
+### 0.6 v0.6: `flow.status` gains `new` (Reference G)
+
+Revises part of §0.4's own decision. §0.4 gave `flow.status` only two values (`changed`/
+`retired`) and treated a genuinely new flow (no current-state counterpart at all) and a changed
+existing flow (an integration whose behavior changes) as ONE red signal — explicitly reasoned at
+the time as a deliberate simplification relative to a node's own four-value vocabulary. Real usage
+on a real diagram (DF011: the entire `eKalre → FCAPI → Mylly → Suunta` route is new, with no
+current-state counterpart) showed a reader cannot tell "this route never existed" from "this route
+existed and changed" when both render identically red — exactly the distinction a node's own
+`new`/`changed` split already makes, and the SAME distinction the RFP-facing prose for a flow
+like this needs to state anyway (see `results/examples/era-dataflow/DF011.content.json`, a
+VR-Suunta consumer's own fixture).
+
+`new` (invariant 17, revised) reuses the exact same green as a `new` node's own fill
+(`presentation.ts`'s `NEW_FLOW_STROKE === NEW_NODE.fill`) — one signal, one color, whichever
+element carries it, matching how `changed`'s red already works identically for nodes and flows.
+`retired` (invariant 18) is unaffected.
+
+### 0.7 v0.7: `legend` (Reference H)
+
+Adds a top-level `legend` boolean (invariant 20). When `true`, a legend band renders below the
+diagram explaining the status color palette — the designer's own direct request, this session,
+prototyped first as a standalone mockup and reviewed before being wired into the DSL for real
+(the designer confirmed both the placement/layout and the "always show all 4+4 statuses,
+unconditionally" content decision before implementation).
+
+Two decisions, both direct designer answers to clarifying questions:
+- **Content is unconditional**, not content-driven: the legend always lists all 4 node statuses
+  and all 4 flow statuses, even if a given document only actually uses one or two of them. This
+  keeps the legend visually IDENTICAL across every diagram that turns it on, rather than varying
+  with content — the designer's own explicit preference over the alternative (list only statuses
+  actually present).
+- **Layout**: a full-diagram-width grey band (`#F3F4F6`, distinct from either era band color, §5)
+  directly beneath the last era band, two stacked groups ("Nodes", "Flows"), each a wrapped row of
+  swatch+label pairs.
+
+**Built as a reusable, dialect-agnostic component** (`shared/legend.ts`), not hand-rolled inside
+this dialect's own `render-svg.ts` — per the designer's own direction: "mieti missä määrin siinä
+on uudelleenkäytettävien komponenttien mahdollisuutta, koska tämä ihan saman tyyppisen Legendin
+tarve toistuu käytännössä kaikissa muissakin kuvissa" (think about how reusable this could be made,
+since practically every other diagram will need this same kind of legend). `shared/legend.ts`
+takes a generic `LegendGroup[]` (each entry either a filled-`box` swatch or a stroked-`line`
+swatch, matching the only two things any dialect's palette ever colors — a node/area vs. a flow/
+edge) and a target width, and returns both the rendered SVG fragment and the total height it
+consumed, so any caller can extend its own viewBox by that amount. This dialect's own
+`render-svg.ts` is the first caller, building its `LegendGroup[]` entries FROM
+`presentation.ts`'s own `resolveNodeStyle()`/`resolveFlowStyle()` (never a second, hand-copied
+color table) — the legend can never drift out of sync with §5's own palette.
+
 ### 0.2 v0.1's original scope reduction (still in effect)
 
 Per the designer's own direction (2026-08-17): design **and** a minimal working
@@ -161,7 +218,7 @@ Reference B's `System`/`HumanRole` visual identity and the idea of drawing a `Me
 adjacent-labeled arrow rather than its own box (invariant 8), and Reference C's track/sublabel/
 status concepts adapted to stay edge-first (§0.1).
 
-## 2. Invariants (MUST, true in every `era-dataflow@0.5` document)
+## 2. Invariants (MUST, true in every `era-dataflow@0.7` document)
 
 1. A document MUST have 1-8 `eras`, rendered left to right in authored array order (the only
    order — there is no separate ordering key, matching hard constraint #3: no descriptive-only
@@ -229,11 +286,12 @@ status concepts adapted to stay edge-first (§0.1).
 16. Every node's own note badge, and every flow's own note badge, MUST stay fully inside its
     era's own band (same containment guarantee invariant 3.6's label/header sizing already
     provides for labels — badges participate in the same content-width expansion).
-17. **v0.4**: `flows[].status`, when present, MUST be exactly one of `changed` or `retired` (a
-    strictly smaller vocabulary than a node's own four values - §5) and MUST visibly change that
-    flow's own line treatment. `changed` covers BOTH "this flow is new this era" and "this
-    flow's behavior was modified this era" as one signal (unlike a node, a flow has no separate
-    green "new" case). Omitted = normal/unchanged rendering.
+17. **v0.4, revised v0.6**: `flows[].status`, when present, MUST be exactly one of `new`,
+    `changed`, or `retired` (§5) and MUST visibly change that flow's own line treatment. v0.6
+    (§0.6) split `new` (no current-state counterpart at all) from `changed` (an existing
+    integration whose behavior changes this era) - the same distinction a node's own status
+    already makes, reusing the SAME green as a `new` node's own fill. Omitted = normal/unchanged
+    rendering.
 18. **v0.4**: a `retired` flow (invariant 17) MUST dash its own line — explicitly MUST NOT draw
     a cross/X mark or any other overlay shape. This mirrors a node's own `retired` treatment
     (invariant 12) precisely, which already uses a dashed border for the same "going away, but
@@ -242,6 +300,11 @@ status concepts adapted to stay edge-first (§0.1).
     ABOVE the node's own main label (all present blocks — stereotype, main label, sublabel —
     vertically centered together within the node box, §3) — never replacing the main label,
     never merged into it, never derived from `kind`.
+20. **v0.7**: the top-level `legend` boolean (§0.7), when `true`, MUST render a legend band
+    beneath the diagram, full diagram width, listing all 4 node statuses and all 4 flow statuses
+    UNCONDITIONALLY (never filtered down to only what the document actually uses). Omitted/false
+    (the default) MUST render no legend band at all — a document's own visual height MUST be
+    unaffected by this field unless it is explicitly `true`.
 
 ## 3. Layout (deterministic, direct measurement — no constraint solver, hard constraint #15)
 
@@ -333,6 +396,16 @@ status concepts adapted to stay edge-first (§0.1).
     dashed}` tuple, applied to the flow's own `<line>` (stroke color, `stroke-dasharray`) - a
     `changed` flow's stroke reuses the exact same red as a `changed` node's fill, so the two
     read as one signal across both element kinds.
+15. **v0.7 — legend band** (invariant 20): entirely a `render-svg.ts`-time concern, not part of
+    `layout.ts`'s own `Layout` — the diagram's own geometry (era bands, nodes, flows) is computed
+    completely independently of whether a legend is requested. When `doc.legend` is `true`,
+    `render-svg.ts` calls `shared/legend.ts`'s `renderLegend()` once, passing `x: 0`,
+    `y: layout.height` (immediately below the last era band), `width: layout.width` (spans the
+    full diagram) — and adds the returned height to the diagram's own height when computing the
+    final `viewBox`. `shared/legend.ts` itself packs each group's entries left to right, wrapping
+    to a new row only if the requested width is too narrow to fit them on one — not expected in
+    practice at exactly 4+4 fixed-vocabulary entries and this dialect's own minimum diagram width,
+    but not assumed either (§0.7's own reusability goal means a narrower caller is possible).
 
 ## 4. Construct → visual effect (traceability)
 
@@ -353,6 +426,7 @@ status concepts adapted to stay edge-first (§0.1).
 | a flow's own in/out degree (1:1 vs branching) | Left-aligned vs centered arrow + label width tier | `layout.ts`'s `computeDegrees()`/`is1to1` |
 | `flows[].trigger` | A second, smaller/muted text line beneath messageType | `layout.ts` measurement + `render-svg.ts` extra `<tspan>`s |
 | `nodes[id].note` / `flows[].note` | A small circular reference badge | `layout.ts` badge placement + `render-svg.ts`'s `renderBadge()` |
+| top-level `legend` | A grey legend band beneath the diagram, listing all node/flow statuses | `render-svg.ts` via `shared/legend.ts`'s `renderLegend()` |
 
 ## 5. Presentation (v0.4: fixed, not authorable — see §0.2)
 
@@ -367,13 +441,14 @@ trade-off). A node's `status` resolves to exactly one of:
 | `changed` | `#DC2626` (red) | `#B91C1C` | `#FFFFFF` | no |
 | `retired` | `#E5E7EB` (light grey) | `#9CA3AF` | `#6B7280` | yes (`6 4`) |
 
-A flow's own `status` (invariant 17) resolves to a smaller `{stroke, dashed}` pair - no separate
-`new` color (a new flow and a modified flow are one signal, red):
+A flow's own `status` (invariant 17) resolves to a smaller `{stroke, dashed}` pair - v0.6 (§0.6)
+gave it the same new/changed split a node's own status already has:
 
 | Status | Stroke | Dashed |
 | --- | --- | --- |
 | (none) | `#475569` (darker than the unchanged node's own grey fill, per direct designer
   instruction: "normaaliksi nuolen väriksi hieman tummempi harmaa") | no |
+| `new` | `#16A34A` — the SAME green as a new node's fill, so the two read as one signal | no |
 | `changed` | `#DC2626` — the SAME red as a changed node's fill, so the two read as one signal | no |
 | `retired` | `#475569` (same as unchanged) | yes (`6 4`) — explicitly not a cross/X mark, see
   invariant 18 |
@@ -392,15 +467,31 @@ black-on-white or red-on-white). Adding a color-selection field would be present
 creep beyond this section's own "fixed palette, nothing to select between yet" decision (hard
 constraint #15); revisit if a real need for a second badge variant shows up.
 
-## 6. Non-goals for v0.5
+**v0.7 legend band** (invariant 20, §0.7): background `#F3F4F6` — distinct from both era band
+colors (`#FFFFFF`/`#EEF2F7`) so the band reads as a footer, not another era. Swatch fill/stroke/
+dash for each of the 4 node and 4 flow entries come directly from this section's own tables above
+(via `resolveNodeStyle()`/`resolveFlowStyle()`, §0.7) - the legend has no third, separate color
+table of its own. Heading/label text: `#1F2937`, matching `ERA_HEADER_COLOR` - a legend entry's
+label is not itself a status-colored element, so it uses the same neutral ink as any other
+diagram chrome.
+
+## 6. Non-goals for v0.7
 
 - A fully disconnected "ghost" node (a `retired` box with zero flows touching it, as Reference
   C's mockup shows for the era where a system is fully gone) — v0.2's edge-first model has no
   way to declare a node with no flow at all (invariant 12). `retired` here means "still
   connected, but flagged as going away" (see `examples/retirement-demo.content.json`), not
   "already gone". Revisit if a real need for the fully-gone case shows up.
-- No legend (Reference A's own "unchanged/new release" semantics are not part of this dialect —
-  `status` covers a related but distinct need, see invariant 12/§5).
+- No automatic/always-on legend, and no era-boundary legend at all (Reference A's own
+  "unchanged/new release" legend semantics were never adopted — `status` covers a related but
+  distinct need, see invariant 12/§5). v0.7's own `legend` (§0.7, invariant 20) is a different,
+  OPT-IN thing: it explains the status palette itself, defaults to off, and has nothing to do
+  with era boundaries (invariant 10 already makes those unambiguous via alternating band color).
+- No per-diagram legend filtering (§0.7) — the legend always lists all 4+4 statuses, even ones
+  the document doesn't use, by the designer's own explicit choice. Revisit if a real need for a
+  "only show what's used" mode shows up.
+- No legend position/layout choice — one fixed placement (full-width band directly beneath the
+  diagram), matching every other presentation decision in this dialect (§0.2/§5).
 - No icons (System/HumanRole render as a plain filled rounded rect + label(s), matching
   Reference B's own boxes, which also carry no icon).
 - No authorable presentation profile (§0.2/§5).
@@ -423,3 +514,5 @@ constraint #15); revisit if a real need for a second badge variant shows up.
   must write both; nothing enforces or checks agreement between them.
 - No stereotype color/formatting choice — one fixed treatment, matching `sublabel`'s own
   (§0.2/§5: no authorable presentation profile).
+- No "new" color choice for a flow beyond reusing a node's own green (§0.6) — one fixed treatment,
+  same reasoning as every other color decision in §5.

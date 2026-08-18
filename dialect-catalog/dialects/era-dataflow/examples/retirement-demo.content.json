@@ -1,6 +1,6 @@
 {
   "dialect": "era-dataflow",
-  "dialectVersion": "0.5",
+  "dialectVersion": "0.7",
   "title": "Retirement demo - a legacy system being sunset",
   "eras": [
     {

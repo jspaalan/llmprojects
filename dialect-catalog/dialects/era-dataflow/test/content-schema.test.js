@@ -150,3 +150,32 @@ test("stereotype-demo.content.json is valid", () => {
   const stereotypeDemo = JSON.parse(readFileSync(path.join(root, "examples/stereotype-demo.content.json"), "utf8"));
   assert.equal(validate(stereotypeDemo), true, JSON.stringify(validate.errors, null, 2));
 });
+
+test("v0.6: flow.status accepts \"new\" alongside \"changed\"/\"retired\"", () => {
+  const doc = clone(valluMigration);
+  doc.eras[0].flows[0].status = "new";
+  assert.equal(validate(doc), true, JSON.stringify(validate.errors, null, 2));
+});
+
+test("v0.6: flow.status still rejects an unknown value", () => {
+  const doc = clone(valluMigration);
+  doc.eras[0].flows[0].status = "coexisting"; // valid for a node, not for a flow
+  assert.equal(validate(doc), false);
+});
+
+test("v0.7: top-level legend is optional but validates when present", () => {
+  const doc = clone(valluMigration);
+  doc.legend = true;
+  assert.equal(validate(doc), true, JSON.stringify(validate.errors, null, 2));
+});
+
+test("v0.7: legend must be a boolean, not a string/number", () => {
+  const doc = clone(valluMigration);
+  doc.legend = "true";
+  assert.equal(validate(doc), false);
+});
+
+test("legend-demo.content.json is valid", () => {
+  const legendDemo = JSON.parse(readFileSync(path.join(root, "examples/legend-demo.content.json"), "utf8"));
+  assert.equal(validate(legendDemo), true, JSON.stringify(validate.errors, null, 2));
+});

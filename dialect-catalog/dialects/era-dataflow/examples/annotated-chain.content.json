@@ -1,6 +1,6 @@
 {
   "dialect": "era-dataflow",
-  "dialectVersion": "0.5",
+  "dialectVersion": "0.7",
   "title": "Annotated chain - left-aligned 1:1 flows, triggers, and reference badges",
   "eras": [
     {

@@ -11,6 +11,7 @@ const root = path.join(here, "..");
 const valluMigration = JSON.parse(readFileSync(path.join(root, "examples/vallu-migration.content.json"), "utf8"));
 const retirementDemo = JSON.parse(readFileSync(path.join(root, "examples/retirement-demo.content.json"), "utf8"));
 const annotatedChain = JSON.parse(readFileSync(path.join(root, "examples/annotated-chain.content.json"), "utf8"));
+const legendDemo = JSON.parse(readFileSync(path.join(root, "examples/legend-demo.content.json"), "utf8"));
 
 function count(svg, re) {
   return (svg.match(re) || []).length;
@@ -221,4 +222,55 @@ test("v0.5: a humanRole node's stereotype renders alongside its own kind attribu
   const match = svg.match(/<g data-kind="node" data-node-id="Planner" data-node-kind="humanRole"[^>]*>.*?<text[^>]*>(.*?)<\/text>/s);
   assert.ok(match, "expected to find Planner's own <text>");
   assert.match(match[1], /&lt;&lt;human role&gt;&gt;/);
+});
+
+// --- v0.6: flow.status gains "new" (VR-Suunta, DF011) -------------------
+
+test("v0.6: a \"new\" flow's <line> is green, solid, and carries data-status", () => {
+  const doc = JSON.parse(JSON.stringify(annotatedChain));
+  doc.eras[1].flows[0].status = "new";
+  const svg = renderSvg(doc);
+  assert.match(svg, /<line data-kind="flow" data-from="Viriato" data-to="Mylly Data Hub" data-status="new" x1="[\d.]+" y1="[\d.]+" x2="[\d.]+" y2="[\d.]+" stroke="#16A34A" stroke-width="2" marker-end/);
+});
+
+test("v0.6: a \"new\" flow's stroke is the SAME green as a \"new\" node's own fill", () => {
+  const svg = renderSvg(annotatedChain);
+  const newNodeMatch = svg.match(/<g data-kind="node" data-node-id="Mylly Data Hub"[^>]*data-status="new"[^>]*>(<rect[^>]*>)/);
+  assert.ok(newNodeMatch);
+  assert.match(newNodeMatch[1], /fill="#16A34A"/);
+});
+
+// --- v0.7: legend (shared/legend.ts) -------------------------------------
+
+test("v0.7: legend omitted (the default) renders no legend band at all", () => {
+  const svg = renderSvg(annotatedChain);
+  assert.doesNotMatch(svg, /data-kind="legend"/);
+});
+
+test("v0.7: legend: true renders exactly one legend band below the diagram", () => {
+  const svg = renderSvg(legendDemo);
+  assert.equal(count(svg, /data-kind="legend"/g), 1);
+});
+
+test("v0.7: the legend band's viewBox height grows past the plain diagram's own height", () => {
+  const withLegend = computeLayout(legendDemo).height;
+  const svg = renderSvg(legendDemo);
+  const viewBoxMatch = svg.match(/viewBox="0 0 [\d.]+ ([\d.]+)"/);
+  assert.ok(viewBoxMatch);
+  assert.ok(Number(viewBoxMatch[1]) > withLegend, "viewBox height must include the legend band's own height");
+});
+
+test("v0.7: the legend always lists all 4 node statuses and all 4 flow statuses, unconditionally", () => {
+  const svg = renderSvg(legendDemo);
+  for (const label of ["unchanged", "new", "changed", "retired"]) {
+    assert.equal(count(svg, new RegExp(`>${label}<`, "g")), 2, `expected "${label}" once in the Nodes group and once in the Flows group`);
+  }
+});
+
+test("v0.7: the legend's swatch colors match presentation.ts's own resolveNodeStyle/resolveFlowStyle, never a hand-copied constant", () => {
+  const svg = renderSvg(legendDemo);
+  // "changed" node swatch: a small filled rect with the same red as a changed node's own fill.
+  assert.match(svg, /<rect[^>]*fill="#DC2626"[^>]*stroke="#B91C1C"/);
+  // "new" flow swatch: a short line with the same green as a new flow's own stroke.
+  assert.match(svg, /<line x1="[\d.]+" y1="[\d.]+" x2="[\d.]+" y2="[\d.]+" stroke="#16A34A" stroke-width="2\.5"\/>/);
 });

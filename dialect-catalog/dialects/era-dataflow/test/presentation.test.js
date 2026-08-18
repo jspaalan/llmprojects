@@ -57,12 +57,16 @@ test("resolveFlowStyle: \"retired\" dashes the line but keeps the SAME grey as a
   assert.equal(retired.stroke, unchanged.stroke);
 });
 
-test("resolveFlowStyle has no 'new' concept - a flow's own status is only changed/retired/undefined", () => {
-  // TypeScript already closes this at the type level (FlowStatus = "changed"
-  // | "retired"); this test documents the runtime behavior for an
-  // unexpected value reaching here anyway (e.g. through a loosely-typed
-  // caller), which must fall back to the same plain unchanged style as
-  // undefined, never throw.
+test("v0.6: resolveFlowStyle(\"new\") is green and solid, the same green as a new node's own fill", () => {
   const style = resolveFlowStyle("new");
-  assert.deepEqual(style, resolveFlowStyle(undefined));
+  const nodeStyle = resolveNodeStyle("new");
+  assert.equal(style.stroke, "#16A34A");
+  assert.equal(style.dashed, false);
+  assert.equal(style.stroke, nodeStyle.fill);
+});
+
+test("v0.6: resolveFlowStyle(\"new\") is distinct from resolveFlowStyle(\"changed\")", () => {
+  const newStyle = resolveFlowStyle("new");
+  const changedStyle = resolveFlowStyle("changed");
+  assert.notEqual(newStyle.stroke, changedStyle.stroke);
 });

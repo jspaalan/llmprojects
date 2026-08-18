@@ -41,8 +41,9 @@ const global                    = { renderSvg };
 // tools/build-font-style.mjs and browser/README.md.
 const { computeLayout, SUBLABEL_GAP, TRIGGER_GAP, NODE_BADGE_RADIUS, FLOW_BADGE_RADIUS, BADGE_FONT_SIZE } = __require("dialects/era-dataflow/src/layout.ts");
 const { FONT_STYLE_TAG } = __require("dialects/era-dataflow/src/font-style.generated.ts");
-const { FLOW_STROKE, FLOW_LABEL_COLOR, ERA_HEADER_COLOR, SUBLABEL_OPACITY, TRIGGER_COLOR, TRIGGER_OPACITY, BADGE_FILL, BADGE_BORDER, BADGE_LABEL, eraBandColor } = __require("dialects/era-dataflow/src/presentation.ts");
+const { FLOW_STROKE, FLOW_LABEL_COLOR, ERA_HEADER_COLOR, SUBLABEL_OPACITY, TRIGGER_COLOR, TRIGGER_OPACITY, BADGE_FILL, BADGE_BORDER, BADGE_LABEL, eraBandColor, resolveNodeStyle, resolveFlowStyle } = __require("dialects/era-dataflow/src/presentation.ts");
 const { LINE_HEIGHT_EM } = __require("shared/text-layout.ts");
+const { renderLegend } = __require("shared/legend.ts");
 const ARROWHEAD_ID = "era-dataflow-arrowhead";
 const HEADER_FONT_SIZE = 18;
 
@@ -180,6 +181,45 @@ function renderNode(node         )         {
   return `<g data-kind="node" data-node-id="${esc(node.id)}" data-node-kind="${node.kind}" data-era="${esc(node.era)}"${trackAttr}${statusAttr}>${rect}${text}${badge}</g>`;
 }
 
+// v0.7 (CONTRACT.md §0.7): the legend band always lists all 4 node
+// statuses and all 4 flow statuses, unconditionally - not filtered down to
+// only what this particular document happens to use (the designer's own
+// explicit call, so the legend reads identically across every diagram).
+// Colors come from `resolveNodeStyle`/`resolveFlowStyle` themselves, never
+// hand-copied, so the legend can never drift out of sync with §5's own
+// palette table.
+const NODE_STATUS_LEGEND                                                           = [
+  { status: undefined, label: "unchanged" },
+  { status: "new", label: "new" },
+  { status: "changed", label: "changed" },
+  { status: "retired", label: "retired" }
+];
+const FLOW_STATUS_LEGEND                                                           = [
+  { status: undefined, label: "unchanged" },
+  { status: "new", label: "new" },
+  { status: "changed", label: "changed" },
+  { status: "retired", label: "retired" }
+];
+
+function buildLegendGroups()                {
+  return [
+    {
+      heading: "Nodes",
+      entries: NODE_STATUS_LEGEND.map(({ status, label }) => {
+        const s = resolveNodeStyle(status);
+        return { kind: "box"         , label, fill: s.fill, border: s.border, dashed: s.dashed };
+      })
+    },
+    {
+      heading: "Flows",
+      entries: FLOW_STATUS_LEGEND.map(({ status, label }) => {
+        const s = resolveFlowStyle(status);
+        return { kind: "line"         , label, stroke: s.stroke, dashed: s.dashed };
+      })
+    }
+  ];
+}
+
 function renderSvg(doc            )         {
   const layout = computeLayout(doc);
 
@@ -190,13 +230,127 @@ function renderSvg(doc            )         {
   const nodes = layout.nodes.map(renderNode).join("");
   const ariaLabel = doc.title ? ` aria-label="${esc(doc.title)}"` : "";
 
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${n(layout.width)} ${n(layout.height)}" role="img"${ariaLabel}>` +
+  let legend = "";
+  let height = layout.height;
+  if (doc.legend) {
+    const result = renderLegend(buildLegendGroups(), { x: 0, y: layout.height, width: layout.width });
+    legend = result.svg;
+    height += result.height;
+  }
+
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${n(layout.width)} ${n(height)}" role="img"${ariaLabel}>` +
     FONT_STYLE_TAG +
-    defs + bands + transitions + flows + nodes +
+    defs + bands + transitions + flows + nodes + legend +
     `</svg>`;
 }
 
     Object.assign(module.exports, { renderSvg });
+  });
+  __define("shared/legend.ts", function (module) {
+// Dialect-agnostic legend band: a horizontal strip of grouped swatch+label
+// entries explaining what a color or line style means (e.g. era-dataflow's
+// status palette - CONTRACT.md §0.6, the first caller). Any dialect whose
+// presentation encodes meaning in color/stroke needs some version of this
+// same "here's what the colors mean" footer; this lives in shared/ rather
+// than inside one dialect's own render-svg.ts so the next dialect that
+// needs it composes this instead of re-deriving swatch/wrap/row-packing
+// logic from scratch (brief §1: "a library dialects compose from").
+//
+// Two swatch shapes only, matching the two things a dialect's palette ever
+// colors: a filled area (a node/box - "box") or a stroked line (a flow/
+// edge - "line"). Deliberately no icon/pattern swatch third kind - no
+// dialect has needed one yet (hard constraint #15).
+//
+// Dependency-free (only shared/text-layout.ts's real font-metric text
+// measurement, itself dependency-free) so this stays importable from a
+// browser-embeddable bundle the same way era-dataflow's own render-svg.ts
+// is (see that dialect's own header comment on why that matters).
+const { measureTextWidth, LINE_HEIGHT_EM } = __require("shared/text-layout.ts");
+const DEFAULTS = {
+  fontFamily: "Inter, sans-serif",
+  headingFontSize: 13,
+  labelFontSize: 13,
+  headingColor: "#1F2937",
+  labelColor: "#1F2937",
+  background: "#F3F4F6",
+  padding: 16,
+  swatchSize: 20,
+  entryGap: 20,
+  rowGap: 12,
+  groupGap: 8
+};
+
+function esc(value        )         {
+  return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+
+function n(value        )         {
+  return Math.round(value * 1000) / 1000;
+}
+
+function renderSwatch(entry             , cx        , cy        , size        )         {
+  const dash = entry.dashed ? ' stroke-dasharray="6 4"' : "";
+  if (entry.kind === "box") {
+    const h = size * 0.7;
+    return `<rect x="${n(cx - size / 2)}" y="${n(cy - h / 2)}" width="${n(size)}" height="${n(h)}" rx="4" fill="${entry.fill}" stroke="${entry.border}" stroke-width="1.5"${dash}/>`;
+  }
+  return `<line x1="${n(cx - size / 2)}" y1="${n(cy)}" x2="${n(cx + size / 2)}" y2="${n(cy)}" stroke="${entry.stroke}" stroke-width="2.5"${dash}/>`;
+}
+
+// Packs a group's own entries left to right, wrapping to a new row when the
+// next entry would cross `maxX` - same flow-wrap approach as CSS's own
+// inline-block flow, done by hand since this has to emit plain SVG.
+function packEntries(entries               , startX        , startY        , maxX        , o                 )                                  {
+  let x = startX;
+  let y = startY;
+  let svg = "";
+  for (const entry of entries) {
+    const labelWidth = measureTextWidth(entry.label, o.labelFontSize);
+    const entryWidth = o.swatchSize + 8 + labelWidth;
+    if (x > startX && x + entryWidth > maxX) {
+      x = startX;
+      y += o.swatchSize + o.rowGap;
+    }
+    const cy = y + o.swatchSize / 2;
+    svg += renderSwatch(entry, x + o.swatchSize / 2, cy, o.swatchSize);
+    svg += `<text x="${n(x + o.swatchSize + 8)}" y="${n(cy)}" dominant-baseline="middle" font-family="${o.fontFamily}" font-size="${o.labelFontSize}" fill="${o.labelColor}">${esc(entry.label)}</text>`;
+    x += entryWidth + o.entryGap;
+  }
+  return { svg, bottom: y + o.swatchSize };
+}
+
+// Renders a full legend band (optionally several groups, e.g. "Nodes" and
+// "Flows") starting at (x, y) and no wider than `width`, returning both the
+// SVG fragment and the total height consumed - the caller (a dialect's own
+// render-svg.ts) is responsible for extending its own viewBox/background
+// by that height and splicing the fragment in before `</svg>`; this
+// function draws only the band's own background rect and content, not the
+// rest of the diagram.
+function renderLegend(groups               , options               )               {
+  const o = { ...DEFAULTS, ...options };
+  const innerX = o.x + o.padding;
+  const maxX = o.x + o.width - o.padding;
+  const headingLineHeight = o.headingFontSize * LINE_HEIGHT_EM;
+
+  let y = o.y + o.padding;
+  let content = "";
+  for (let i = 0; i < groups.length; i++) {
+    const group = groups[i] ;
+    content += `<text x="${n(innerX)}" y="${n(y + headingLineHeight * 0.75)}" font-family="${o.fontFamily}" font-size="${o.headingFontSize}" font-weight="700" fill="${o.headingColor}">${esc(group.heading)}</text>`;
+    y += headingLineHeight + o.rowGap;
+    const packed = packEntries(group.entries, innerX, y, maxX, o);
+    content += packed.svg;
+    y = packed.bottom;
+    if (i < groups.length - 1) y += o.groupGap;
+  }
+  y += o.padding;
+
+  const height = y - o.y;
+  const bg = `<rect data-kind="legend" x="${n(o.x)}" y="${n(o.y)}" width="${n(o.width)}" height="${n(height)}" fill="${o.background}"/>`;
+  return { height, svg: bg + content };
+}
+
+    Object.assign(module.exports, { renderLegend });
   });
   __define("shared/text-layout.ts", function (module) {
 // Shared, dialect-agnostic text measurement and wrapping (brief §1's own
@@ -505,8 +659,10 @@ function truncateWithEllipsis(line        , fontSize        , maxWidthPx        
 const UNCHANGED_NODE = { fill: "#64748B", border: "#475569", label: "#FFFFFF" };
 const UNCHANGED_FLOW_STROKE = "#475569"; // "slightly darker than the box's own grey" per designer direction
 
-// "new" (node only - a flow has no separate new color, see resolveFlowStyle).
+// "new" - the same green on both a node's fill and a flow's stroke (v0.6
+// gave flows their own "new", see resolveFlowStyle).
 const NEW_NODE = { fill: "#16A34A", border: "#15803D", label: "#FFFFFF" };
+const NEW_FLOW_STROKE = "#16A34A";
 
 // "changed" - the color of change itself, on both nodes and flows.
 const CHANGED_NODE = { fill: "#DC2626", border: "#B91C1C", label: "#FFFFFF" };
@@ -525,14 +681,17 @@ function resolveNodeStyle(status                        )            {
   return { ...UNCHANGED_NODE, strokeWidth: 1.5, dashed: false }; // undefined or "coexisting"
 }
 
-// v0.4: a flow's own status (CONTRACT.md §5) - only two values, unlike a
-// node's four. "changed" covers both a genuinely new flow and a modified
-// one (the designer treats these as one signal for a flow, unlike for a
-// node) - red, solid. "retired" dashes the line, same grey as unchanged -
+// v0.4, revised v0.6: a flow's own status (CONTRACT.md §5). v0.4 gave this
+// only two values and treated a genuinely new flow and a modified one as
+// one red "changed" signal; v0.6 (CONTRACT.md §0.6) splits them the same
+// way a node's own status already does - "new" (green, no current-state
+// counterpart at all) vs "changed" (red, an existing integration whose
+// behavior changes). "retired" dashes the line, same grey as unchanged -
 // mirrors a node's own retired treatment (a flow that's going away, still
 // drawn, not a node so it has no separate light-grey fill to speak of).
 function resolveFlowStyle(status                        )            {
   if (status === "retired") return { stroke: UNCHANGED_FLOW_STROKE, dashed: true };
+  if (status === "new") return { stroke: NEW_FLOW_STROKE, dashed: false };
   if (status === "changed") return { stroke: CHANGED_FLOW_STROKE, dashed: false };
   return { stroke: UNCHANGED_FLOW_STROKE, dashed: false };
 }

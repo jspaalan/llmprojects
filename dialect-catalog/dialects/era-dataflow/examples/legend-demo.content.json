@@ -1,0 +1,32 @@
+{
+  "dialect": "era-dataflow",
+  "dialectVersion": "0.7",
+  "title": "Legend demo - explaining the status color palette",
+  "legend": true,
+  "eras": [
+    {
+      "era": "Current state",
+      "flows": [
+        { "from": "Viriato", "to": "Mylly", "messageType": "ViriatoTimetableImporter" }
+      ],
+      "nodes": {
+        "Viriato": { "track": "source" },
+        "Mylly": { "track": "hub" }
+      }
+    },
+    {
+      "era": "Transition",
+      "flows": [
+        { "from": "Viriato", "to": "Mylly Data Hub", "messageType": "Viriato -> Data Hub (file import)", "status": "changed" },
+        { "from": "Mylly Data Hub", "to": "APS", "messageType": "Timetable/FULL (legacy, still live)", "status": "retired" },
+        { "from": "Mylly Data Hub", "to": "Suunta", "messageType": "Working timetable (MT003, EDA events)", "status": "new" }
+      ],
+      "nodes": {
+        "Viriato": { "track": "source", "status": "changed" },
+        "Mylly Data Hub": { "track": "hub", "status": "new" },
+        "APS": { "track": "sink", "status": "retired" },
+        "Suunta": { "track": "target", "status": "new" }
+      }
+    }
+  ]
+}

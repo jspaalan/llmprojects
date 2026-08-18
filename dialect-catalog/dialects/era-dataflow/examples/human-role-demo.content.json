@@ -1,6 +1,6 @@
 {
   "dialect": "era-dataflow",
-  "dialectVersion": "0.5",
+  "dialectVersion": "0.7",
   "title": "HumanRole demo - a manual approval step",
   "eras": [
     {

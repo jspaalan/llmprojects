@@ -1,6 +1,6 @@
 {
   "dialect": "era-dataflow",
-  "dialectVersion": "0.5",
+  "dialectVersion": "0.7",
   "title": "Vallu migration path",
   "eras": [
     {

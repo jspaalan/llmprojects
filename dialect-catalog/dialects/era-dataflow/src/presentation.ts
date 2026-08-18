@@ -28,8 +28,10 @@ export interface FlowStyle { stroke: string; dashed: boolean }
 const UNCHANGED_NODE = { fill: "#64748B", border: "#475569", label: "#FFFFFF" };
 const UNCHANGED_FLOW_STROKE = "#475569"; // "slightly darker than the box's own grey" per designer direction
 
-// "new" (node only - a flow has no separate new color, see resolveFlowStyle).
+// "new" - the same green on both a node's fill and a flow's stroke (v0.6
+// gave flows their own "new", see resolveFlowStyle).
 const NEW_NODE = { fill: "#16A34A", border: "#15803D", label: "#FFFFFF" };
+const NEW_FLOW_STROKE = "#16A34A";
 
 // "changed" - the color of change itself, on both nodes and flows.
 const CHANGED_NODE = { fill: "#DC2626", border: "#B91C1C", label: "#FFFFFF" };
@@ -48,14 +50,17 @@ export function resolveNodeStyle(status: NodeStatus | undefined): NodeStyle {
   return { ...UNCHANGED_NODE, strokeWidth: 1.5, dashed: false }; // undefined or "coexisting"
 }
 
-// v0.4: a flow's own status (CONTRACT.md §5) - only two values, unlike a
-// node's four. "changed" covers both a genuinely new flow and a modified
-// one (the designer treats these as one signal for a flow, unlike for a
-// node) - red, solid. "retired" dashes the line, same grey as unchanged -
+// v0.4, revised v0.6: a flow's own status (CONTRACT.md §5). v0.4 gave this
+// only two values and treated a genuinely new flow and a modified one as
+// one red "changed" signal; v0.6 (CONTRACT.md §0.6) splits them the same
+// way a node's own status already does - "new" (green, no current-state
+// counterpart at all) vs "changed" (red, an existing integration whose
+// behavior changes). "retired" dashes the line, same grey as unchanged -
 // mirrors a node's own retired treatment (a flow that's going away, still
 // drawn, not a node so it has no separate light-grey fill to speak of).
 export function resolveFlowStyle(status: FlowStatus | undefined): FlowStyle {
   if (status === "retired") return { stroke: UNCHANGED_FLOW_STROKE, dashed: true };
+  if (status === "new") return { stroke: NEW_FLOW_STROKE, dashed: false };
   if (status === "changed") return { stroke: CHANGED_FLOW_STROKE, dashed: false };
   return { stroke: UNCHANGED_FLOW_STROKE, dashed: false };
 }

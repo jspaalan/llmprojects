@@ -80,8 +80,9 @@ tool; don't reach for it outside that shape.
 ```jsonc
 {
   "dialect": "era-dataflow",
-  "dialectVersion": "0.5",
+  "dialectVersion": "0.7",
   "title": "Optional, human-facing title",
+  "legend": false,
   "eras": [
     {
       "era": "Current state",
@@ -116,9 +117,9 @@ tool; don't reach for it outside that shape.
    (e.g. `"manual"`, `"scheduled (hourly)"`) — a second, smaller/muted text line beneath
    `messageType`, never merged into one string with it. **`flow.note`** (optional): see
    rule 8 below — badges work identically for a flow or a node. **`flow.status`**
-   (optional): `"changed"` (red line — this flow is new this era, or its behavior changed;
-   there is no separate "new" color for a flow, unlike a node) or `"retired"` (dashed line
-   — still connected, but going away). Omit for a normal/unchanged flow.
+   (optional): `"new"` (green line — no current-state counterpart at all), `"changed"`
+   (red line — an existing integration whose behavior changes this era), or `"retired"`
+   (dashed line — still connected, but going away). Omit for a normal/unchanged flow.
 6. **`era.flows` must form a DAG**: no cycles, and `from` must never equal `to` on the
    same flow. There is no other content-level requirement — a straight chain, a fan-out
    (one node, several outgoing flows), or a fan-in all work.
@@ -170,6 +171,13 @@ tool; don't reach for it outside that shape.
    node with more than one edge (a fan-out or fan-in) keeps a centered arrow instead —
    there is nothing to configure here, it's derived purely from how many flows touch each
    node in that era.
+10. **`legend`** (optional, top-level, alongside `title`/`eras` — NOT inside any one
+    era): a boolean. When `true`, a grey legend band renders below the whole diagram,
+    explaining the status color palette — two rows, "Nodes" (unchanged/new/changed/
+    retired swatches) and "Flows" (the same four, as short line segments). It always
+    lists all 4+4 statuses, even ones this particular document doesn't use — do not
+    expect it to shrink or filter itself based on content. Omit (or set `false`) for no
+    legend, the default.
 
 ### Golden rules
 
@@ -187,14 +195,18 @@ tool; don't reach for it outside that shape.
 - Color means status, and status alone: grey = unchanged, green = new, red = changed,
   dashed = retired/going away. Don't reach for `status` to express anything else (e.g.
   severity, ownership) — it has exactly these four values and this one meaning.
+- Turn on `legend: true` for any diagram you're handing to someone who wasn't in the room
+  when the color scheme was decided — it costs nothing to add and answers "what does red
+  mean here" without you having to explain it in prose alongside the diagram.
 
 ### A complete, valid example
 
 ```json
 {
   "dialect": "era-dataflow",
-  "dialectVersion": "0.5",
+  "dialectVersion": "0.7",
   "title": "Legacy system retirement",
+  "legend": true,
   "eras": [
     {
       "era": "Active",

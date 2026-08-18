@@ -1,4 +1,4 @@
-# `era-dataflow@0.5` — SVG Output Contract
+# `era-dataflow@0.7` — SVG Output Contract
 
 v0.4 scope note (see `CONTRACT.md` §0.2): no independent observer/predicate suite reads this
 back yet — `test/svg.test.js` checks structure directly against the rendered string. This
@@ -32,10 +32,10 @@ against.
 
   `data-track`/`data-status` are omitted entirely (not written as empty strings) when the node
   has neither.
-- `<line data-kind="flow" data-from="<id>" data-to="<id>" data-status="changed|retired"?>` with
-  a `marker-end` arrowhead — one per `flow`. Stroke color and `stroke-dasharray` (v0.4) resolve
-  from the flow's own `status` (CONTRACT.md §5/invariant 17-18) — `data-status` is omitted
-  entirely when the flow has none.
+- `<line data-kind="flow" data-from="<id>" data-to="<id>" data-status="new|changed|retired"?>`
+  with a `marker-end` arrowhead — one per `flow`. Stroke color and `stroke-dasharray` (v0.4,
+  `new` added v0.6) resolve from the flow's own `status` (CONTRACT.md §5/invariant 17-18) —
+  `data-status` is omitted entirely when the flow has none.
 - `<text data-kind="flow-label" data-message-type="<messageType>">` — one per flow, `text-
   anchor` `"start"` or `"end"` depending on which side the arrow leans (CONTRACT.md §3.8), with
   two possible tspan groups: the messageType line(s) (`font-size="12"`) and, only when
@@ -52,6 +52,14 @@ against.
   "#111827"`).
 - Exactly one `<marker>` def (id `era-dataflow-arrowhead`), reused by every `<line>`'s
   `marker-end` — a single shared arrowhead shape, not one per line.
+- (v0.7) only when the top-level `legend` was `true`, one legend band, LAST in document order
+  (drawn on top, below every other element in y): `<rect data-kind="legend">` (full document
+  width, `#F3F4F6`), followed by two groups' worth of content, `shared/legend.ts`'s own output
+  (CONTRACT.md §0.7) — a `<text>` heading ("Nodes"/"Flows") per group, then per entry either one
+  `<rect rx="4">` swatch (a node status) or one `<line>` swatch (a flow status), each paired with
+  its own `<text>` label. No `data-kind` on individual swatches/labels/headings — only the outer
+  band `<rect>` is tagged, since nothing inside it corresponds to a real diagram element (it's
+  explanatory chrome, not content).
 
 ## Stable ids
 
@@ -68,4 +76,6 @@ not an identifier.
 
 ## Colors
 
-Exactly CONTRACT.md §5's fixed values — no other fill/stroke appears anywhere in v0.5 output.
+Exactly CONTRACT.md §5's fixed values — no other fill/stroke appears anywhere in v0.7 output,
+including the legend band's own swatches, which reuse these same values via `resolveNodeStyle()`/
+`resolveFlowStyle()` rather than a separate color table (§0.7).
