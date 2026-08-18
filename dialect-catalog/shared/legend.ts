@@ -50,6 +50,7 @@ export interface LegendOptions {
   headingColor?: string;
   labelColor?: string;
   background?: string;
+  border?: string;
   padding?: number;
   swatchSize?: number;
   entryGap?: number;
@@ -69,6 +70,7 @@ const DEFAULTS = {
   headingColor: "#1F2937",
   labelColor: "#1F2937",
   background: "#F3F4F6",
+  border: "#D1D5DB",
   padding: 16,
   swatchSize: 20,
   entryGap: 20,
@@ -142,6 +144,6 @@ export function renderLegend(groups: LegendGroup[], options: LegendOptions): Leg
   y += o.padding;
 
   const height = y - o.y;
-  const bg = `<rect data-kind="legend" x="${n(o.x)}" y="${n(o.y)}" width="${n(o.width)}" height="${n(height)}" fill="${o.background}"/>`;
+  const bg = `<rect data-kind="legend" x="${n(o.x)}" y="${n(o.y)}" width="${n(o.width)}" height="${n(height)}" fill="${o.background}" stroke="${o.border}" stroke-width="1"/>`;
   return { height, svg: bg + content };
 }

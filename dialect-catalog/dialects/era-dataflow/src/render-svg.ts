@@ -21,6 +21,12 @@ import type { NodeBox, FlowLine, EraBand, EraTransition, Badge } from "./layout.
 
 const ARROWHEAD_ID = "era-dataflow-arrowhead";
 const HEADER_FONT_SIZE = 18;
+// v0.7 (visual polish, found by looking at a rendered legend and it reading
+// as cramped against the diagram above it): a fixed gap between the last
+// era band's own bottom edge and the legend band's own top edge, so the two
+// read as separate things rather than the legend looking like an extra,
+// oddly-styled row of the diagram itself.
+const LEGEND_TOP_GAP = 16;
 
 function esc(value: unknown): string {
   return String(value).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -208,9 +214,9 @@ export function renderSvg(doc: ContentDoc): string {
   let legend = "";
   let height = layout.height;
   if (doc.legend) {
-    const result = renderLegend(buildLegendGroups(), { x: 0, y: layout.height, width: layout.width });
+    const result = renderLegend(buildLegendGroups(), { x: 0, y: layout.height + LEGEND_TOP_GAP, width: layout.width });
     legend = result.svg;
-    height += result.height;
+    height += LEGEND_TOP_GAP + result.height;
   }
 
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${n(layout.width)} ${n(height)}" role="img"${ariaLabel}>` +

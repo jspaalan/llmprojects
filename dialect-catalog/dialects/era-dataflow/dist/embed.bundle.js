@@ -46,6 +46,12 @@ const { LINE_HEIGHT_EM } = __require("shared/text-layout.ts");
 const { renderLegend } = __require("shared/legend.ts");
 const ARROWHEAD_ID = "era-dataflow-arrowhead";
 const HEADER_FONT_SIZE = 18;
+// v0.7 (visual polish, found by looking at a rendered legend and it reading
+// as cramped against the diagram above it): a fixed gap between the last
+// era band's own bottom edge and the legend band's own top edge, so the two
+// read as separate things rather than the legend looking like an extra,
+// oddly-styled row of the diagram itself.
+const LEGEND_TOP_GAP = 16;
 
 function esc(value         )         {
   return String(value).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -233,9 +239,9 @@ function renderSvg(doc            )         {
   let legend = "";
   let height = layout.height;
   if (doc.legend) {
-    const result = renderLegend(buildLegendGroups(), { x: 0, y: layout.height, width: layout.width });
+    const result = renderLegend(buildLegendGroups(), { x: 0, y: layout.height + LEGEND_TOP_GAP, width: layout.width });
     legend = result.svg;
-    height += result.height;
+    height += LEGEND_TOP_GAP + result.height;
   }
 
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${n(layout.width)} ${n(height)}" role="img"${ariaLabel}>` +
@@ -273,6 +279,7 @@ const DEFAULTS = {
   headingColor: "#1F2937",
   labelColor: "#1F2937",
   background: "#F3F4F6",
+  border: "#D1D5DB",
   padding: 16,
   swatchSize: 20,
   entryGap: 20,
@@ -346,7 +353,7 @@ function renderLegend(groups               , options               )            
   y += o.padding;
 
   const height = y - o.y;
-  const bg = `<rect data-kind="legend" x="${n(o.x)}" y="${n(o.y)}" width="${n(o.width)}" height="${n(height)}" fill="${o.background}"/>`;
+  const bg = `<rect data-kind="legend" x="${n(o.x)}" y="${n(o.y)}" width="${n(o.width)}" height="${n(height)}" fill="${o.background}" stroke="${o.border}" stroke-width="1"/>`;
   return { height, svg: bg + content };
 }
 

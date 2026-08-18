@@ -21,7 +21,7 @@ const GROUPS: LegendGroup[] = [
 
 test("renders one background rect tagged data-kind=legend spanning the requested width", () => {
   const result = renderLegend(GROUPS, { x: 0, y: 100, width: 400 });
-  assert.match(result.svg, /<rect data-kind="legend" x="0" y="100" width="400" height="[\d.]+" fill="#F3F4F6"\/>/);
+  assert.match(result.svg, /<rect data-kind="legend" x="0" y="100" width="400" height="[\d.]+" fill="#F3F4F6" stroke="#D1D5DB" stroke-width="1"\/>/);
 });
 
 test("renders every group heading and every entry's label as its own text", () => {
