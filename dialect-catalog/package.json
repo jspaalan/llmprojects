@@ -10,7 +10,9 @@
     "golden:update": "node dialects/paired-partition-map/scripts/generate-golden.mjs",
     "compare:references": "node dialects/paired-partition-map/scripts/compare-references.mjs",
     "golden:update:domain-slices": "node dialects/domain-slices/scripts/generate-golden.mjs",
-    "fonts:generate-metrics": "node shared/scripts/generate-font-metrics.mjs"
+    "fonts:generate-metrics": "node shared/scripts/generate-font-metrics.mjs",
+    "build:font-style": "node tools/build-font-style.mjs",
+    "build:embed": "node tools/build-bundle.js"
   },
   "devDependencies": {
     "@types/node": "^26.2.0",

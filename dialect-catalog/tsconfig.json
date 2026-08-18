@@ -44,6 +44,6 @@
     "forceConsistentCasingInFileNames": true,
     "skipLibCheck": true
   },
-  "include": ["shared/**/*", "dialects/**/*"],
+  "include": ["shared/**/*", "dialects/**/*", "tools/**/*"],
   "exclude": ["node_modules", "**/node_modules", "**/dist", "**/visual-review"]
 }
