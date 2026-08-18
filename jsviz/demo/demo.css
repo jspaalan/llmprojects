@@ -25,6 +25,9 @@ main { max-width: none; margin: 0; padding: 0 2rem 3rem; }
 .case { border: 1px solid #263c58; border-radius: 1rem; background: #0b1727; padding: 1.25rem; margin-bottom: 1.5rem; }
 .case h3 { margin: 0 0 .35rem; font-size: 1.05rem; }
 .case-description { color: #9db0c8; font-size: .88rem; margin: 0 0 1rem; max-width: 72ch; }
+.case-notes-link { display: inline-block; color: #67e8f9; font-size: .82rem; font-weight: 700; text-decoration: none; margin: -.5rem 0 1rem; }
+.case-notes-link:hover { text-decoration: underline; }
+.case-notes-link::after { content: " ↗"; }
 .diagram-row { display: flex; flex-wrap: wrap; gap: 1rem; }
 .diagram-pane { flex: 1 1 320px; min-width: 260px; }
 .diagram-pane .engine-label { font-size: .74rem; font-weight: 800; letter-spacing: .06em; color: #67e8f9; text-transform: uppercase; margin-bottom: .35rem; }

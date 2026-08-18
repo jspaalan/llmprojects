@@ -243,7 +243,7 @@ const diagramsChildren = [
 const otherDialectsChildren = [
   {
     id: "era-dataflow", title: "era-dataflow",
-    intro: "A dialect-catalog dialect (../../dialect-catalog/dialects/era-dataflow/), not Kaavandinho: a left-to-right sequence of time-period 'eras', each an alternating-background column showing a System/HumanRole graph connected by labeled MessageType flow arrows. A node is never separately declared - it's implied by appearing as some flow's from/to (CONTRACT.md invariant 3). v0.2 adds opt-in cross-era row alignment (track), a second text line (sublabel), and a status treatment. v0.3 (from real external usage feedback) adds left-aligned 1:1 flow arrows, a flow.trigger line, and numbered reference badges. v0.4 makes color a genuine status channel (grey=unchanged, green=new, red=changed, dashed=retired) driving fill directly, extended to flows too - kind (system/humanRole) lost its own color as a result. v0.5 adds nodes[id].stereotype, a UML-style '<<...>>' text line, as a text-based way to say what kind a node is now that color means status instead.",
+    intro: "A dialect-catalog dialect (../../dialect-catalog/dialects/era-dataflow/), not Kaavandinho: a left-to-right sequence of time-period 'eras', each an alternating-background column showing a System/HumanRole graph connected by labeled MessageType flow arrows. A node is never separately declared - it's implied by appearing as some flow's from/to (CONTRACT.md invariant 3). v0.2 adds opt-in cross-era row alignment (track), a second text line (sublabel), and a status treatment. v0.3 (from real external usage feedback) adds left-aligned 1:1 flow arrows, a flow.trigger line, and numbered reference badges. v0.4 makes color a genuine status channel (grey=unchanged, green=new, red=changed, dashed=retired) driving fill directly, extended to flows too - kind (system/humanRole) lost its own color as a result. v0.5 adds nodes[id].stereotype, a UML-style '<<...>>' text line, as a text-based way to say what kind a node is now that color means status instead. v0.6 splits flow.status's \"new\" out of \"changed\", matching a node's own vocabulary. v0.7 adds an opt-in legend band explaining the status palette.",
     cases: [
       {
         title: "Vallu migration path",
@@ -269,6 +269,13 @@ const otherDialectsChildren = [
         title: "Stereotype demo - kind as text",
         description: "v0.5: nodes[id].stereotype renders a UML-style '<<system>>'/'<<human role>>' line ABOVE the main label (sublabel's mirror image, which stacks below) - a text-based way to distinguish System from HumanRole now that v0.4 gave that color channel to status instead.",
         ...readEraDataflowExample("stereotype-demo.content.json")
+      },
+      {
+        title: "Legend demo - explaining the status palette",
+        description: "v0.7: the top-level legend boolean renders a grey band below the diagram, always listing all 4 node statuses and all 4 flow statuses, unconditionally. Also exercises v0.6's flow.status: \"new\" (green), split out from \"changed\" so a reader can tell 'this route never existed' from 'this route existed and changed'.",
+        notesUrl: "design-notes/legend.html",
+        notesLabel: "Legend design notes",
+        ...readEraDataflowExample("legend-demo.content.json")
       }
     ]
   }

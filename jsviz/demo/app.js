@@ -118,6 +118,21 @@ async function selectNode(node, button) {
       section.appendChild(description);
     }
 
+    // Optional, build-time-authored link to a standalone write-up living
+    // alongside this page (e.g. demo/design-notes/*.html) - for a case
+    // whose own design rationale is too long for a one-paragraph
+    // `description` (a prototype-to-shipped-feature story, a rejected
+    // alternative, etc). Not user data, so a plain relative href is fine.
+    if (demoCase.notesUrl) {
+      const notes = document.createElement("a");
+      notes.className = "case-notes-link";
+      notes.href = demoCase.notesUrl;
+      notes.target = "_blank";
+      notes.rel = "noopener";
+      notes.textContent = demoCase.notesLabel || "Design notes";
+      section.appendChild(notes);
+    }
+
     const row = document.createElement("div");
     row.className = "diagram-row";
     section.appendChild(row);

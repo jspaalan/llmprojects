@@ -51,7 +51,10 @@ Two pages, both built on the same `src/**` (validate → resolve → render):
   side for comparison. Driven by `demo/demo-data.json`, a single generated
   manifest (`npm run build:demo-data`, from `tools/build-demo-data.js`)
   that embeds real content from `examples/**` verbatim rather than
-  fetching it at runtime.
+  fetching it at runtime. A case may also carry a `notesUrl` pointing at a
+  standalone write-up under `demo/design-notes/` — self-contained static
+  HTML (no build step, no dependency on `demo.css`), for a case whose own
+  design story is too long for the one-paragraph `description` field.
 
 **Local development:** `npm run dev` (`tools/dev-server.js`), then open
 `http://localhost:8080/index.html` or `.../demo/index.html`. **Do not**
