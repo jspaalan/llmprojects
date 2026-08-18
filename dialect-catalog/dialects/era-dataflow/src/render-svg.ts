@@ -10,7 +10,7 @@
 // keeps this module's entire import graph node:fs/ajv-free, which is what
 // makes browser/embed.ts bundlable into a plain <script> - see
 // tools/build-font-style.mjs and browser/README.md.
-import { computeLayout, SUBLABEL_GAP, TRIGGER_GAP, NODE_BADGE_RADIUS, FLOW_BADGE_RADIUS, BADGE_FONT_SIZE } from "./layout.ts";
+import { computeLayout, SUBLABEL_GAP, TRIGGER_GAP, NODE_BADGE_RADIUS, FLOW_BADGE_RADIUS, BADGE_FONT_SIZE, HEADER_FONT_SIZE } from "./layout.ts";
 import { FONT_STYLE_TAG } from "./font-style.generated.ts";
 import { FLOW_STROKE, FLOW_LABEL_COLOR, ERA_HEADER_COLOR, SUBLABEL_OPACITY, TRIGGER_COLOR, TRIGGER_OPACITY, BADGE_FILL, BADGE_BORDER, BADGE_LABEL, eraBandColor, resolveNodeStyle, resolveFlowStyle } from "./presentation.ts";
 import { LINE_HEIGHT_EM } from "../../../shared/text-layout.ts";
@@ -20,7 +20,6 @@ import type { ContentDoc, NodeStatus, FlowStatus } from "./content-model.ts";
 import type { NodeBox, FlowLine, EraBand, EraTransition, Badge } from "./layout.ts";
 
 const ARROWHEAD_ID = "era-dataflow-arrowhead";
-const HEADER_FONT_SIZE = 18;
 // v0.7 (visual polish, found by looking at a rendered legend and it reading
 // as cramped against the diagram above it): a fixed gap between the last
 // era band's own bottom edge and the legend band's own top edge, so the two

@@ -39,13 +39,12 @@ const global                    = { renderSvg };
 // keeps this module's entire import graph node:fs/ajv-free, which is what
 // makes browser/embed.ts bundlable into a plain <script> - see
 // tools/build-font-style.mjs and browser/README.md.
-const { computeLayout, SUBLABEL_GAP, TRIGGER_GAP, NODE_BADGE_RADIUS, FLOW_BADGE_RADIUS, BADGE_FONT_SIZE } = __require("dialects/era-dataflow/src/layout.ts");
+const { computeLayout, SUBLABEL_GAP, TRIGGER_GAP, NODE_BADGE_RADIUS, FLOW_BADGE_RADIUS, BADGE_FONT_SIZE, HEADER_FONT_SIZE } = __require("dialects/era-dataflow/src/layout.ts");
 const { FONT_STYLE_TAG } = __require("dialects/era-dataflow/src/font-style.generated.ts");
 const { FLOW_STROKE, FLOW_LABEL_COLOR, ERA_HEADER_COLOR, SUBLABEL_OPACITY, TRIGGER_COLOR, TRIGGER_OPACITY, BADGE_FILL, BADGE_BORDER, BADGE_LABEL, eraBandColor, resolveNodeStyle, resolveFlowStyle } = __require("dialects/era-dataflow/src/presentation.ts");
 const { LINE_HEIGHT_EM } = __require("shared/text-layout.ts");
 const { renderLegend } = __require("shared/legend.ts");
 const ARROWHEAD_ID = "era-dataflow-arrowhead";
-const HEADER_FONT_SIZE = 18;
 // v0.7 (visual polish, found by looking at a rendered legend and it reading
 // as cramped against the diagram above it): a fixed gap between the last
 // era band's own bottom edge and the legend band's own top edge, so the two
