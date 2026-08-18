@@ -416,3 +416,18 @@ test("v0.5: stereotype-demo layout is deterministic", () => {
   const b = JSON.stringify(computeLayout(JSON.parse(JSON.stringify(stereotypeDemo))));
   assert.equal(a, b);
 });
+
+// --- REGRESSION: fan-in label collision (found by rendering stereotype-demo) ---
+
+test("REGRESSION: two flow labels converging on the same target (fan-in) diverge apart, not toward each other", () => {
+  const layout = computeLayout(stereotypeDemo);
+  const fanIn = layout.flows.filter(f => f.era === "Suunta target state" && f.to === "Mylly Data Hub");
+  assert.equal(fanIn.length, 2, "expected the two-source fan-in onto Mylly Data Hub");
+  const [a, b] = fanIn.map(f => labelBox(f.label));
+  const overlapsHorizontally = a.x0 < b.x1 && b.x0 < a.x1;
+  assert.ok(!overlapsHorizontally, `converging fan-in labels must not overlap: ${JSON.stringify([a, b])}`);
+  // the original bug pushed BOTH labels toward the shared target - assert
+  // they actually landed on opposite sides of it, not just "not overlapping
+  // by coincidence".
+  assert.notEqual(fanIn[0].label.anchor, fanIn[1].label.anchor);
+});

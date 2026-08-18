@@ -282,10 +282,17 @@ status concepts adapted to stay edge-first (§0.1).
    its content down.
 8. **Flow arrows**: a straight line from the `from` node's bottom-center to the `to` node's
    top-center (or nearest point when their x differs, e.g. a branch) — no obstacle routing; the
-   layered layout's bounded fan-out never produces a case this needs. The `messageType` TextArea
-   (invariant 8) sits beside the arrow's midpoint, offset toward whichever side the arrow itself
-   leans (left-leaning → left-anchored label, right-leaning or straight → right-anchored) so two
-   diverging branch labels never land on top of each other, never overlapping the line itself.
+   layered layout's bounded fan-out/fan-in never produces a case this needs. The `messageType`
+   TextArea (invariant 8) sits beside the arrow's midpoint, offset toward whichever side points
+   AWAY from the shared ("hub") node, so two labels on flows sharing that hub never land on top
+   of each other. This is NOT simply "whichever way the line itself leans": for a fan-OUT (one
+   shared source, several targets), away-from-hub means leaning toward this arm's OWN target
+   (compare target x to source x); for a fan-IN (several sources, one shared target) it means
+   leaning toward this arm's OWN source instead (compare source x to target x — the opposite
+   comparison order). Using the fan-out comparison for a fan-in pushes both labels TOWARD the
+   shared target and into each other instead of apart — a real bug, found by actually rendering
+   a fan-in and looking (not by the geometry tests, which only checked fan-out at the time),
+   fixed alongside a regression test asserting the two labels land on opposite sides.
 9. **Era transition arrows** (invariant 9): one per adjacent era pair, a short fixed-length
    horizontal arrow straddling the two bands' shared x boundary, vertically centered on the
    header row.

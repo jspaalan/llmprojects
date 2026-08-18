@@ -292,15 +292,24 @@ function layoutEraHorizontal(era: Era, ids: string[], realLayer: Map<string, num
   // Flow lines + labels + badges, in these still-uncorrected local
   // coordinates. A 1:1 flow (see header comment) anchors its arrow to the
   // LEFT edge of both boxes and gives its label the rest of the node's own
-  // width; any other flow keeps the centered arrow + lean-based label side
-  // (a left-leaning arrow gets a left-anchored label, a right-leaning or
-  // straight one gets a right-anchored label, so two diverging branch
-  // labels never land on top of each other).
+  // width; any other flow keeps the centered arrow, with its label pushed
+  // to whichever side points AWAY from the shared ("hub") node - found by
+  // actually rendering a fan-IN (two sources converging on one target,
+  // e.g. two nodes each with their own single outgoing flow into the same
+  // third node) and looking: the original rule ("lean toward my own
+  // target") only diverges labels correctly for a fan-OUT (one shared
+  // source, several targets) - for a fan-in it does the opposite, pushing
+  // both labels toward the shared target and straight into each other.
+  // The fix: for a fan-out, "away from the hub" means lean toward MY OWN
+  // target (x2 relative to the hub, x1); for a fan-in, it means lean
+  // toward MY OWN source (x1 relative to the hub, x2) - the two cases
+  // need opposite comparison order, not the same one.
   const localFlows: (LocalFlow & { leftExtent: number; rightExtent: number })[] = [];
   for (const flow of era.flows) {
     const from = nodePositions.get(flow.from)!;
     const to = nodePositions.get(flow.to)!;
     const is1to1 = outDegree.get(flow.from) === 1 && inDegree.get(flow.to) === 1;
+    const isFanIn = !is1to1 && (inDegree.get(flow.to) ?? 0) > 1;
 
     const x1 = is1to1 ? from.localX + ARROW_LEFT_INSET : from.localX + from.width / 2;
     const y1 = from.localY + from.height;
@@ -312,7 +321,8 @@ function layoutEraHorizontal(era: Era, ids: string[], realLayer: Map<string, num
     const maxWidth = is1to1 ? FLOW_LABEL_1TO1_MAX_WIDTH : FLOW_LABEL_MAX_WIDTH;
     const measuredLabel = measureFlowLabel(flow.messageType, flow.trigger, preferredWidth, maxWidth);
 
-    const anchor: "start" | "end" = is1to1 ? "start" : (x2 - x1 < -1 ? "end" : "start");
+    const lean = isFanIn ? x1 - x2 : x2 - x1;
+    const anchor: "start" | "end" = is1to1 ? "start" : (lean < -1 ? "end" : "start");
     const branchOffset = flow.trigger ? FLOW_LABEL_OFFSET_WITH_TRIGGER : FLOW_LABEL_OFFSET;
     const labelX = is1to1
       ? x1 + LABEL_GAP_AFTER_ARROW
