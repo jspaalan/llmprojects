@@ -18,8 +18,8 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.join(here, "..");
 const COMMITTED = path.join(ROOT, "dialects/era-dataflow/dist/embed.bundle.js");
 
-test("dist/embed.bundle.js is up to date with browser/embed.ts and src/**", () => {
-  const fresh = buildBundle();
+test("dist/embed.bundle.js is up to date with browser/embed.ts and src/**", async () => {
+  const fresh = await buildBundle();
   const committed = readFileSync(COMMITTED, "utf8");
   assert.equal(committed, fresh, "dist/embed.bundle.js is stale — run `npm run build:embed`");
 });

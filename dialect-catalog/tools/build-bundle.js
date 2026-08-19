@@ -27,6 +27,7 @@ import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { stripTypeScriptTypes } from "node:module";
+import { transform as esbuildTransform } from "esbuild";
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url))); // dialect-catalog/
 const ENTRY = "dialects/era-dataflow/browser/embed.ts";
@@ -82,11 +83,23 @@ function collectModules(entry) {
   return modules;
 }
 
-export function buildBundle(entry = ENTRY) {
+// esbuild's transform() minifies the already-assembled, self-contained
+// script (whitespace, per-closure identifier renaming, dead-code
+// elimination, comment stripping) - a build-time-only devDependency, never
+// part of the shipped dist/embed.bundle.js's own runtime graph (it's still
+// a plain, dependency-free classic script either way - see
+// jsviz/tools/build-bundle.js's own minifyBundle() for the identical
+// reasoning, deliberately duplicated per this file's own header comment on
+// why these two bundlers stay separate). `legalComments: "none"` drops
+// every comment; nothing here carries a license header worth preserving.
+async function minifyBundle(code) {
+  const result = await esbuildTransform(code, { minify: true, target: "es2020", legalComments: "none" });
+  return result.code;
+}
+
+function buildBundleSource(entry) {
   const modules = collectModules(entry);
   const header = [
-    "// GENERATED FILE - do not edit by hand.",
-    "// Regenerate with `npm run build:embed` (tools/build-bundle.js) after changing browser/embed.ts or src/**.",
     "(function () {",
     "  const __modules = {};",
     "  const __cache = {};",
@@ -107,8 +120,19 @@ export function buildBundle(entry = ENTRY) {
   return [...header, ...moduleChunks, ...footer].join("\n") + "\n";
 }
 
+export async function buildBundle(entry = ENTRY) {
+  const source = buildBundleSource(entry);
+  const minified = await minifyBundle(source);
+  const header = [
+    "// GENERATED FILE - do not edit by hand. Minified - see git history for a",
+    "// readable diff, or regenerate with `npm run build:embed` (tools/",
+    "// build-bundle.js) after changing browser/embed.ts or src/**.\n"
+  ].join("\n");
+  return header + minified;
+}
+
 if (import.meta.url === `file://${process.argv[1]}`) {
-  const bundle = buildBundle();
+  const bundle = await buildBundle();
   mkdirSync(path.dirname(path.join(ROOT, OUT)), { recursive: true });
   writeFileSync(path.join(ROOT, OUT), bundle);
   console.log(`Wrote ${OUT} (${bundle.length} bytes, ${collectModules(ENTRY).size} modules)`);

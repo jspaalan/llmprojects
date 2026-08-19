@@ -37,6 +37,13 @@ the bundle for real (Node's `vm` module, since it's plain classic-script JS with
 browser-only API used at module-init time), and asserts it never resolves `node:fs` or
 `ajv` at runtime.
 
+The concatenated bundle is minified with `esbuild` (a `devDependency`, used only here at
+build time — the shipped file stays a plain, dependency-free classic script either way,
+so this changes nothing about how a page embeds it, only its byte size: ~129KB → ~83KB.
+Smaller than `jsviz/dist/app.bundle.js`'s own ~67% cut, since a large fraction of this
+particular bundle is `font-style.generated.ts`'s embedded base64 `.woff2` font data,
+which minification can't shrink further).
+
 ## Why this needed two small refactors first
 
 Getting from "a Node CLI/test renderer" to "a bundlable browser script" took two
