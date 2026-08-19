@@ -240,7 +240,7 @@ test("v0.6: a \"new\" flow's stroke is the SAME green as a \"new\" node's own fi
   assert.match(newNodeMatch[1], /fill="#16A34A"/);
 });
 
-// --- v0.7: legend (shared/legend.ts) -------------------------------------
+// --- v0.7: legend (kaavando-components/legend.ts) -------------------------------------
 
 test("v0.7: legend omitted (the default) renders no legend band at all", () => {
   const svg = renderSvg(annotatedChain);

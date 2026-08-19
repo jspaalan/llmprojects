@@ -34,7 +34,7 @@ const ENTRY = "dialects/era-dataflow/browser/embed.ts";
 const OUT = "dialects/era-dataflow/dist/embed.bundle.js";
 
 const IMPORT_RE = /^import\s*\{([^}]*)\}\s*from\s*["']([^"']+)["'];?\s*$/gm;
-// shared/text-layout.ts imports its per-character metrics table as a
+// kaavando-components/text-layout.ts imports its per-character metrics table as a
 // default JSON import (`with { type: "json" }`) - a real dependency, not
 // covered by IMPORT_RE's named-import shape at all. Inlined as a literal
 // at bundle-build time instead of being resolved as a __require'd module

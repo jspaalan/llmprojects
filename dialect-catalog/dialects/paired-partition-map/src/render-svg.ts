@@ -5,12 +5,12 @@
 // #9): a bug shared between renderer and observer must not be able to
 // validate itself.
 import { computeLayout } from "./layout.ts";
-import { computedPropertiesFor, resolveValue } from "../../../shared/presentation.ts";
+import { computedPropertiesFor, resolveValue } from "../../../../kaavando-components/presentation.ts";
 import { resolveLength, DEFAULT_FONT_SIZE, LINE_HEIGHT_EM } from "./measure.ts";
-import { interFontFaceStyleTag } from "../../../shared/embed-font.ts";
+import { interFontFaceStyleTag } from "../../../../kaavando-components/embed-font.ts";
 import type { ContentDoc } from "./content-model.ts";
 import type { Layout, LayoutProfile, Box, HeaderIcon, PlacedLabel, IconLabelPlacedBox, EdgeAttachmentBox } from "./layout.ts";
-import type { PresentationDoc } from "../../../shared/presentation.ts";
+import type { PresentationDoc } from "../../../../kaavando-components/presentation.ts";
 
 interface Typography { family: string; size: number; color: string }
 
@@ -251,7 +251,7 @@ export function renderSVGFromLayout(layout: Layout, presentation: PresentationDo
   // SVG-CONTRACT.md's font-embedding addendum: exactly one <style> block,
   // first child of <svg>, containing exactly one @font-face rule - so the
   // rendered SVG's glyphs never depend on what's installed on the viewing
-  // machine (shared/embed-font.ts's own header explains why).
+  // machine (kaavando-components/embed-font.ts's own header explains why).
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">\n${interFontFaceStyleTag()}\n${elements.join("\n")}\n</svg>\n`;
 }
 

@@ -12,11 +12,11 @@
 // in the document. Missing an entry is a thrown error (CONTRACT.md §2.7),
 // not a silently-skipped slice.
 import { measureText, resolveMetrics } from "./measure.ts";
-import { resolveIconLabelBlock } from "../../../shared/icon-label-block.ts";
+import { resolveIconLabelBlock } from "../../../../kaavando-components/icon-label-block.ts";
 import type { ContentDoc, Resource, DomainIcon } from "./content-model.ts";
 import type { Metrics, TextBox } from "./measure.ts";
-import type { TextAreaResult } from "../../../shared/text-area.ts";
-import type { PresentationDoc } from "../../../shared/presentation.ts";
+import type { TextAreaResult } from "../../../../kaavando-components/text-area.ts";
+import type { PresentationDoc } from "../../../../kaavando-components/presentation.ts";
 
 export interface Spacing { domainPadding: number; sliceGap: number; headerGap: number; resourceGap: number; labelGap: number }
 export interface TextBoundsSpec { maxWidth: number; maxLines?: number }
@@ -30,7 +30,7 @@ export interface IconLabelPlacedBox extends Box { headerIcon: HeaderIcon; labelB
 export interface EmbedInput { width: number; height: number; svg: string }
 export type Embeds = Record<string, EmbedInput>;
 
-// A slice resource is an icon plus an optional label - shared/icon-label-
+// A slice resource is an icon plus an optional label - kaavando-components/icon-label-
 // block.ts's IconLabelBlock concept, arrangement fixed to
 // "icon-above-label" (no per-profile choice here - this dialect stays
 // deliberately smaller than paired-partition-map's own, and there's no

@@ -8,7 +8,7 @@
   // real cross-file type inference, not `any`), but none of them are
   // required to pass strict checks yet. A file opts into checking either
   // by becoming .ts, or by adding a `// @ts-check` pragma at its own top
-  // while staying .js (see shared/README or CLAUDE.md once that migration
+  // while staying .js (see kaavando-components/README or CLAUDE.md once that migration
   // note lands) - checkJs:false is a floor, not a ceiling per file.
   "compilerOptions": {
     "target": "esnext",
@@ -44,6 +44,6 @@
     "forceConsistentCasingInFileNames": true,
     "skipLibCheck": true
   },
-  "include": ["shared/**/*", "dialects/**/*", "tools/**/*"],
+  "include": ["dialects/**/*", "tools/**/*"],
   "exclude": ["node_modules", "**/node_modules", "**/dist", "**/visual-review"]
 }

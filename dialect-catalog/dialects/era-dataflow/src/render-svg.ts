@@ -4,7 +4,7 @@
 // this dialect doesn't have yet (CONTRACT.md §0), needs to stay independent
 // per hard constraint #9).
 //
-// Imports FONT_STYLE_TAG (a precomputed string constant), never shared/
+// Imports FONT_STYLE_TAG (a precomputed string constant), never kaavando-components/
 // embed-font.ts's interFontFaceStyleTag() directly - that function reads a
 // .woff2 file via node:fs at call time, which a browser cannot do. This
 // keeps this module's entire import graph node:fs/ajv-free, which is what
@@ -13,9 +13,9 @@
 import { computeLayout, SUBLABEL_GAP, TRIGGER_GAP, NODE_BADGE_RADIUS, FLOW_BADGE_RADIUS, BADGE_FONT_SIZE, HEADER_FONT_SIZE } from "./layout.ts";
 import { FONT_STYLE_TAG } from "./font-style.generated.ts";
 import { FLOW_STROKE, FLOW_LABEL_COLOR, ERA_HEADER_COLOR, SUBLABEL_OPACITY, TRIGGER_COLOR, TRIGGER_OPACITY, BADGE_FILL, BADGE_BORDER, BADGE_LABEL, eraBandColor, resolveNodeStyle, resolveFlowStyle } from "./presentation.ts";
-import { LINE_HEIGHT_EM } from "../../../shared/text-layout.ts";
-import { renderLegend } from "../../../shared/legend.ts";
-import type { LegendGroup } from "../../../shared/legend.ts";
+import { LINE_HEIGHT_EM } from "../../../../kaavando-components/text-layout.ts";
+import { renderLegend } from "../../../../kaavando-components/legend.ts";
+import type { LegendGroup } from "../../../../kaavando-components/legend.ts";
 import type { ContentDoc, NodeStatus, FlowStatus } from "./content-model.ts";
 import type { NodeBox, FlowLine, EraBand, EraTransition, Badge } from "./layout.ts";
 
@@ -36,7 +36,7 @@ function n(value: number): number {
 }
 
 // Vertically centers a multi-line block of tspans around `centerY`, one
-// <tspan> per already-wrapped line (shared/text-area.ts did the wrapping;
+// <tspan> per already-wrapped line (kaavando-components/text-area.ts did the wrapping;
 // this only positions the result) - same "first line offset up by half the
 // remaining lines, then dy per subsequent line" approach as jsviz's own
 // renderer.ts buildLabel().

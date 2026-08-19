@@ -40,7 +40,7 @@
     "textBounds": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Same mechanism and reasoning as paired-partition-map's own textBounds (../../../shared/text-layout.js does the wrapping; this only says how much room a given element type gets) - included from v0.1 rather than added later, since this dialect's own reference content (Reference A's outer resource lists) already demonstrably needs it (\"AWS Identity and Access Management\" etc.).",
+      "description": "Same mechanism and reasoning as paired-partition-map's own textBounds (kaavando-components/text-layout.js does the wrapping; this only says how much room a given element type gets) - included from v0.1 rather than added later, since this dialect's own reference content (Reference A's outer resource lists) already demonstrably needs it (\"AWS Identity and Access Management\" etc.).",
       "properties": {
         "resource": { "$ref": "#/$defs/textBoundsEntry" }
       }

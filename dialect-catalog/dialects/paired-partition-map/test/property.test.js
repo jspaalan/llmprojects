@@ -12,7 +12,7 @@ import { computeLayout, flatten } from "../src/layout.ts";
 import { renderSVG } from "../src/render-svg.ts";
 import { observeSVG } from "../src/svg-observer.ts";
 import { equalPartitionWidth, rowCellsAligned, noOverlap } from "../src/predicates.ts";
-import { geometryHash } from "../../../shared/presentation.ts";
+import { geometryHash } from "../../../../kaavando-components/presentation.ts";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.join(here, "..");

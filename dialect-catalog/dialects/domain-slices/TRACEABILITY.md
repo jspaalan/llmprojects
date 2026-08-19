@@ -23,12 +23,12 @@ TRACEABILITY.md: *"Every accepted source property has a demonstrated compiler or
 | `spacing.headerGap` | MUST be ≥ 0 | vertical gap between the header row and the slices' shared content top | (indirect) |
 | `spacing.resourceGap` | MUST be ≥ 0 | vertical gap between stacked resources within one slice | (indirect) |
 | `spacing.labelGap` | MUST be ≥ 0 | vertical gap between an icon and its own label | (indirect) |
-| `textBounds.resource` | same mechanism as `paired-partition-map`'s own `textBounds.resource` (`../../../shared/text-layout.js`) | wraps/truncates resource labels once they'd exceed `maxWidth` | selects how many `<tspan>` lines a resource's label gets |
+| `textBounds.resource` | same mechanism as `paired-partition-map`'s own `textBounds.resource` (`kaavando-components/text-layout.js`) | wraps/truncates resource labels once they'd exceed `maxWidth` | selects how many `<tspan>` lines a resource's label gets |
 
 ## Presentation profile schema
 
 Same closed-world mechanism as `paired-partition-map@0.1`'s own presentation profile
-(`../../../shared/presentation.js` - genuinely shared, not reimplemented). This dialect's own
+(`kaavando-components/presentation.js` - genuinely shared, not reimplemented). This dialect's own
 closed selector vocabulary is just `domain | resource` (no partition/center/scope/area/crosscut -
 none exist in this dialect's structural skeleton, CONTRACT.md §1).
 

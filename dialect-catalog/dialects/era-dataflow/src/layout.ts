@@ -35,8 +35,8 @@
 // second pair - a stereotype and a sublabel are the same visual weight,
 // just on opposite sides of the main label, and hard constraint #15 rules
 // out a second nearly-identical constant pair with no evidenced need.
-import { resolveTextArea } from "../../../shared/text-area.ts";
-import { measureTextWidth } from "../../../shared/text-layout.ts";
+import { resolveTextArea } from "../../../../kaavando-components/text-area.ts";
+import { measureTextWidth } from "../../../../kaavando-components/text-layout.ts";
 import { eraNodeIds } from "./node-ids.ts";
 import type { ContentDoc, Era, Flow, NodeMeta } from "./content-model.ts";
 import type { NodeKind } from "./content-model.ts";

@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 import { computeLayout, HEADER_FONT_SIZE, HEADER_BOLD_WIDTH_FACTOR, HEADER_ARROW_CLEARANCE, ARROW_LEFT_INSET } from "../src/layout.ts";
-import { measureTextWidth } from "../../../shared/text-layout.ts";
+import { measureTextWidth } from "../../../../kaavando-components/text-layout.ts";
 
 // Mirrors layout.ts's own computeDegrees()/is1to1 logic, so tests can
 // predict which flows get left-aligned vs centered without re-deriving it

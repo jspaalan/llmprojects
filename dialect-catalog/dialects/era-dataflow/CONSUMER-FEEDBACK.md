@@ -54,7 +54,7 @@ yet. Two ways to get there:
 - Build it directly into era-dataflow's own content schema (`flows[].note` /
   `nodes[id].note`, each holding a number or a short tag, rendered as a corner badge).
 - Or treat it as validation that the shared "layers" primitive jsviz already envisions
-  should live in `shared/`, not be re-invented per dialect - era-dataflow would be its
+  should live in `kaavando-components/`, not be re-invented per dialect - era-dataflow would be its
   second consumer rather than its first, which is a reason to build it there once the
   shape is clear from real use (this diagram) rather than speculatively.
 

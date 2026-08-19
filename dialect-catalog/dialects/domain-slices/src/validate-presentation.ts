@@ -9,11 +9,11 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 import { Ajv2020 } from "ajv/dist/2020.js";
-import { diagnostic } from "../../../shared/diagnostics.ts";
-import { closest } from "../../../shared/suggest.ts";
+import { diagnostic } from "../../../../kaavando-components/diagnostics.ts";
+import { closest } from "../../../../kaavando-components/suggest.ts";
 import { collectFinalIds } from "./model-walk.ts";
 import type { ErrorObject } from "ajv";
-import type { Diagnostic } from "../../../shared/diagnostics.ts";
+import type { Diagnostic } from "../../../../kaavando-components/diagnostics.ts";
 import type { ContentDoc } from "./content-model.ts";
 
 // Same reasoning as paired-partition-map/src/validate-presentation.ts's

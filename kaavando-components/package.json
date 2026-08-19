@@ -1,0 +1,17 @@
+{
+  "name": "kaavando-components",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "description": "Dialect-agnostic rendering building blocks (TextArea, presentation resolution, icon/label blocks, embedded fonts, legends) that any Kaavando dialect composes from - not itself a dialect.",
+  "scripts": {
+    "test": "node --test",
+    "typecheck": "tsc --noEmit",
+    "fonts:generate-metrics": "node scripts/generate-font-metrics.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "^26.2.0",
+    "fontkit": "^2.0.4",
+    "typescript": "^5.9.3"
+  }
+}

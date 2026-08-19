@@ -103,7 +103,7 @@ Revisit together if/when a real text-measurement backend is integrated - at that
 
 **Wrapping and truncation (CONTRACT.md's text-wrap addendum).** A resource label may not fit on
 one line - `layout-profile.schema.json`'s `textBounds.resource` gives it a `maxWidth`/`maxLines`
-budget, and `../../../shared/text-layout.js`'s `wrapText()` (dialect-agnostic - see that module's
+budget, and `kaavando-components/text-layout.js`'s `wrapText()` (dialect-agnostic - see that module's
 own header) produces one or more lines, truncating with `…` if the content still doesn't fit
 within `maxLines`. Every `<text>` element's content is therefore one or more `<tspan>` children,
 **never** raw text directly inside `<text>` - even an unwrapped single-line label gets exactly
@@ -140,7 +140,7 @@ those two attributes is unaffected by which alignment is active. `"start"` remai
 default so profiles authored before this field existed keep their exact prior rendering.
 
 **`iconLabelLayout` (2026-08-17 rewrite - every resource-family element is now an IconLabelBlock):**
-`shared/icon-label-block.ts`'s `resolveIconLabelBlock()` is the ONE shared primitive behind every
+`kaavando-components/icon-label-block.ts`'s `resolveIconLabelBlock()` is the ONE shared primitive behind every
 icon+label pair this dialect draws - `layout.js`'s `placeIconLabelBox()` is a thin adapter from its
 relative geometry to this dialect's absolute coordinate space. `iconLabelLayout.resource`
 (area/center/outward/decoration elements) and `iconLabelLayout.outsideResource`
@@ -226,8 +226,8 @@ principle extended to output.
 ## 8. Font embedding
 
 Every rendered SVG embeds its own font, rather than naming a `font-family` and trusting whatever
-happens to be installed on the machine that opens it - see `shared/embed-font.js`'s own header
-and `shared/fonts/inter/SOURCE.md` for the full reasoning (the short version: relying on an
+happens to be installed on the machine that opens it - see `kaavando-components/embed-font.js`'s own header
+and `kaavando-components/fonts/inter/SOURCE.md` for the full reasoning (the short version: relying on an
 installed font is exactly what caused a real, visible text-overflow bug once a colleague opened
 a rendered SVG on a machine without the font this dialect's presentation profiles named).
 

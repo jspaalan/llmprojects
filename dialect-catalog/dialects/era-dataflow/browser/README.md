@@ -49,10 +49,10 @@ which minification can't shrink further).
 Getting from "a Node CLI/test renderer" to "a bundlable browser script" took two
 changes, both already landed in `src/`, not specific to the bundler itself:
 
-1. **`shared/embed-font.ts`'s `interFontFaceStyleTag()` reads a `.woff2` file via
+1. **`kaavando-components/embed-font.ts`'s `interFontFaceStyleTag()` reads a `.woff2` file via
    `node:fs` at call time** — impossible in a browser. Fixed by precomputing it *once*
    into `src/font-style.generated.ts` (`npm run build:font-style`, only needs rerunning
-   if `shared/fonts/inter/*.woff2` itself is ever replaced) and having `render-svg.ts`
+   if `kaavando-components/fonts/inter/*.woff2` itself is ever replaced) and having `render-svg.ts`
    import that constant instead of calling `embed-font.ts` at render time.
 2. **`src/validate-content.ts` calls `ajv.compile()` eagerly at module load**, and
    `src/layout.ts` used to import `eraNodeIds` from it — so merely importing the
@@ -71,7 +71,7 @@ not a shared package between the two repos (hard constraint #15: no premature
 cross-package tooling abstraction for a ~100-line, dependency-free script). Trimmed of
 that file's jsviz-specific `libavoid-js`/`elkjs` import-map machinery, since
 era-dataflow's browser entry has no bare npm imports to work around — and extended with
-one thing jsviz's version doesn't need: inlining `shared/text-layout.ts`'s
+one thing jsviz's version doesn't need: inlining `kaavando-components/text-layout.ts`'s
 `import metricsData from "./fonts/inter/metrics.json" with { type: "json" }` as a
 literal at build time (a default JSON import, a different shape than the named
 `import { a, b } from "./x.ts"` the rest of the bundler handles).

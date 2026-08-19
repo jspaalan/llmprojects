@@ -1,16 +1,16 @@
 // Milestone 6: emits this dialect's own verified SVG subset (SVG-CONTRACT.md).
-// Reuses shared/presentation.ts and shared/embed-font.ts directly - same
+// Reuses kaavando-components/presentation.ts and kaavando-components/embed-font.ts directly - same
 // font, same style-resolution mechanism as paired-partition-map, since both
 // are genuinely dialect-agnostic (see those modules' own headers).
 // src/svg-observer.ts deliberately does NOT import anything from here
 // (hard constraint #9), same as paired-partition-map's own observer.
 import { computeLayout } from "./layout.ts";
-import { computedPropertiesFor, resolveValue } from "../../../shared/presentation.ts";
+import { computedPropertiesFor, resolveValue } from "../../../../kaavando-components/presentation.ts";
 import { resolveLength, DEFAULT_FONT_SIZE, LINE_HEIGHT_EM } from "./measure.ts";
-import { interFontFaceStyleTag } from "../../../shared/embed-font.ts";
+import { interFontFaceStyleTag } from "../../../../kaavando-components/embed-font.ts";
 import type { ContentDoc } from "./content-model.ts";
 import type { Layout, LayoutProfile, Box, HeaderIcon, PlacedLabel, IconLabelPlacedBox, Embeds } from "./layout.ts";
-import type { PresentationDoc } from "../../../shared/presentation.ts";
+import type { PresentationDoc } from "../../../../kaavando-components/presentation.ts";
 
 interface Typography { family: string; size: number; color: string }
 

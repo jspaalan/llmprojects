@@ -173,11 +173,11 @@ Two decisions, both direct designer answers to clarifying questions:
   directly beneath the last era band, two stacked groups ("Nodes", "Flows"), each a wrapped row of
   swatch+label pairs.
 
-**Built as a reusable, dialect-agnostic component** (`shared/legend.ts`), not hand-rolled inside
+**Built as a reusable, dialect-agnostic component** (`kaavando-components/legend.ts`), not hand-rolled inside
 this dialect's own `render-svg.ts` — per the designer's own direction: "mieti missä määrin siinä
 on uudelleenkäytettävien komponenttien mahdollisuutta, koska tämä ihan saman tyyppisen Legendin
 tarve toistuu käytännössä kaikissa muissakin kuvissa" (think about how reusable this could be made,
-since practically every other diagram will need this same kind of legend). `shared/legend.ts`
+since practically every other diagram will need this same kind of legend). `kaavando-components/legend.ts`
 takes a generic `LegendGroup[]` (each entry either a filled-`box` swatch or a stroked-`line`
 swatch, matching the only two things any dialect's palette ever colors — a node/area vs. a flow/
 edge) and a target width, and returns both the rendered SVG fragment and the total height it
@@ -399,10 +399,10 @@ status concepts adapted to stay edge-first (§0.1).
 15. **v0.7 — legend band** (invariant 20): entirely a `render-svg.ts`-time concern, not part of
     `layout.ts`'s own `Layout` — the diagram's own geometry (era bands, nodes, flows) is computed
     completely independently of whether a legend is requested. When `doc.legend` is `true`,
-    `render-svg.ts` calls `shared/legend.ts`'s `renderLegend()` once, passing `x: 0`,
+    `render-svg.ts` calls `kaavando-components/legend.ts`'s `renderLegend()` once, passing `x: 0`,
     `y: layout.height` (immediately below the last era band), `width: layout.width` (spans the
     full diagram) — and adds the returned height to the diagram's own height when computing the
-    final `viewBox`. `shared/legend.ts` itself packs each group's entries left to right, wrapping
+    final `viewBox`. `kaavando-components/legend.ts` itself packs each group's entries left to right, wrapping
     to a new row only if the requested width is too narrow to fit them on one — not expected in
     practice at exactly 4+4 fixed-vocabulary entries and this dialect's own minimum diagram width,
     but not assumed either (§0.7's own reusability goal means a narrower caller is possible).
@@ -414,7 +414,7 @@ status concepts adapted to stay edge-first (§0.1).
 | `eras[]` array order | Left-to-right column order | `layout.ts` era x-offset accumulation |
 | `era.era` | Column header text | `render-svg.ts` header `<text>` |
 | `flows[].from`/`.to` | Implied node existence + a directed arrow | `layout.ts` node-set derivation + edge list |
-| `flows[].messageType` | TextArea label beside the flow's arrow | `shared/text-area.ts` via `layout.ts`/`render-svg.ts` |
+| `flows[].messageType` | TextArea label beside the flow's arrow | `kaavando-components/text-area.ts` via `layout.ts`/`render-svg.ts` |
 | `nodes[id].kind` | Carried as `data-node-kind`; no color of its own (§0.4) | `layout.ts`/`render-svg.ts` |
 | `nodes[id].track` | Same row (index AND y) across every era containing that track | `layout.ts`'s canonical-row/real-layer passes |
 | `nodes[id].sublabel` | A second, smaller text line under the main label | `layout.ts` measurement + `render-svg.ts` extra `<tspan>`s |
@@ -426,7 +426,7 @@ status concepts adapted to stay edge-first (§0.1).
 | a flow's own in/out degree (1:1 vs branching) | Left-aligned vs centered arrow + label width tier | `layout.ts`'s `computeDegrees()`/`is1to1` |
 | `flows[].trigger` | A second, smaller/muted text line beneath messageType | `layout.ts` measurement + `render-svg.ts` extra `<tspan>`s |
 | `nodes[id].note` / `flows[].note` | A small circular reference badge | `layout.ts` badge placement + `render-svg.ts`'s `renderBadge()` |
-| top-level `legend` | A grey legend band beneath the diagram, listing all node/flow statuses | `render-svg.ts` via `shared/legend.ts`'s `renderLegend()` |
+| top-level `legend` | A grey legend band beneath the diagram, listing all node/flow statuses | `render-svg.ts` via `kaavando-components/legend.ts`'s `renderLegend()` |
 
 ## 5. Presentation (v0.4: fixed, not authorable — see §0.2)
 
@@ -498,7 +498,7 @@ diagram chrome.
 - No `basis` (observed/inferred) field — declined, see §0.1.
 - No cross-era flows (only cross-era row alignment via `track`, invariant 6).
 - No shared cross-dialect "layers"/badge primitive — `note` (§0.3) is built directly into
-  era-dataflow's own schema for now, not extracted into `shared/`, since this would be that
+  era-dataflow's own schema for now, not extracted into `kaavando-components/`, since this would be that
   primitive's first real consumer, not its second (hard constraint #15).
 - No badge color choice (§5) — one fixed white/black treatment.
 - No companion-table rendering — a `note` badge is a reference key only; the table itself

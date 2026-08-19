@@ -1,5 +1,5 @@
 // Same role as paired-partition-map/src/measure.ts - delegates the actual
-// text measurement to ../../../shared/text-area.ts's resolveTextArea()
+// text measurement to ../../../../kaavando-components/text-area.ts's resolveTextArea()
 // (dialect-agnostic; text-area.ts itself composes text-layout.ts's
 // wrapText) and only keeps this dialect's own presentation-metric
 // resolution (resolveLength/resolveMetrics), which is small enough, and
@@ -12,8 +12,8 @@
 // place adapting resolveTextArea()'s richer discriminated-union result
 // (single-line/wrapped/grown/truncated) back to those two narrower
 // legacy shapes, rather than every call site in layout.js doing it.
-import { LINE_HEIGHT_EM } from "../../../shared/text-layout.ts";
-import { resolveTextArea } from "../../../shared/text-area.ts";
+import { LINE_HEIGHT_EM } from "../../../../kaavando-components/text-layout.ts";
+import { resolveTextArea } from "../../../../kaavando-components/text-area.ts";
 
 export { LINE_HEIGHT_EM };
 export const DEFAULT_FONT_SIZE = 16;

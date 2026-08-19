@@ -11,7 +11,7 @@ import path from "node:path";
 import { computeLayout, flatten } from "../src/layout.ts";
 import { validatePresentation } from "../src/validate-presentation.ts";
 import { validateContent } from "../src/validate-content.ts";
-import { computedPropertiesFor, metricFingerprint, paintFingerprint, geometryHash } from "../../../shared/presentation.ts";
+import { computedPropertiesFor, metricFingerprint, paintFingerprint, geometryHash } from "../../../../kaavando-components/presentation.ts";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.join(here, "..");

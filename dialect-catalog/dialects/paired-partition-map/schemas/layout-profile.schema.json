@@ -85,7 +85,7 @@
         "resourceTextAlign": {
           "enum": ["start", "center"],
           "default": "start",
-          "description": "Horizontal alignment of a resource's own label lines within its OWN label box (NOT the area's own top-left title text, which stays left-aligned regardless of this setting). Defaults to 'start' so profiles authored before this field existed keep their exact prior behavior. Only applies to the two stacked iconLabelLayout.resource arrangements ('icon-above-label'/'label-above-icon') - 'beside' resources are always left-aligned within their own text sub-area (see iconLabelLayout's own description). Note this is independent of, and composes with, IconLabelBlock's own icon/label centering (shared/icon-label-block.ts already horizontally centers the narrower of icon/label against the wider one for stacked arrangements) - this setting only affects how a MULTI-LINE wrapped label's own lines align within that label's own box, not where the box itself sits."
+          "description": "Horizontal alignment of a resource's own label lines within its OWN label box (NOT the area's own top-left title text, which stays left-aligned regardless of this setting). Defaults to 'start' so profiles authored before this field existed keep their exact prior behavior. Only applies to the two stacked iconLabelLayout.resource arrangements ('icon-above-label'/'label-above-icon') - 'beside' resources are always left-aligned within their own text sub-area (see iconLabelLayout's own description). Note this is independent of, and composes with, IconLabelBlock's own icon/label centering (kaavando-components/icon-label-block.ts already horizontally centers the narrower of icon/label against the wider one for stacked arrangements) - this setting only affects how a MULTI-LINE wrapped label's own lines align within that label's own box, not where the box itself sits."
         },
         "outsideStackAlign": {
           "enum": ["start", "center"],
@@ -97,7 +97,7 @@
     "iconLabelLayout": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Per-element-TYPE choice of icon+label arrangement (same 'one setting per element type, not one global setting' precedent as textBounds below), in terms of shared/icon-label-block.ts's IconLabelBlock concept: 'beside' (icon then label, side by side - a container's own header uses this), 'icon-above-label' (stacked, icon on top - a leaf resource's typical AWS-reference look), or 'label-above-icon' (stacked, label on top). Before 2026-08-17 this dialect had a real bug in `resource`'s default rendering (v0.1's original renderResource: the icon 'region' and the label shared ONE rect stretched to the label's own width, so a wide label made the drawn 'icon' balloon to match it, with no actual icon-sized shape ever drawn) - 'icon-above-label' now means what it always should have: a fixed iconSize icon, with the label as its own separately-sized/positioned box.",
+      "description": "Per-element-TYPE choice of icon+label arrangement (same 'one setting per element type, not one global setting' precedent as textBounds below), in terms of kaavando-components/icon-label-block.ts's IconLabelBlock concept: 'beside' (icon then label, side by side - a container's own header uses this), 'icon-above-label' (stacked, icon on top - a leaf resource's typical AWS-reference look), or 'label-above-icon' (stacked, label on top). Before 2026-08-17 this dialect had a real bug in `resource`'s default rendering (v0.1's original renderResource: the icon 'region' and the label shared ONE rect stretched to the label's own width, so a wide label made the drawn 'icon' balloon to match it, with no actual icon-sized shape ever drawn) - 'icon-above-label' now means what it always should have: a fixed iconSize icon, with the label as its own separately-sized/positioned box.",
       "properties": {
         "area": {
           "enum": ["none", "beside", "icon-above-label", "label-above-icon"],
@@ -124,7 +124,7 @@
     "textBounds": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Post-Milestone-4 addition: per-element-type text wrapping budgets (../../../shared/text-layout.js does the actual wrapping - this only says how much room a given element type gets, IN THIS layout profile). Deliberately per-element-type and per-profile, not one global number: different layout profiles - and different dialects entirely - may dedicate wildly different amounts of space to text (a layout whose whole purpose is displaying a large block of prose needs a different budget than an icon's small caption). Omitting an entry here (or omitting `textBounds` entirely) keeps that element type's label unbounded/single-line (measure.js's plain `measureText`) - existing profiles authored before this field existed remain valid and behave exactly as before.",
+      "description": "Post-Milestone-4 addition: per-element-type text wrapping budgets (kaavando-components/text-layout.js does the actual wrapping - this only says how much room a given element type gets, IN THIS layout profile). Deliberately per-element-type and per-profile, not one global number: different layout profiles - and different dialects entirely - may dedicate wildly different amounts of space to text (a layout whose whole purpose is displaying a large block of prose needs a different budget than an icon's small caption). Omitting an entry here (or omitting `textBounds` entirely) keeps that element type's label unbounded/single-line (measure.js's plain `measureText`) - existing profiles authored before this field existed remain valid and behave exactly as before.",
       "properties": {
         "resource": { "$ref": "#/$defs/textBoundsEntry" }
       }
@@ -142,7 +142,7 @@
         },
         "maxLines": {
           "type": "integer", "minimum": 1, "maximum": 4, "default": 4,
-          "description": "Hard cap on wrapped lines before the remainder is truncated with an ellipsis (shared/text-layout.js's DEFAULT_MAX_LINES). Capped at 4 in v0.1 - not evidenced as ever needing more, and a taller cap risks a single long label dominating a whole diagram's height (hard constraint #15)."
+          "description": "Hard cap on wrapped lines before the remainder is truncated with an ellipsis (kaavando-components/text-layout.js's DEFAULT_MAX_LINES). Capped at 4 in v0.1 - not evidenced as ever needing more, and a taller cap risks a single long label dominating a whole diagram's height (hard constraint #15)."
         }
       }
     }

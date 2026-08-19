@@ -54,7 +54,7 @@
 // a top-level boolean (not per-era - the status palette is the same fixed
 // vocabulary throughout one document, so one legend band explains the
 // whole diagram, not each era separately). When `true`, a legend band is
-// rendered below the diagram (shared/legend.ts, reused rather than
+// rendered below the diagram (kaavando-components/legend.ts, reused rather than
 // hand-rolled here - see that module's own header) listing all 4 node
 // statuses and all 4 flow statuses UNCONDITIONALLY, not filtered down to
 // only the ones this particular document actually uses - the designer's

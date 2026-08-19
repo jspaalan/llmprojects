@@ -68,7 +68,7 @@ approximate ink boxes, `dominant-baseline="text-before-edge"` + `text-anchor="st
 explicitly (not the misleadingly-named `hanging` - see that file's own note on why), one or more
 `<tspan>` lines per `<text>`, wrapping/truncation governed by this dialect's own
 `layout-profile.schema.json`'s `textBounds.resource` via the same shared
-`../../../shared/text-layout.js`.
+`kaavando-components/text-layout.js`.
 
 ## 7. Paint properties
 
@@ -79,7 +79,7 @@ cross-renderer-support reason).
 ## 8. Font embedding
 
 Identical mechanism and the exact same embedded font as `paired-partition-map@0.1`
-SVG-CONTRACT.md §8 (`../../../shared/embed-font.js` - one `<style>` with one `@font-face` rule,
+SVG-CONTRACT.md §8 (`kaavando-components/embed-font.js` - one `<style>` with one `@font-face` rule,
 base64 `data:` URI, first child of the ROOT `<svg>` only, never inside a nested/embedded one -
 an embedded diagram brings its own `<style>` block already, from when it was rendered
 independently; `domain-slices` does not strip or deduplicate it, so a document with an embedded

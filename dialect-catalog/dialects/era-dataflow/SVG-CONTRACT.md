@@ -9,7 +9,7 @@ against.
 
 - `<svg>` root: `viewBox="0 0 W H"`, `role="img"`, `aria-label` = the document's `title` if
   present.
-- `<style>` (first child): `shared/embed-font.ts`'s `interFontFaceStyleTag()` output, unmodified
+- `<style>` (first child): `kaavando-components/embed-font.ts`'s `interFontFaceStyleTag()` output, unmodified
   — the same self-contained-font mechanism every other dialect uses (AGENTS.md's "exported SVG
   must be self-contained" lesson).
 - `<rect data-kind="era-band" data-era="<era label>">` — one per era, full document height,
@@ -54,7 +54,7 @@ against.
   `marker-end` — a single shared arrowhead shape, not one per line.
 - (v0.7) only when the top-level `legend` was `true`, one legend band, LAST in document order
   (drawn on top, below every other element in y): `<rect data-kind="legend">` (full document
-  width, `#F3F4F6`), followed by two groups' worth of content, `shared/legend.ts`'s own output
+  width, `#F3F4F6`), followed by two groups' worth of content, `kaavando-components/legend.ts`'s own output
   (CONTRACT.md §0.7) — a `<text>` heading ("Nodes"/"Flows") per group, then per entry either one
   `<rect rx="4">` swatch (a node status) or one `<line>` swatch (a flow status), each paired with
   its own `<text>` label. No `data-kind` on individual swatches/labels/headings — only the outer

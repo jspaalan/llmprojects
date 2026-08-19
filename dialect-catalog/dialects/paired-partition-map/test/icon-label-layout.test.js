@@ -247,7 +247,7 @@ function contentWithOutsideRight(items) {
 // (layout.js's measureResource has the full diagnosis), not a legitimate
 // third rendering mode worth preserving. Every outsideResource arrangement
 // (including the renamed "icon-above-label", ex-"stacked") now goes
-// through shared/icon-label-block.ts, so EVERY arrangement always has a
+// through kaavando-components/icon-label-block.ts, so EVERY arrangement always has a
 // real, correctly-sized headerIcon - this test now checks that positively
 // instead of checking for the old bug's absence of one.
 test("outsideResource: \"icon-above-label\" (was \"stacked\") gives each item a real, icon-sized headerIcon - not a rect stretched to the label's own width", () => {

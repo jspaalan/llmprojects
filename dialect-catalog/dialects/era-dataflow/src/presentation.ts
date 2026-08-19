@@ -1,5 +1,5 @@
 // CONTRACT.md §0/§5: a fixed, hard-coded palette, not an authorable
-// presentation profile like shared/presentation.ts's selector/token engine
+// presentation profile like kaavando-components/presentation.ts's selector/token engine
 // - there is nothing to select between yet (hard constraint #15).
 //
 // v0.4 (CONTRACT.md §0.4, designer direction): color is now a genuine

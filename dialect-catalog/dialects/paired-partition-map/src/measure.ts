@@ -5,7 +5,7 @@
 // rectangles, or both" is explicitly left open by the brief itself
 // ("Decisions that remain open"). Rather than block layout on that decision,
 // text width is a deterministic, documented approximation delegated to
-// ../../../shared/text-area.ts's resolveTextArea() (dialect-agnostic: the
+// ../../../../kaavando-components/text-area.ts's resolveTextArea() (dialect-agnostic: the
 // wrapping/growth/truncation LADDER is universal, only the width/height
 // budget a given element gets is this dialect's own concern - see
 // layout-profile.schema.json's `textBounds`). Icon size is a single scalar
@@ -19,8 +19,8 @@
 // measureInlineIconLabel), so this file is the one place adapting
 // resolveTextArea()'s richer discriminated-union result (single-line/
 // wrapped/grown/truncated) back to those two narrower legacy shapes.
-import { LINE_HEIGHT_EM } from "../../../shared/text-layout.ts";
-import { resolveTextArea } from "../../../shared/text-area.ts";
+import { LINE_HEIGHT_EM } from "../../../../kaavando-components/text-layout.ts";
+import { resolveTextArea } from "../../../../kaavando-components/text-area.ts";
 
 export { LINE_HEIGHT_EM };
 

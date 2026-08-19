@@ -20,13 +20,13 @@
 // cardinalities are in bounds) - this module does not re-check those.
 import { collectRows, outwardEntries } from "./model-walk.ts";
 import { measureText, measureWrappedText, resolveMetrics, DEFAULT_DECORATION_ICON_SIZE } from "./measure.ts";
-import { resolveIconLabelBlock } from "../../../shared/icon-label-block.ts";
+import { resolveIconLabelBlock } from "../../../../kaavando-components/icon-label-block.ts";
 import type { ContentDoc, Resource, Area, Row, Scope, ScopeEdgeAttachment } from "./content-model.ts";
 import type { RowEntry } from "./model-walk.ts";
 import type { Metrics, TextBox } from "./measure.ts";
-import type { IconLabelArrangement } from "../../../shared/icon-label-block.ts";
-import type { TextAreaResult } from "../../../shared/text-area.ts";
-import type { PresentationDoc } from "../../../shared/presentation.ts";
+import type { IconLabelArrangement } from "../../../../kaavando-components/icon-label-block.ts";
+import type { TextAreaResult } from "../../../../kaavando-components/text-area.ts";
+import type { PresentationDoc } from "../../../../kaavando-components/presentation.ts";
 
 // layout-profile.schema.json's own shape - only the fields this file reads.
 export interface Spacing {
@@ -63,7 +63,7 @@ function groupHeight<T extends { height: number }>(measuredList: T[], spacing: S
 
 // Every resource-family element (a cell's own resources, center resources,
 // outward resources, area/crosscut decorations, outside-stack items) is ONE
-// icon plus an optional label - shared/icon-label-block.ts's IconLabelBlock
+// icon plus an optional label - kaavando-components/icon-label-block.ts's IconLabelBlock
 // concept, `arrangement` a per-dialect-profile choice
 // (iconLabelLayout.resource/outsideResource), not hardcoded.
 //

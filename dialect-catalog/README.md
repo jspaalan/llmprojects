@@ -14,16 +14,19 @@ test-driven methodology this prototype follows.
 ## Layout
 
 ```text
-dialect-catalog/
-├── package.json                     devDependencies (ajv) for schema validation + the validator
-├── doc/spec/                        source material: the design brief + reference diagrams
-├── shared/                          dialect-agnostic reusable components (brief §1/§3's vision) -
+../kaavando-components/              dialect-agnostic reusable components (brief §1/§3's vision),
+│                                     a repo-root sibling of dialect-catalog/ (not nested inside it -
+│                                     Kaavando's own flagship dialect, kaavando-dsl-architecture,
+│                                     consumes it too, not just this catalog's own dialects):
 │   ├── text-layout.js               measurement + word-wrap/truncation, pure/bundlable (no Node built-ins)
 │   ├── embed-font.js                base64 @font-face embedding (Node fs - runs at render time)
 │   ├── fonts/inter/                 the one curated, license-cleared embedded font (SOURCE.md)
 │   ├── suggest.js, diagnostics.js   edit-distance suggestions, structured diagnostic shape
 │   ├── presentation.js              style resolution + metric/paint fingerprints + geometry hash
 │   └── test/                        dialect-agnostic unit tests for all of the above
+dialect-catalog/
+├── package.json                     devDependencies (ajv) for schema validation + the validator
+├── doc/spec/                        source material: the design brief + reference diagrams
 └── dialects/
     ├── paired-partition-map/        the first dialect (brief's "Immediate next actions" #1)
     │   ├── manifest.json            name, version, milestone status
@@ -74,8 +77,8 @@ the gap noted in the last row).
 | --- | --- | --- |
 | **Resource** | A leaf content node: a `product` (icon reference) plus an optional `label`. The atomic "thing with an icon" that everything else in this table is built from. | `content.schema.json`'s `resource` def. |
 | **Icon** | The visual glyph standing for a resource's `product`. | **Not actually rasterized anywhere yet.** Every icon in every dialect is one solid-filled placeholder `<rect>` sized `iconSize × iconSize` (`assets/known-products.json` maps product -> display name only, no glyph). Real per-product pictograms are still out of scope for v0.1. |
-| **TextArea** | The full decision ladder for "a string in a box": fits one line -> fits wrapped in the preferred box -> fits wrapped once the box grows to some allowed max -> doesn't fit even then, truncated with "…" and the full text kept for a hover popup (renderer-specific: SVG `<title>`, HTML `title=`, N/A for static raster). | `shared/text-area.ts`'s `resolveTextArea()` (types: `TextAreaBox`, `TextAreaResult`), composing `shared/text-layout.ts`'s `wrapText()` for the actual wrap/truncate mechanics. Wired into both dialects' `measure.js` (`measureText`/`measureWrappedText`) as of the TypeScript migration (2026-08-17) - live in the render pipeline, not a standalone demo. |
-| **IconLabelBlock** | ONE icon plus an optional **TextArea**, in one of three arrangements (`"beside"`, `"icon-above-label"`, `"label-above-icon"`), inside an optional bordered/padded frame. | `shared/icon-label-block.ts`'s `resolveIconLabelBlock()` (types: `IconLabelArrangement`, `IconLabelBorder`, `IconLabelBlockBox`, `IconLabelBlockLayout`). **Wired into `layout.js`** (2026-08-17) via `placeIconLabelBox()` - the one shared adapter from its relative geometry to this dialect's absolute coordinates, used by every resource-family element AND both container headers. |
+| **TextArea** | The full decision ladder for "a string in a box": fits one line -> fits wrapped in the preferred box -> fits wrapped once the box grows to some allowed max -> doesn't fit even then, truncated with "…" and the full text kept for a hover popup (renderer-specific: SVG `<title>`, HTML `title=`, N/A for static raster). | `kaavando-components/text-area.ts`'s `resolveTextArea()` (types: `TextAreaBox`, `TextAreaResult`), composing `kaavando-components/text-layout.ts`'s `wrapText()` for the actual wrap/truncate mechanics. Wired into both dialects' `measure.js` (`measureText`/`measureWrappedText`) as of the TypeScript migration (2026-08-17) - live in the render pipeline, not a standalone demo. |
+| **IconLabelBlock** | ONE icon plus an optional **TextArea**, in one of three arrangements (`"beside"`, `"icon-above-label"`, `"label-above-icon"`), inside an optional bordered/padded frame. | `kaavando-components/icon-label-block.ts`'s `resolveIconLabelBlock()` (types: `IconLabelArrangement`, `IconLabelBorder`, `IconLabelBlockBox`, `IconLabelBlockLayout`). **Wired into `layout.js`** (2026-08-17) via `placeIconLabelBox()` - the one shared adapter from its relative geometry to this dialect's absolute coordinates, used by every resource-family element AND both container headers. |
 | **Beside arrangement** (was "inline") | Icon and label side by side, icon flush at the leading edge, vertically centered against whichever of the two is taller. | `IconLabelBlock` with `arrangement: "beside"` - `iconLabelLayout.{area,scope,resource,outsideResource}: "beside"` (`layout-profile.schema.json`). This dialect's own default profile uses it for `area`/`scope`/`outsideResource`. |
 | **Icon-above-label / label-above-icon arrangements** (was "stacked") | Icon and label stacked vertically, both horizontally centered against whichever is wider. | `IconLabelBlock` with `arrangement: "icon-above-label"` / `"label-above-icon"` - `iconLabelLayout.resource`'s new default (2026-08-17), replacing the real bug the old "stacked" value had: the icon "region" and the label used to share ONE rect stretched to `max(iconSize, labelWidth)`, so a wide label made the drawn "icon" balloon to match it, with no actual icon-sized shape ever drawn (diagnosed from a screenshot: "EC2 instances (Web)" rendered as one solid box, no separable icon). Fixed for every resource-family element at once (`resource`/`center-resource`/`outward-resource`/`area-decoration`/`crosscut-decoration`/`outside-resource`), not just that one case. |
 | **Icon-only** | An `IconLabelBlock` with no `label`. | `resolveIconLabelBlock({ ..., label: undefined })` -> `result.label === null`. |
@@ -84,9 +87,9 @@ the gap noted in the last row).
 | **Outside stack item** | A resource floating in its own column beside the partition grid, with no border relationship to anything - just a vertically stacked group, always an `IconLabelBlock` (2026-08-17: `iconLabelLayout.outsideResource` no longer has a non-`IconLabelBlock` fallback). | `domain.outsideLeft`/`outsideRight` + `iconLabelLayout.outsideResource`. |
 | **Decoration** | A small corner badge attached to a container, positioned OUTSIDE that container's own content flow (doesn't affect its measured content size). | `area.decoration`/a crosscut's own `.decoration` (e.g. the "Network ACL" badge) - an `IconLabelBlock` like every other resource-family element, per `iconLabelLayout.resource`. |
 
-**Migration status (2026-08-17):** `shared/text-area.ts` and `shared/icon-label-block.ts` are the
+**Migration status (2026-08-17):** `kaavando-components/text-area.ts` and `kaavando-components/icon-label-block.ts` are the
 canonical, typed, fully-tested implementations of **TextArea** and **IconLabelBlock** (see
-`shared/test/text-area.test.ts`, `shared/test/icon-label-block.test.ts` - one test per ladder tier/
+`kaavando-components/test/text-area.test.ts`, `kaavando-components/test/icon-label-block.test.ts` - one test per ladder tier/
 arrangement), and both are now fully wired into `dialects/paired-partition-map/src/layout.js` -
 not a standalone demo. `measureResource()` (every resource-family element) and
 `measureAreaHeader()`/`measureScopeHeader()` (both container headers) all build on
@@ -121,7 +124,7 @@ way bundler-oriented tooling sometimes provides), so `tsc`'s idea of what's impo
 from what actually executes. `erasableSyntaxOnly` keeps the accepted TS syntax scoped to exactly
 what Node's stripper can erase (no `enum`, no parameter properties, ...).
 
-Converted so far: `shared/text-layout.ts` (in place, its existing tests moved to `.test.ts`
+Converted so far: `kaavando-components/text-layout.ts` (in place, its existing tests moved to `.test.ts`
 unchanged in behavior), plus the two new modules above. `jsviz` has tooling parity but zero
 converted files yet - its own extra wrinkle is `tools/build-bundle.js`, a hand-rolled regex bundler
 for the file://-loadable standalone demo, which will need an actual compile-to-JS step (or a
@@ -273,7 +276,7 @@ Three items, in the order the designer chose:
    several labels overflowing their boxes both horizontally and vertically once `outward`/visible
    placeholders (1) made resource boxes visible enough to notice. Root-caused to two independent
    problems, both fixed:
-   - No wrapping/truncation policy existed at all - `shared/text-layout.js` (new, deliberately
+   - No wrapping/truncation policy existed at all - `kaavando-components/text-layout.js` (new, deliberately
      dialect-agnostic per the designer's own framing: the WRAPPING ALGORITHM is universal, but how
      much width/height budget a given element type gets is each dialect's own layout-profile
      concern) adds greedy whitespace word-wrap, character-level force-break for a single
@@ -287,12 +290,12 @@ Three items, in the order the designer chose:
      substituted something else with different real metrics; (b) even after switching to an
      installed font, a single flat average-glyph-width multiplier badly underestimated
      uppercase/wide-letter-heavy short strings ("AWS WAF" measured comfortably under budget by the
-     average while its real "W"/"F" glyphs still overflowed). Fixed by (a) `shared/embed-font.js`
-     embedding a real, license-cleared font (Inter, SIL OFL - `shared/fonts/inter/SOURCE.md`)
+     average while its real "W"/"F" glyphs still overflowed). Fixed by (a) `kaavando-components/embed-font.js`
+     embedding a real, license-cleared font (Inter, SIL OFL - `kaavando-components/fonts/inter/SOURCE.md`)
      directly into every rendered SVG as a base64 `@font-face` `<style>` block (SVG-CONTRACT.md
      §8), so rendering never depends on what's installed on the viewing machine at all, and (b)
      replacing the flat multiplier with a per-character-class width table (narrow/default/
-     uppercase/very-wide) in `shared/text-layout.js`. A separate, smaller bug in the same area -
+     uppercase/very-wide) in `kaavando-components/text-layout.js`. A separate, smaller bug in the same area -
      `dominant-baseline="hanging"` is the Devanagari-style hanging baseline, not "top of the text
      box" as the name suggests, and caused real bottom-edge overflow once labels started being
      measured precisely - fixed by switching to the correctly-named `text-before-edge`.
@@ -319,12 +322,12 @@ Three items, in the order the designer chose:
    inlines it as `<svg id=".." data-kind="slice-embedded" x=".." y="..">` - own width/height/
    content untouched, no `transform` (SVG-CONTRACT.md §2-3). `testlib/compose-reference-a.js`
    wires this end to end; `npm run golden:update:domain-slices` regenerates the composed golden.
-   Three genuinely reusable pieces (not dialect-specific after all) moved to `shared/` while
+   Three genuinely reusable pieces (not dialect-specific after all) moved to `kaavando-components/` while
    building this: `suggest.js`/`diagnostics.js` (Levenshtein suggestions, the diagnostic shape)
    and `presentation.js` (style resolution, metric/paint fingerprints, geometry hash) - all three
    turned out to depend on nothing but each dialect's own already-identical selector/rule shape,
    so duplicating them into `domain-slices/src/` would have been exactly the copy-paste the
-   `shared/` approach exists to avoid. The very first full rasterized composition (Inkscape,
+   `kaavando-components/` approach exists to avoid. The very first full rasterized composition (Inkscape,
    `npm run compare:references`-style side-by-side against the real image) worked structurally
    on the first try - left/embedded-VPC/right slices, header icon + label, all correctly
    positioned - proving the brief's own composability thesis (§1) end to end, not just on paper.
