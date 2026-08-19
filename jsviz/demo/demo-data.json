@@ -11,7 +11,7 @@
           "cases": [
             {
               "title": "Fits on one line",
-              "description": "A short label narrower than its box's wrap width: src/textMetrics.ts's wrapLines() returns it as a single line, unchanged.",
+              "description": "A short label narrower than its box's wrap width: src/wrapParagraphs.ts's wrapLabel() returns it as a single line, unchanged.",
               "doc": {
                 "dialect": "kaavando-dsl-architecture",
                 "dialectVersion": "1.0",
@@ -48,7 +48,7 @@
             },
             {
               "title": "Wraps to multiple lines",
-              "description": "A longer label in a narrower box: wrapLines() greedily packs words per line up to the box's estimated character budget, wrapping onto as many lines as needed.",
+              "description": "A longer label in a narrower box: wrapLabel() greedily packs words per line up to the box's real measured-font width budget, wrapping onto as many lines as needed.",
               "doc": {
                 "dialect": "kaavando-dsl-architecture",
                 "dialectVersion": "1.0",
@@ -85,7 +85,7 @@
             },
             {
               "title": "Explicit multi-paragraph text",
-              "description": "A label containing its own newlines is treated as separate paragraphs, each wrapped independently (wrapLines() splits on \\n before wrapping each paragraph).",
+              "description": "A label containing its own newlines is treated as separate paragraphs, each wrapped independently (wrapLabel() splits on \\n before wrapping each paragraph, a behavior kaavando-components/text-layout.ts's own wrapText() doesn't provide natively).",
               "doc": {
                 "dialect": "kaavando-dsl-architecture",
                 "dialectVersion": "1.0",

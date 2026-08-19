@@ -27,14 +27,14 @@
 // that took 3 lines in the original can otherwise need far more height than
 // the original box had. `convertNode` therefore measures bottom-up (using
 // the same wrap estimate the renderer itself will use, from
-// ../textMetrics.ts, so the two never disagree) and returns each area's
+// ../wrapParagraphs.ts, so the two never disagree) and returns each area's
 // actual {width, height} alongside its definition; a parent grows the whole
 // row a tall child sits in (never just that one cell, which would overlap
 // the row below) and that growth cascades up through every ancestor, to the
 // canvas itself if needed. Nothing here is a fixed, author-declared size to
 // begin with (unlike a hand-authored diagram), so there is no stability
 // contract being violated by growing it.
-import { wrapLines } from "../textMetrics.ts";
+import { wrapLabel } from "../wrapParagraphs.ts";
 import type { DrawioNode, ParsedDrawio, Point, StyleValue } from "./drawio.ts";
 import type { ArchitectureDslDoc, AreaSpec, OverlayElement, DocConnection, FrameSpec } from "../areas.ts";
 
@@ -105,7 +105,7 @@ function measureLeafHeight(node: DrawioNode): number {
   // could under- or over-estimate how many lines the render will wrap to.
   const hPadding = isAnnotationText(node) ? 4 : LABEL_H_PADDING;
   const availableWidth = Math.max(20, bounds.width - hPadding);
-  const lines = wrapLines(node.label, FONT_SIZE, availableWidth);
+  const lines = wrapLabel(node.label, FONT_SIZE, availableWidth);
   const needed = Math.ceil(lines.length * LINE_HEIGHT + LABEL_V_PADDING);
   return Math.max(bounds.height, needed);
 }

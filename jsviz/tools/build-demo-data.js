@@ -55,19 +55,19 @@ function node(id, c, r, w, h, label, style) {
 const textCases = [
   {
     title: "Fits on one line",
-    description: "A short label narrower than its box's wrap width: src/textMetrics.ts's wrapLines() returns it as a single line, unchanged.",
+    description: "A short label narrower than its box's wrap width: src/wrapParagraphs.ts's wrapLabel() returns it as a single line, unchanged.",
     doc: leafDoc("Text: fits on one line", 380, 130, { columns: 4, rows: 1, gap: 10 },
       [{ id: "t1", kind: "text", label: "Status: OK", position: { c: 0, r: 0, w: 4, h: 1 } }])
   },
   {
     title: "Wraps to multiple lines",
-    description: "A longer label in a narrower box: wrapLines() greedily packs words per line up to the box's estimated character budget, wrapping onto as many lines as needed.",
+    description: "A longer label in a narrower box: wrapLabel() greedily packs words per line up to the box's real measured-font width budget, wrapping onto as many lines as needed.",
     doc: leafDoc("Text: wraps to multiple lines", 380, 160, { columns: 4, rows: 2, gap: 10 },
       [{ id: "t2", kind: "text", label: "This label is long enough that it needs to wrap across several lines inside its box.", position: { c: 0, r: 0, w: 2, h: 2 } }])
   },
   {
     title: "Explicit multi-paragraph text",
-    description: "A label containing its own newlines is treated as separate paragraphs, each wrapped independently (wrapLines() splits on \\n before wrapping each paragraph).",
+    description: "A label containing its own newlines is treated as separate paragraphs, each wrapped independently (wrapLabel() splits on \\n before wrapping each paragraph, a behavior kaavando-components/text-layout.ts's own wrapText() doesn't provide natively).",
     doc: leafDoc("Text: explicit paragraphs", 380, 200, { columns: 4, rows: 3, gap: 10 },
       [{ id: "t3", kind: "text", label: "Paragraph one explains the setup.\n\nParagraph two explains the consequence.", position: { c: 0, r: 0, w: 4, h: 3 } }])
   },

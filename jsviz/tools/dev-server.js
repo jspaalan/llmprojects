@@ -28,6 +28,22 @@ import { fileURLToPath } from "node:url";
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url))); // jsviz/
 const PORT = Number(process.argv[2]) || 8080;
 
+// src/wrapParagraphs.ts imports kaavando-components/text-layout.ts by a
+// plain relative path ("../../kaavando-components/..."), same as every
+// other cross-package import in this repo (build-demo-data.js's own
+// dialect-catalog import, era-dataflow's own imports of this same
+// package) - a repo-root sibling of jsviz/, not nested inside it. Node's
+// own module loader (used by the bundled/standalone build, and by
+// build-demo-data.js itself) resolves that fine on disk; a BROWSER
+// resolves the same relative specifier against the page's own URL, which
+// only ever has jsviz/ itself as this server's root - so the resulting
+// request lands on "/kaavando-components/..." with nothing there. Mount
+// it explicitly, by URL prefix, from its real location one level up -
+// this is a live-dev-only concern; the bundled build has no such gap
+// (esbuild/this repo's own bundler inline everything into one file, no
+// runtime path resolution at all).
+const SIBLING_MOUNTS = { "/kaavando-components/": path.join(path.dirname(ROOT), "kaavando-components") };
+
 const MIME_TYPES = {
   ".html": "text/html; charset=utf-8",
   ".js": "text/javascript; charset=utf-8",
@@ -44,8 +60,11 @@ async function handle(req, res) {
   const url = new URL(req.url, "http://localhost");
   let relPath = decodeURIComponent(url.pathname);
   if (relPath.endsWith("/")) relPath += "index.html";
-  const filePath = path.join(ROOT, relPath);
-  if (!filePath.startsWith(ROOT + path.sep)) { res.writeHead(403).end("Forbidden"); return; }
+
+  const mount = Object.entries(SIBLING_MOUNTS).find(([prefix]) => relPath.startsWith(prefix));
+  const base = mount ? mount[1] : ROOT;
+  const filePath = mount ? path.join(base, relPath.slice(mount[0].length)) : path.join(base, relPath);
+  if (!filePath.startsWith(base + path.sep)) { res.writeHead(403).end("Forbidden"); return; }
   try {
     const info = await stat(filePath);
     if (info.isDirectory()) { res.writeHead(302, { Location: url.pathname + "/" }).end(); return; }

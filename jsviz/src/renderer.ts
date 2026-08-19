@@ -2,7 +2,7 @@ import { createLayout } from "./layout.ts";
 import { orthogonalPath, round } from "./router.ts";
 import { autoAnchor } from "./ports.ts";
 import { h, text } from "./vdom.ts";
-import { wrapLines } from "./textMetrics.ts";
+import { wrapLabel } from "./wrapParagraphs.ts";
 import { routeConnections } from "./avoidRouting.ts";
 import { layoutWithElk, layoutWithElkHierarchy, layoutWithElkPartitions } from "./elkLayout.ts";
 import { computeBridges, pathWithBridges } from "./crossings.ts";
@@ -551,7 +551,7 @@ function buildLabel(label: string, x: number, y: number, kind: string, s: Style,
   const isNode = kind === "node";
   const isText = kind === "text";
   const fontSize = style(s.fontSize, isNode ? 14 : 13) as number;
-  const lines = wrapLines(label, fontSize, maxWidth);
+  const lines = wrapLabel(label, fontSize, maxWidth);
   const anchor = isText ? (s.labelAlign === "center" ? "middle" : "start") : (s.labelAlign === "left" ? "start" : "middle");
   const tspans = lines.map((line, i) => h("tspan", { x, dy: i ? "1.2em" : 0 }, [text(line)]));
   const defaultColor = isNode

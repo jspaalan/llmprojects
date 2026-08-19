@@ -60,6 +60,15 @@ function contentFingerprint(text) {
 }
 
 const IMPORT_RE = /^import\s*\{([^}]*)\}\s*from\s*["']([^"']+)["'];?\s*$/gm;
+// kaavando-components/text-layout.ts imports its per-character metrics
+// table as a default JSON import (`with { type: "json" }`) - not covered
+// by IMPORT_RE's named-import shape at all. Inlined as a literal at
+// bundle-build time instead of being resolved as a __require'd module (a
+// JSON file is data, not something with exports to register) - same
+// handling dialect-catalog/tools/build-bundle.js already has for the
+// identical import, needed here now that renderer.ts's wrapParagraphs.ts
+// pulls that module in transitively.
+const JSON_IMPORT_RE = /^import\s+(\w+)\s+from\s*["']([^"']+\.json)["']\s*(?:with\s*\{[^}]*\})?;?\s*$/gm;
 
 function resolveSpecifier(fromFile, specifier) {
   return path.posix.normalize(path.posix.join(path.posix.dirname(fromFile), specifier));
@@ -67,7 +76,12 @@ function resolveSpecifier(fromFile, specifier) {
 
 function transform(file, source) {
   const exported = [];
-  let body = source.replace(IMPORT_RE, (whole, names, specifier) => {
+  let body = source.replace(JSON_IMPORT_RE, (whole, name, specifier) => {
+    const jsonPath = resolveSpecifier(file, specifier);
+    const data = readFileSync(path.join(ROOT, jsonPath), "utf8");
+    return `const ${name} = ${data};`;
+  });
+  body = body.replace(IMPORT_RE, (whole, names, specifier) => {
     if (names.includes(" as ")) throw new Error(`${file}: import aliasing ("as") is not supported by build-bundle.js yet`);
     return `const {${names}} = __require(${JSON.stringify(resolveSpecifier(file, specifier))});`;
   });
