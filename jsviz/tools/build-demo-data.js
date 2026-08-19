@@ -18,23 +18,43 @@ import { fileURLToPath } from "node:url";
 // "ajv/dist/2020.js" one transitively via validate-content.ts, against
 // THAT file's own location, i.e. dialect-catalog/node_modules - not
 // against this script). Build-time only: renderSvg() needs Node's `fs`
-// (shared/embed-font.ts embeds a font file) and could never run in the
-// browser, so era-dataflow examples are pre-rendered to a static SVG
-// string HERE and embedded as a `staticSvg` case field - demo/app.js
-// never imports a byte of dialect-catalog code, it only ever inserts an
-// already-rendered string (see demo/app.js's own comment on this split).
+// (kaavando-components/embed-font.ts embeds a font file) and could never
+// run in the browser, so era-dataflow examples are pre-rendered to a
+// static SVG string HERE and embedded as a `staticSvg` case field -
+// demo/app.js never imports a byte of dialect-catalog code, it only ever
+// inserts an already-rendered string (see demo/app.js's own comment on
+// this split). paired-partition-map's own renderSVG() needs the same
+// treatment, for the same reason.
 import { renderSvg as renderEraDataflowSvg } from "../../dialect-catalog/dialects/era-dataflow/src/render-svg.ts";
+import { renderSVG as renderPairedPartitionMapSvg } from "../../dialect-catalog/dialects/paired-partition-map/src/render-svg.ts";
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url))); // jsviz/
 const OUT = "demo/demo-data.json";
+const DIALECT_CATALOG = path.join(ROOT, "..", "dialect-catalog", "dialects");
 
-function readExample(...segments) {
-  return JSON.parse(readFileSync(path.join(ROOT, ...segments), "utf8"));
+// The dialect's own manifest.json is the single source of truth for its
+// version/status (CONTRACT.md-adjacent, not hand-copied here) - shown in
+// the tree so "how mature is this dialect" is visible without opening its
+// own directory. See dialect-catalog's own manifest.json convention.
+function readManifest(dialectName) {
+  return JSON.parse(readFileSync(path.join(DIALECT_CATALOG, dialectName, "manifest.json"), "utf8"));
 }
 
 function readEraDataflowExample(filename) {
-  const doc = JSON.parse(readFileSync(path.join(ROOT, "..", "dialect-catalog", "dialects", "era-dataflow", "examples", filename), "utf8"));
+  const doc = JSON.parse(readFileSync(path.join(DIALECT_CATALOG, "era-dataflow", "examples", filename), "utf8"));
   return { doc, staticSvg: renderEraDataflowSvg(doc) };
+}
+
+function readPairedPartitionMapExample(contentFile, layoutProfileFile, presentationFile) {
+  const dir = path.join(DIALECT_CATALOG, "paired-partition-map", "examples");
+  const doc = JSON.parse(readFileSync(path.join(dir, contentFile), "utf8"));
+  const layoutProfile = JSON.parse(readFileSync(path.join(dir, layoutProfileFile), "utf8"));
+  const presentation = JSON.parse(readFileSync(path.join(dir, presentationFile), "utf8"));
+  // paired-partition-map's own renderSVG() ends its output with a trailing
+  // "\n" (era-dataflow's renderSvg() doesn't) - trimmed here so every
+  // embedded staticSvg follows the one convention test/demo-data.test.js
+  // checks for, rather than special-casing the test per dialect.
+  return { doc, staticSvg: renderPairedPartitionMapSvg(doc, layoutProfile, presentation).trimEnd() };
 }
 
 // --- Component tier: one DSL kind at a time, growing complexity ----------
@@ -186,63 +206,37 @@ const connectionCases = [
   }
 ];
 
-// --- Diagrams tier: real example fixtures, some as engine comparisons ----
+// kaavando-dsl-architecture's own example diagrams (quadrant/routing/ELK-
+// partition/AWS-reference fixtures) are deliberately NOT shown in the demo
+// tree right now - they're layout-engine test fixtures (libavoid vs ELK
+// comparisons), not a finished, versioned "diagram type" the way the
+// entries below are. They still exist under examples/ and are exercised
+// by test/comparison-suite.test.js etc.; revisit once kaavando-dsl-
+// architecture itself has a version worth showing off here too.
 
-const diagramsChildren = [
-  {
-    id: "quadrant-no-connections", title: "Quadrant, no connections",
-    cases: [{
-      title: "Comparison suite 01",
-      description: "kaavando-dsl-architecture + libavoid reproduces the intended left-side-strip + 2x2-quadrant arrangement exactly as authored. ELK's hierarchical comparison mode does NOT (yet) preserve it: ELK is only told about containment, never about sibling area order - see test/comparison-suite.test.js and docs/ROADMAP.md.",
-      doc: readExample("examples", "comparison-suite", "01-quadrant-no-connections.kaavando.json"),
-      compareEngines: ["libavoid", "elk-hierarchy"]
-    }]
-  },
-  {
-    id: "quadrant-deep-nesting", title: "Quadrant, deep nesting",
-    cases: [{
-      title: "Comparison suite 02",
-      description: "The same quadrant arrangement, expressed as deep binary nesting instead of a single 2x2 map. kaavando-dsl-architecture + libavoid still reproduces it exactly. ELK's hierarchical mode preserves left/right order via the nesting, but still not top/bottom order - see test/comparison-suite.test.js.",
-      doc: readExample("examples", "comparison-suite", "02-quadrant-deep-nesting.kaavando.json"),
-      compareEngines: ["libavoid", "elk-hierarchy"]
-    }]
-  },
-  {
-    id: "routing-canonical-chain", title: "Routing quality: canonical chain",
-    cases: [{
-      title: "Canonical entity chain",
-      description: "A routing-quality regression fixture (see the doc's own _debug note): a chain of connections libavoid must route cleanly around each other's boxes.",
-      doc: readExample("examples", "routing-canonical-chain.kaavando.json")
-    }]
-  },
-  {
-    id: "elk-partitions-demo", title: "ELK partitions",
-    cases: [{
-      title: "Partitioned layout comparison",
-      description: "Elements tagged with a top-level partition may be moved anywhere inside that partition's rectangle by ELK's experimental partitioned comparison mode, instead of staying exactly where authored - see docs/SPEC.md §12 and docs/AUTHORING.md.",
-      doc: readExample("examples", "elk-partitions-demo.kaavando.json"),
-      compareEngines: ["libavoid", "elk-partitioned"]
-    }]
-  },
-  {
-    id: "aws-reference", title: "AWS reference architecture",
-    cases: [{
-      title: "AWS reference architecture",
-      description: "The largest, most complex example in the repo (see AGENTS.md's own lesson: real rendering bugs only surfaced once this was rendered and visually inspected). All four layout engines side by side.",
-      doc: readExample("examples", "aws-reference.kaavando.json"),
-      compareEngines: ["libavoid", "elk-flat", "elk-hierarchy", "elk-partitioned"]
-    }]
-  }
-];
+// --- Diagram types: dialect-catalog's own narrow, purpose-built DSLs -----
+// (not kaavando-dsl-architecture at all - see dialect-catalog/AGENTS.md's
+// "narrow dialects, not one general DSL" charter). Pre-rendered to static
+// SVG at build time - see readEraDataflowExample()'s own comment for why.
+// Each entry's own version comes from that dialect's own manifest.json -
+// never hand-copied here, so this can't silently drift out of date.
+//
+// Only dialects worth showing off land here - a dialect that's still
+// mid-development, or (like kaavando-dsl-architecture's own example
+// diagrams used to be) still a layout-engine test fixture rather than a
+// finished "diagram type," doesn't belong in this list yet. Right now
+// that's era-dataflow and paired-partition-map; domain-slices (SVG-level
+// composition of a paired-partition-map diagram into an outer domain) is
+// deliberately not included yet - it needs its own composition step
+// (testlib/compose-reference-a.js) wired here specially, not just a plain
+// renderSVG() call like the other two.
 
-// --- Other dialects: dialect-catalog's own narrow, purpose-built DSLs ----
-// (not kaavando-dsl-architecture at all - see dialect-catalog/AGENTS.md's "narrow
-// dialects, not one general DSL" charter). Pre-rendered to static SVG at
-// build time - see readEraDataflowExample()'s own comment for why.
+const eraDataflowManifest = readManifest("era-dataflow");
+const pairedPartitionMapManifest = readManifest("paired-partition-map");
 
-const otherDialectsChildren = [
+const diagramTypesChildren = [
   {
-    id: "era-dataflow", title: "era-dataflow",
+    id: "era-dataflow", title: `era-dataflow (v${eraDataflowManifest.version})`,
     intro: "A dialect-catalog dialect (../../dialect-catalog/dialects/era-dataflow/), not kaavando-dsl-architecture: a left-to-right sequence of time-period 'eras', each an alternating-background column showing a System/HumanRole graph connected by labeled MessageType flow arrows. A node is never separately declared - it's implied by appearing as some flow's from/to (CONTRACT.md invariant 3). v0.2 adds opt-in cross-era row alignment (track), a second text line (sublabel), and a status treatment. v0.3 (from real external usage feedback) adds left-aligned 1:1 flow arrows, a flow.trigger line, and numbered reference badges. v0.4 makes color a genuine status channel (grey=unchanged, green=new, red=changed, dashed=retired) driving fill directly, extended to flows too - kind (system/humanRole) lost its own color as a result. v0.5 adds nodes[id].stereotype, a UML-style '<<...>>' text line, as a text-based way to say what kind a node is now that color means status instead. v0.6 splits flow.status's \"new\" out of \"changed\", matching a node's own vocabulary. v0.7 adds an opt-in legend band explaining the status palette.",
     cases: [
       {
@@ -278,6 +272,27 @@ const otherDialectsChildren = [
         ...readEraDataflowExample("legend-demo.content.json")
       }
     ]
+  },
+  {
+    id: "paired-partition-map", title: `paired-partition-map (v${pairedPartitionMapManifest.version})`,
+    intro: "A dialect-catalog dialect (../../dialect-catalog/dialects/paired-partition-map/): an outer domain divided into two mirrored partitions (e.g. two Availability Zones), separated by a center region for what spans both, and viewed through a shared sequence of horizontal rows so the same row means the same thing on both sides. The first dialect built here, and the most thoroughly tested (all 8 milestones done - golden-pixel, property-based, and metamorphic tests, not just structural ones). Every resource is an IconLabelBlock (kaavando-components/icon-label-block.ts) and every label a TextArea (kaavando-components/text-area.ts) - the same shared components era-dataflow uses, not a separate implementation.",
+    cases: [
+      {
+        title: "AWS VPC reference (two Availability Zones)",
+        description: "The reference diagram this dialect was designed from: a Production VPC split into two Availability Zones, each with public/private subnets and matching resources, connected through a center Application Load Balancer.",
+        ...readPairedPartitionMapExample("reference-a.content.json", "default.layout-profile.json", "aws-light.presentation.json")
+      },
+      {
+        title: "AWS VPC reference B - edge attachments and a crosscut decoration",
+        description: "A second reference diagram: center edge attachments (Transit gateway, S3 gateway) anchored to the domain's own left edge rather than sitting between the partitions, and a red crosscut box (area.decoration) highlighting the 'Public subnet' row across both Availability Zones at once.",
+        ...readPairedPartitionMapExample("reference-b.content.json", "default.layout-profile.json", "aws-light.presentation.json")
+      },
+      {
+        title: "Asymmetric row",
+        description: "Not every row needs matching content on both sides: 'Primary database' exists only on the left (cells.mode: \"independent\"), while 'Web tier' below it mirrors both sides as usual - the row height still comes from whichever side is taller.",
+        ...readPairedPartitionMapExample("asymmetric-row.content.json", "default.layout-profile.json", "aws-light.presentation.json")
+      }
+    ]
   }
 ];
 
@@ -293,8 +308,7 @@ export function buildDemoData() {
         { id: "connection", title: "Connections", intro: "A connection just names two element ids - never a port, side, or index. The renderer always picks the attachment point itself.", cases: connectionCases }
       ]
     },
-    { id: "diagrams", title: "Diagrams", children: diagramsChildren },
-    { id: "other-dialects", title: "Other dialects", children: otherDialectsChildren }
+    { id: "diagram-types", title: "Diagram types", children: diagramTypesChildren }
   ];
   return JSON.stringify({ tree }, null, 2) + "\n";
 }

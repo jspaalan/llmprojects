@@ -25,12 +25,12 @@
     "presentationProfile": "schemas/presentation-profile.schema.json"
   },
   "layout": "src/layout.ts",
-  "presentation": "src/presentation.js",
+  "presentation": "../../../kaavando-components/presentation.ts",
   "svgContract": "SVG-CONTRACT.md",
-  "render": "src/render-svg.js",
-  "observer": "src/svg-observer.js",
-  "assertionKernel": "src/assertion-kernel.js",
-  "predicates": "src/predicates.js",
+  "render": "src/render-svg.ts",
+  "observer": "src/svg-observer.ts",
+  "assertionKernel": "src/assertion-kernel.ts",
+  "predicates": "src/predicates.ts",
   "golden": "test/golden/",
   "generators": "testlib/generators.js"
 }

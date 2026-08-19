@@ -23,8 +23,8 @@
     "layoutProfile": "schemas/layout-profile.schema.json",
     "presentationProfile": "schemas/presentation-profile.schema.json"
   },
-  "layout": "src/layout.js",
-  "render": "src/render-svg.js",
-  "observer": "src/svg-observer.js",
+  "layout": "src/layout.ts",
+  "render": "src/render-svg.ts",
+  "observer": "src/svg-observer.ts",
   "note": "First dialect to prove the catalog's own composability thesis: embeds paired-partition-map@0.1 unmodified via SVG-level composition (CONTRACT.md §4). See dialect-catalog/README.md's Post-v0.1 extensions."
 }
