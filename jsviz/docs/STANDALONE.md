@@ -43,7 +43,13 @@ double-click, `standalone.html` + `dist/app.bundle.js` avoid that:
   it with `npm run build:bundle` after changing `app.js` or anything under
   `src/`. `test/bundle.test.js` rebuilds it in-memory and fails the suite if
   the committed file has drifted, so a forgotten rebuild is caught by `npm
-  test`, not discovered later by a stale standalone build.
+  test`, not discovered later by a stale standalone build. The concatenated
+  bundle is minified with `esbuild` (a `devDependency`, used only here at
+  build time — `dist/app.bundle.js` itself stays a plain, dependency-free
+  classic script either way, so this changes nothing about how a page
+  embeds it or `file://`/CORS behavior, only its byte size — ~171KB → ~56KB
+  for this bundle, ~30% of which was this repo's own unusually long
+  comments).
 - `standalone.html` is a copy of `index.html`'s body wired to
   `<script src="dist/app.bundle.js">` (a classic script, not a module)
   instead of `app.js` directly.

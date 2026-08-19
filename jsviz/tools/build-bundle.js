@@ -26,6 +26,7 @@ import { createHash } from "node:crypto";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { stripTypeScriptTypes } from "node:module";
+import { transform as esbuildTransform } from "esbuild";
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url))); // jsviz/
 const ENTRY = "app.js";
@@ -106,11 +107,26 @@ function collectModules(entry) {
   return modules;
 }
 
-export function buildBundle(entry = ENTRY) {
+// esbuild's transform() minifies a single self-contained script (whitespace,
+// identifier renaming within each closure's own scope, dead-code
+// elimination, comment stripping) - one devDependency, used ONLY at build
+// time here in tools/, never shipped as a runtime dependency of the
+// generated dist/*.bundle.js itself (that file stays a plain, dependency-
+// free classic script either way - minifying it doesn't change what it IS,
+// only how many bytes it takes: see docs/STANDALONE.md's own note on why
+// this doesn't affect file:///CORS embeddability). `target: "es2020"` keeps
+// parity with what this bundler's own hand-rolled __define/__require shim
+// and the rest of this codebase already assume; `legalComments: "none"`
+// drops every comment (nothing here carries a license header worth
+// preserving).
+async function minifyBundle(code) {
+  const result = await esbuildTransform(code, { minify: true, target: "es2020", legalComments: "none" });
+  return result.code;
+}
+
+function buildBundleSource(entry) {
   const modules = collectModules(entry);
   const header = [
-    "// GENERATED FILE - do not edit by hand.",
-    "// Regenerate with `npm run build:bundle` (tools/build-bundle.js) after changing app.js or src/**.",
     "(function () {",
     "  const __modules = {};",
     "  const __cache = {};",
@@ -135,6 +151,17 @@ export function buildBundle(entry = ENTRY) {
   const stamp = `  console.log(${JSON.stringify(`[Kaavando] bundle fingerprint ${fingerprint}`)});`;
 
   return [...header, stamp, ...moduleChunks, ...footer].join("\n") + "\n";
+}
+
+export async function buildBundle(entry = ENTRY) {
+  const source = buildBundleSource(entry);
+  const minified = await minifyBundle(source);
+  const header = [
+    "// GENERATED FILE - do not edit by hand. Minified - see git history for a",
+    "// readable diff, or regenerate with `npm run build:bundle` (tools/",
+    "// build-bundle.js) after changing app.js or src/**.\n"
+  ].join("\n");
+  return header + minified;
 }
 
 // libavoid-js embedding for the standalone (file://) build - see the
@@ -185,7 +212,7 @@ export function injectLibavoidImportMap(html, importMapJson) {
 if (import.meta.url === `file://${process.argv[1]}`) {
   const importMapJson = buildLibavoidImportMap();
   for (const { entry, out, standalone } of BUNDLES) {
-    const bundle = buildBundle(entry);
+    const bundle = await buildBundle(entry);
     mkdirSync(path.dirname(path.join(ROOT, out)), { recursive: true });
     writeFileSync(path.join(ROOT, out), bundle);
     console.log(`Wrote ${out} (${bundle.length} bytes, ${collectModules(entry).size} modules)`);

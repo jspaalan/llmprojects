@@ -21,8 +21,8 @@ const PAGES = [
 ];
 
 for (const { label, entry, out, standalone } of PAGES) {
-  test(`${label}: ${out} is up to date with ${entry} and src/**`, () => {
-    const fresh = buildBundle(entry);
+  test(`${label}: ${out} is up to date with ${entry} and src/**`, async () => {
+    const fresh = await buildBundle(entry);
     const committed = readFileSync(path.join(ROOT, out), "utf8");
     assert.equal(committed, fresh, `${out} is stale — run \`npm run build:bundle\``);
   });
