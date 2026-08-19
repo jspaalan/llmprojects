@@ -1,7 +1,7 @@
-# Kaavando / Kaavandinho
+# Kaavando / kaavando-dsl-architecture
 
-Diagrams-as-code with nested areas. **Kaavandinho** is the JSON DSL
-(`.kaavandinho.json`); **Kaavando** is this package — a validator, layout
+Diagrams-as-code with nested areas. **kaavando-dsl-architecture** is the JSON DSL
+(`.kaavando.json`); **Kaavando** is this package — a validator, layout
 engine, SVG renderer, CLI, and two browser demos built on it.
 
 Read `docs/ROADMAP.md` and `docs/SPEC.md` before making design decisions;
@@ -31,9 +31,9 @@ pure browser DOM orchestration, and `tsconfig.json` excludes `"dom"` from
 ## CLI
 
 ```sh
-npx kaavando validate diagram.kaavandinho.json
-npx kaavando render diagram.kaavandinho.json -o out.svg
-npx kaavando import export.drawio.xml -o converted.kaavandinho.json
+npx kaavando validate diagram.kaavando.json
+npx kaavando render diagram.kaavando.json -o out.svg
+npx kaavando import export.drawio.xml -o converted.kaavando.json
 ```
 
 ## Browser demos
@@ -41,7 +41,7 @@ npx kaavando import export.drawio.xml -o converted.kaavandinho.json
 Two pages, both built on the same `src/**` (validate → resolve → render):
 
 - **`index.html`** — the main architecture-diagram demo: renders
-  `diagram.kaavandinho.json`, side-by-side layout-engine comparison tabs
+  `diagram.kaavando.json`, side-by-side layout-engine comparison tabs
   (libavoid / ELK flat / ELK hierarchical / ELK partitioned), and an
   import panel for draw.io/LeanIX exports.
 - **`demo/index.html`** — an interactive, tree-navigable DSL-teaching demo
@@ -86,8 +86,8 @@ rebuild as part of the same change.
 
 ## Examples
 
-`examples/*.kaavandinho.json` — hand-authored fixtures, including
-`aws-reference.kaavandinho.json`, the largest and most complex example in
+`examples/*.kaavando.json` — hand-authored fixtures, including
+`aws-reference.kaavando.json`, the largest and most complex example in
 the repo (deliberately so — see the root `AGENTS.md`'s lesson on why
 rendering bugs hide in simple demos and only surface in complex ones).
 `examples/comparison-suite/` are smaller fixtures purpose-built to make

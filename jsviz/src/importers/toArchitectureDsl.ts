@@ -1,9 +1,9 @@
 // Converts the plain-data schema produced by parseDrawio() (src/importers/
-// drawio.ts) into a Kaavandinho v1 document (see docs/SPEC.md, docs/IMPORT.md
+// drawio.ts) into a kaavando-dsl-architecture v1 document (see docs/SPEC.md, docs/IMPORT.md
 // for the mapping rationale).
 //
 // The core problem: draw.io boxes have free pixel coordinates, but
-// Kaavandinho areas require an explicit, non-overlapping grid (map + tracks)
+// kaavando-dsl-architecture areas require an explicit, non-overlapping grid (map + tracks)
 // per SPEC's stability contract. This is solved level-by-level with
 // coordinate compression: at each containment level, the direct children's
 // edges are collected into column/row boundaries, and each child is snapped
@@ -16,7 +16,7 @@
 // in the stable nested-area tree, or in the overlay layer, never dropped.
 //
 // This is explicitly NOT meant to reproduce the source diagram pixel-for-
-// pixel - Kaavandinho's grid-based expressiveness trades a little visual
+// pixel - kaavando-dsl-architecture's grid-based expressiveness trades a little visual
 // fidelity for structural stability. See docs/IMPORT.md for known
 // limitations (ports are single-slot per side, no width growth yet, etc).
 //
@@ -36,7 +36,7 @@
 // contract being violated by growing it.
 import { wrapLines } from "../textMetrics.ts";
 import type { DrawioNode, ParsedDrawio, Point, StyleValue } from "./drawio.ts";
-import type { KaavandinhoDoc, AreaSpec, OverlayElement, DocConnection, FrameSpec } from "../areas.ts";
+import type { ArchitectureDslDoc, AreaSpec, OverlayElement, DocConnection, FrameSpec } from "../areas.ts";
 
 const MARGIN = 32;
 const SNAP = 2; // px tolerance when merging near-equal edges / matching spans
@@ -81,7 +81,7 @@ function isDashed(node: DrawioNode): boolean {
 // draw.io's "text" cells (style contains `text` with no shape) are free
 // annotation labels, drawn with no border or fill - classifyNode() in
 // drawio.js already tells them apart from ordinary boxes/fact sheets.
-// Kaavandinho's native `text` kind (see SPEC.md §4) models exactly this: a
+// kaavando-dsl-architecture's native `text` kind (see SPEC.md §4) models exactly this: a
 // caption with no box at all, left-aligned by default.
 function isAnnotationText(node: DrawioNode): boolean {
   return node.kind === "text";
@@ -183,13 +183,13 @@ function buildGrid(origin: Point, children: DrawioNode[]): GridResult | null {
 }
 
 export interface ConvertOptions { title?: string }
-export interface KaavandinhoDocument extends KaavandinhoDoc { language: "kaavandinho"; version: 1 }
-export interface ConvertResult { document: KaavandinhoDocument; warnings: string[] }
+export interface ArchitectureDslDocument extends ArchitectureDslDoc { dialect: "kaavando-dsl-architecture"; dialectVersion: "1.0" }
+export interface ConvertResult { document: ArchitectureDslDocument; warnings: string[] }
 
 interface ConvertNodeResult { area: AreaSpec; size: Size }
 type RootSentinel = { id: null };
 
-export function convertToKaavandinho(parsed: ParsedDrawio, options: ConvertOptions = {}): ConvertResult {
+export function convertToArchitectureDsl(parsed: ParsedDrawio, options: ConvertOptions = {}): ConvertResult {
   const title = options.title || "Imported diagram";
   const nodesById = new Map(parsed.nodes.map(n => [n.id, n]));
   const childrenOf = (id: string | null) => parsed.nodes.filter(n => n.container === id);
@@ -339,8 +339,8 @@ export function convertToKaavandinho(parsed: ParsedDrawio, options: ConvertOptio
     height: Math.max(1, Math.ceil(rootBox.y1 - rootBox.y0), Math.ceil(size.height)) + MARGIN * 2
   };
 
-  const document: KaavandinhoDocument = {
-    language: "kaavandinho", version: 1, title,
+  const document: ArchitectureDslDocument = {
+    dialect: "kaavando-dsl-architecture", dialectVersion: "1.0", title,
     canvas, overflow: "warn", area, connections,
     overlays: freeElements.length ? [{ id: "imported-overlay", elements: freeElements }] : []
   };

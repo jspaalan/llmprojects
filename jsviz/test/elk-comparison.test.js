@@ -10,7 +10,7 @@ import { serialize } from "../src/vdom.ts";
 const here = path.dirname(fileURLToPath(import.meta.url));
 
 test("renders every real element and every routable connection, ignoring frames", async () => {
-  const doc = JSON.parse(readFileSync(path.join(here, "..", "diagram.kaavandinho.json"), "utf8"));
+  const doc = JSON.parse(readFileSync(path.join(here, "..", "diagram.kaavando.json"), "utf8"));
   const resolved = resolveDocument(doc);
   const svg = serialize(await renderElkComparisonDiagram(resolved));
   assert.match(svg, /^<svg viewBox="0 0 [\d.]+ [\d.]+"/);

@@ -1,8 +1,8 @@
 {
-  "language": "kaavandinho",
-  "version": 1,
+  "dialect": "kaavando-dsl-architecture",
+  "dialectVersion": "1.0",
   "_debug": { "revision": "2026-08-11", "note": "browser demo default diagram - used to test corridor widening on the demo file" },
-  "title": "DM architecture (Kaavandinho nested-areas demo)",
+  "title": "DM architecture (kaavando-dsl-architecture nested-areas demo)",
   "canvas": { "width": 1400, "height": 800 },
   "area": {
     "columns": ["220", "7fr", "3fr"],

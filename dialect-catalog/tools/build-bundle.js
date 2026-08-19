@@ -7,7 +7,7 @@
 // algorithm (collectModules/transform/buildBundle - hard constraint #15:
 // no premature shared-tooling abstraction between two separate npm
 // packages for a ~100-line, dependency-free script), trimmed of that
-// file's jsviz-specific libavoid-js/elkjs importmap machinery, which
+// file's jsviz/-specific libavoid-js/elkjs importmap machinery, which
 // era-dataflow's browser entry has no equivalent need for: after moving
 // eraNodeIds to node-ids.ts and precomputing FONT_STYLE_TAG (tools/
 // build-font-style.mjs), embed.ts's whole import graph is 100% relative

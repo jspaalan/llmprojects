@@ -1,7 +1,7 @@
 # dialect-catalog
 
 A second, deliberately different approach to diagrams-as-code, developed alongside `jsviz/`
-(the single-language Kaavandinho project) rather than as a replacement for it.
+(the single-language kaavando-dsl-architecture project) rather than as a replacement for it.
 
 Where `jsviz/` is one general-purpose nested-area language with one renderer, this directory
 prototypes the opposite bet described in `doc/spec/llm_generated_diagram_dsl_system_brief.md`:
@@ -111,7 +111,7 @@ regenerated/rasterized/visually confirmed together.
 
 ## TypeScript migration (started 2026-08-17)
 
-Both `dialect-catalog` and `jsviz` now have a `tsconfig.json` + `npm run typecheck` (`tsc
+Both `dialect-catalog` and Kaavando's `jsviz/` package now have a `tsconfig.json` + `npm run typecheck` (`tsc
 --noEmit`). Node 25's own unflagged type-stripping means `.ts` files run directly - `node --test`
 already discovers `.test.ts` files with no config change, and neither package needed a build step
 added just to keep testing/running working. `allowJs`+`checkJs:false` is the incremental bridge:
@@ -125,7 +125,7 @@ from what actually executes. `erasableSyntaxOnly` keeps the accepted TS syntax s
 what Node's stripper can erase (no `enum`, no parameter properties, ...).
 
 Converted so far: `kaavando-components/text-layout.ts` (in place, its existing tests moved to `.test.ts`
-unchanged in behavior), plus the two new modules above. `jsviz` has tooling parity but zero
+unchanged in behavior), plus the two new modules above. `jsviz/` has tooling parity but zero
 converted files yet - its own extra wrinkle is `tools/build-bundle.js`, a hand-rolled regex bundler
 for the file://-loadable standalone demo, which will need an actual compile-to-JS step (or a
 replacement, e.g. esbuild) once any `src/**/*.ts` file exists there, since browsers can't strip

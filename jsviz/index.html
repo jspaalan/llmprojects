@@ -37,21 +37,21 @@
         <input id="import-file" type="file" accept=".xml,.drawio,text/xml">
       </label>
       <label class="import-control">
-        Or load a Kaavandinho/v0 JSON directly (e.g. examples/comparison-suite/*)
+        Or load a kaavando-dsl-architecture/v0 JSON directly (e.g. examples/comparison-suite/*)
         <input id="load-file" type="file" accept=".json">
       </label>
       <div id="import-status" class="import-status" hidden></div>
-      <a id="import-download" class="import-download" hidden download="imported.kaavandinho.json">Download Kaavandinho JSON</a>
+      <a id="import-download" class="import-download" hidden download="imported.kaavando.json">Download kaavando.json</a>
     </section>
     <!--
       Three renderings of the same document, for direct comparison - see
       docs/ROUTING.md ("Why libavoid-js and not ELK") and docs/ROADMAP.md's
       "ELK fork evaluation". The ELK tabs are only meaningful for a
-      Kaavandinho v1 document, so they're disabled for the legacy v0 demo
+      kaavando-dsl-architecture v1 document, so they're disabled for the legacy v0 demo
       model.
     -->
     <div class="engine-tabs" role="tablist">
-      <button type="button" id="tab-libavoid" class="engine-tab active" role="tab" aria-selected="true">Kaavandinho + libavoid</button>
+      <button type="button" id="tab-libavoid" class="engine-tab active" role="tab" aria-selected="true">kaavando-dsl-architecture + libavoid</button>
       <button type="button" id="tab-elk-flat" class="engine-tab" role="tab" aria-selected="false">ELK (flat auto-layout)</button>
       <button type="button" id="tab-elk-hierarchy" class="engine-tab" role="tab" aria-selected="false">ELK (hierarchical, areas as compound nodes)</button>
       <button type="button" id="tab-elk-partitioned" class="engine-tab" role="tab" aria-selected="false">ELK (partitioned, libavoid routing)</button>

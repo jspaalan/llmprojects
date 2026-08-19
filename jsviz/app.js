@@ -3,7 +3,7 @@ import { resolveDocument } from "./src/areas.ts";
 import { renderDiagram, renderResolvedDiagram, renderElkComparisonDiagram, renderElkHierarchyComparisonDiagram, renderElkPartitionedComparisonDiagram } from "./src/renderer.ts";
 import { toDom } from "./src/vdom.ts";
 import { parseDrawio } from "./src/importers/drawio.ts";
-import { convertToKaavandinho } from "./src/importers/toKaavandinho.ts";
+import { convertToArchitectureDsl } from "./src/importers/toArchitectureDsl.ts";
 import { SHAPE_BUFFER_DISTANCE } from "./src/avoidRouting.ts";
 import { CORNER_MARGIN } from "./src/ports.ts";
 
@@ -17,8 +17,8 @@ import { CORNER_MARGIN } from "./src/ports.ts";
 console.log(`[Kaavando] routing constants: SHAPE_BUFFER_DISTANCE=${SHAPE_BUFFER_DISTANCE} CORNER_MARGIN=${CORNER_MARGIN}`);
 
 // Logs whatever a loaded document's own `_debug` field says (an ad-hoc,
-// author-set marker - see e.g. examples/aws-reference.kaavandinho.json -
-// not a real Kaavandinho schema field, just a convention for telling loaded
+// author-set marker - see e.g. examples/aws-reference.kaavando.json -
+// not a real kaavando-dsl-architecture schema field, just a convention for telling loaded
 // example fixtures apart during manual testing) plus the File object's own
 // size/mtime, which needs no cooperation from the file's content at all and
 // so can't itself go stale - both printed after every "Browse…" import so
@@ -42,7 +42,7 @@ const tabElkHierarchy = document.querySelector("#tab-elk-hierarchy");
 const tabElkPartitioned = document.querySelector("#tab-elk-partitioned");
 const elkTabs = [tabElkFlat, tabElkHierarchy, tabElkPartitioned].filter(Boolean);
 
-const SOURCES = ["./diagram.kaavandinho.json", "./diagram.json"];
+const SOURCES = ["./diagram.kaavando.json", "./diagram.json"];
 
 let currentData = null;
 let engine = "libavoid"; // or "elk-flat" | "elk-hierarchy" | "elk-partitioned" - see docs/ROUTING.md
@@ -58,12 +58,12 @@ async function load() {
   throw new Error(`Could not load any of: ${SOURCES.join(", ")}`);
 }
 
-// The ELK comparison (src/elkLayout.js) only makes sense for a Kaavandinho
+// The ELK comparison (src/elkLayout.js) only makes sense for a kaavando-dsl-architecture
 // v1 document - it re-lays-out the same elements/connections flat, ignoring
 // areas, which the legacy v0 model doesn't have anyway.
 async function renderData(data, engineChoice) {
-  const isKaavandinho = data.language === "kaavandinho" || data.area != null;
-  if (!isKaavandinho) {
+  const isArchitectureDsl = data.dialect === "kaavando-dsl-architecture" || data.area != null;
+  if (!isArchitectureDsl) {
     return { vnode: await renderDiagram(validateModel(data)), warnings: [], supportsElk: false };
   }
   const resolved = resolveDocument(data);
@@ -80,7 +80,7 @@ async function renderData(data, engineChoice) {
 }
 
 function show(vnode, warnings) {
-  warnings.forEach(warning => console.warn(`Kaavandinho: ${warning}`));
+  warnings.forEach(warning => console.warn(`kaavando-dsl-architecture: ${warning}`));
   const svg = toDom(vnode);
   host.replaceChildren(svg);
   error.hidden = true;
@@ -166,7 +166,7 @@ importFile?.addEventListener("change", async () => {
   try {
     const xml = await file.text();
     const parsed = parseDrawio(xml, file.name);
-    const { document: doc, warnings: importWarnings } = convertToKaavandinho(parsed, { title: file.name });
+    const { document: doc, warnings: importWarnings } = convertToArchitectureDsl(parsed, { title: file.name });
     currentData = doc;
     logLoadedFile(file, doc);
     engine = "libavoid";
@@ -180,7 +180,7 @@ importFile?.addEventListener("change", async () => {
 
     const blob = new Blob([JSON.stringify(doc, null, 2)], { type: "application/json" });
     importDownload.href = URL.createObjectURL(blob);
-    importDownload.download = file.name.replace(/\.[^.]+$/, "") + ".kaavandinho.json";
+    importDownload.download = file.name.replace(/\.[^.]+$/, "") + ".kaavando.json";
     importDownload.hidden = false;
   } catch (cause) {
     importStatus.classList.add("error");

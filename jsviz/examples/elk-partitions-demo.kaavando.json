@@ -1,6 +1,6 @@
 {
-  "language": "kaavandinho",
-  "version": 1,
+  "dialect": "kaavando-dsl-architecture",
+  "dialectVersion": "1.0",
   "_debug": { "revision": "2026-08-11", "note": "ELK-partitioned comparison mode fixture" },
   "title": "ELK partitioned layout experiment (see docs/SPEC.md §12, docs/ROADMAP.md)",
   "canvas": {

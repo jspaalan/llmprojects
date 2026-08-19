@@ -7,7 +7,7 @@ import { writeFileSync, unlinkSync, readFileSync } from "node:fs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const CLI = path.join(here, "..", "bin", "kaavando.ts");
-const DEMO = path.join(here, "..", "diagram.kaavandinho.json");
+const DEMO = path.join(here, "..", "diagram.kaavando.json");
 const V0_DEMO = path.join(here, "..", "diagram.json");
 const DRAWIO_FIXTURE = path.join(here, "..", "fixtures", "sample.drawio.xml");
 
@@ -15,9 +15,9 @@ function run(args) {
   return execFileSync(process.execPath, [CLI, ...args], { encoding: "utf8" });
 }
 
-test("validate reports a valid Kaavandinho document", () => {
+test("validate reports a valid kaavando-dsl-architecture document", () => {
   const out = run(["validate", DEMO]);
-  assert.match(out, /OK: .* valid Kaavandinho document/);
+  assert.match(out, /OK: .* valid kaavando-dsl-architecture document/);
 });
 
 test("validate reports a valid v0 diagram", () => {
@@ -48,13 +48,13 @@ test("render -o writes the SVG to a file", () => {
   }
 });
 
-test("import converts a draw.io export into a valid, renderable Kaavandinho document", () => {
-  const outPath = path.join(here, "cli-import-output.kaavandinho.json");
+test("import converts a draw.io export into a valid, renderable kaavando-dsl-architecture document", () => {
+  const outPath = path.join(here, "cli-import-output.kaavando.json");
   try {
     const out = run(["import", DRAWIO_FIXTURE, "-o", outPath]);
     assert.match(out, /Wrote .* \(12 nodes, 3 edges, 1 warning\(s\)\)/);
     const validated = run(["validate", outPath]);
-    assert.match(validated, /OK: .* valid Kaavandinho document/);
+    assert.match(validated, /OK: .* valid kaavando-dsl-architecture document/);
     const rendered = run(["render", outPath]);
     assert.match(rendered, /<svg/);
   } finally {
@@ -62,16 +62,16 @@ test("import converts a draw.io export into a valid, renderable Kaavandinho docu
   }
 });
 
-test("import without -o prints the Kaavandinho JSON to stdout", () => {
+test("import without -o prints the kaavando-dsl-architecture JSON to stdout", () => {
   const out = run(["import", DRAWIO_FIXTURE]);
   const doc = JSON.parse(out);
-  assert.equal(doc.language, "kaavandinho");
+  assert.equal(doc.dialect, "kaavando-dsl-architecture");
   assert.ok(doc.area);
 });
 
 test("validate fails loudly on structurally invalid documents", () => {
-  const badPath = path.join(here, "cli-invalid.kaavandinho.json");
-  writeFileSync(badPath, JSON.stringify({ language: "kaavandinho", canvas: { width: 100, height: 100 }, area: { content: { layout: "grid", grid: { columns: 1, rows: 1 }, elements: [{ kind: "node" }] } } }));
+  const badPath = path.join(here, "cli-invalid.kaavando.json");
+  writeFileSync(badPath, JSON.stringify({ dialect: "kaavando-dsl-architecture", canvas: { width: 100, height: 100 }, area: { content: { layout: "grid", grid: { columns: 1, rows: 1 }, elements: [{ kind: "node" }] } } }));
   try {
     assert.throws(() => run(["validate", badPath]), /Error/);
   } finally {

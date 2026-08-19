@@ -1,6 +1,6 @@
 // Corridor widening (v1, direct-sibling-only - see docs/ROADMAP.md's
 // "Routing quality, round 2"). Leans entirely on an already-true structural
-// fact instead of inventing new machinery: because Kaavandinho's areas are
+// fact instead of inventing new machinery: because kaavando-dsl-architecture's areas are
 // always non-overlapping, the gap between two sibling areas is *already* a
 // guaranteed node-free corridor. This module just widens that gap when
 // several connections need to share it, and never touches any area's own

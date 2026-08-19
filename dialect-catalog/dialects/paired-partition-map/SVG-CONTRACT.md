@@ -241,7 +241,8 @@ a rendered SVG on a machine without the font this dialect's presentation profile
 One `<style>`, one `@font-face` rule, one weight (400/regular - CONTRACT.md's content schema has
 no bold/emphasis concept), one subset (`latin` - neither reference image evidences non-Latin-script
 content), embedded as a base64 `data:` URI so the SVG stays a single, fully self-contained
-portable file (the same principle CLAUDE.md already states for `jsviz`'s exported SVGs, extended
+portable file (the same principle CLAUDE.md's own "exported SVG must be self-contained" lesson
+already states, extended
 here from paint properties to glyphs). `src/svg-observer.js`'s `validateSvgSubset()` checks the
 `<style>` content against this exact shape - font embedding is a narrowly-scoped, verified
 addition to the subset, not a general "arbitrary CSS is now allowed" door. A presentation

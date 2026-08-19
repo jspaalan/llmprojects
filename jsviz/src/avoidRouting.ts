@@ -4,7 +4,7 @@
 // 2009). See docs/ROUTING.md for why this library and not ELK: libavoid's
 // whole purpose is routing connectors between FIXED shapes, unlike ELK
 // (or any real layout engine), which decides shape positions itself - a
-// non-starter given Kaavandinho's stability contract (areas/elements are
+// non-starter given kaavando-dsl-architecture's stability contract (areas/elements are
 // never algorithmically repositioned).
 //
 // One global Router per render call, covering the whole canvas: every real
@@ -45,7 +45,7 @@
 // dogleg down to a fixed midpoint) means two connections through the same
 // side usually get distinct slots now, but can still coincide (aiming at
 // roughly the same place). Found by testing against a real multi-connection
-// diagram (examples/aws-reference.kaavandinho.json): when they do coincide,
+// diagram (examples/aws-reference.kaavando.json): when they do coincide,
 // giving each its own ShapeConnectionPin at the identical position makes
 // libavoid silently mishandle the second+ one - not a crash, but its
 // connector gets routed as if unpinned, starting from the shape's
@@ -172,7 +172,7 @@ function proportionalOffset(side: Side, t: number): Point {
 // other. Exported so renderer.js can pass the same number to both.
 //
 // 3.5, not a rounder/larger number: even with corridors reserving room for
-// it, examples/aws-reference.kaavandinho.json has a few tight spots
+// it, examples/aws-reference.kaavando.json has a few tight spots
 // (unrelated to any corridor - found to fail even with corridor widening
 // disabled entirely) where libavoid's own routing becomes infeasible
 // somewhere between 3.9 and 4 and it silently falls back to the same

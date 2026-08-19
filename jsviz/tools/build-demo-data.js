@@ -3,7 +3,7 @@
 // to drive the interactive demo browser (docs: this is deliberately one
 // data file holding a map of every showcased case, not one DSL file per
 // example - see the "Diagrams" section below for why: those cases embed
-// the actual examples/**/*.kaavandinho.json fixtures VERBATIM, read off
+// the actual examples/**/*.kaavando.json fixtures VERBATIM, read off
 // disk at build time rather than hand-copied, so the demo can never itself
 // go stale relative to the real fixtures it's showing off (same "never
 // hand-copied" principle app.js already applies to its own routing-constant
@@ -41,7 +41,7 @@ function readEraDataflowExample(filename) {
 
 function leafDoc(title, width, height, grid, elements, extra = {}) {
   return {
-    language: "kaavandinho", version: 1, title,
+    dialect: "kaavando-dsl-architecture", dialectVersion: "1.0", title,
     canvas: { width, height },
     area: { padding: 16, content: { layout: "grid", grid, elements } },
     ...extra
@@ -121,7 +121,7 @@ const shapeContainerCases = [
     title: "Container with a title bar and nested content",
     description: "An area's own frame (not a leaf element) can be kind:\"container\": it draws a title bar, and its content grid sits below that bar automatically.",
     doc: {
-      language: "kaavandinho", version: 1, title: "Container with nested content",
+      dialect: "kaavando-dsl-architecture", dialectVersion: "1.0", title: "Container with nested content",
       canvas: { width: 340, height: 220 },
       area: {
         padding: 16,
@@ -140,7 +140,7 @@ const badgeCases = [
     title: "Corner badge on a node",
     description: "An overlay badge names a target element and a corner (top-left/top-right/bottom-left/bottom-right) plus a canvas-px offset; it's drawn after the area tree, on top of everything.",
     doc: {
-      language: "kaavandinho", version: 1, title: "Badge",
+      dialect: "kaavando-dsl-architecture", dialectVersion: "1.0", title: "Badge",
       canvas: { width: 300, height: 160 },
       area: { padding: 24, content: { layout: "grid", grid: { columns: 1, rows: 1 }, elements: [node("bn1", 0, 0, 1, 1, "Queue")] } },
       overlays: [
@@ -193,8 +193,8 @@ const diagramsChildren = [
     id: "quadrant-no-connections", title: "Quadrant, no connections",
     cases: [{
       title: "Comparison suite 01",
-      description: "Kaavandinho + libavoid reproduces the intended left-side-strip + 2x2-quadrant arrangement exactly as authored. ELK's hierarchical comparison mode does NOT (yet) preserve it: ELK is only told about containment, never about sibling area order - see test/comparison-suite.test.js and docs/ROADMAP.md.",
-      doc: readExample("examples", "comparison-suite", "01-quadrant-no-connections.kaavandinho.json"),
+      description: "kaavando-dsl-architecture + libavoid reproduces the intended left-side-strip + 2x2-quadrant arrangement exactly as authored. ELK's hierarchical comparison mode does NOT (yet) preserve it: ELK is only told about containment, never about sibling area order - see test/comparison-suite.test.js and docs/ROADMAP.md.",
+      doc: readExample("examples", "comparison-suite", "01-quadrant-no-connections.kaavando.json"),
       compareEngines: ["libavoid", "elk-hierarchy"]
     }]
   },
@@ -202,8 +202,8 @@ const diagramsChildren = [
     id: "quadrant-deep-nesting", title: "Quadrant, deep nesting",
     cases: [{
       title: "Comparison suite 02",
-      description: "The same quadrant arrangement, expressed as deep binary nesting instead of a single 2x2 map. Kaavandinho + libavoid still reproduces it exactly. ELK's hierarchical mode preserves left/right order via the nesting, but still not top/bottom order - see test/comparison-suite.test.js.",
-      doc: readExample("examples", "comparison-suite", "02-quadrant-deep-nesting.kaavandinho.json"),
+      description: "The same quadrant arrangement, expressed as deep binary nesting instead of a single 2x2 map. kaavando-dsl-architecture + libavoid still reproduces it exactly. ELK's hierarchical mode preserves left/right order via the nesting, but still not top/bottom order - see test/comparison-suite.test.js.",
+      doc: readExample("examples", "comparison-suite", "02-quadrant-deep-nesting.kaavando.json"),
       compareEngines: ["libavoid", "elk-hierarchy"]
     }]
   },
@@ -212,7 +212,7 @@ const diagramsChildren = [
     cases: [{
       title: "Canonical entity chain",
       description: "A routing-quality regression fixture (see the doc's own _debug note): a chain of connections libavoid must route cleanly around each other's boxes.",
-      doc: readExample("examples", "routing-canonical-chain.kaavandinho.json")
+      doc: readExample("examples", "routing-canonical-chain.kaavando.json")
     }]
   },
   {
@@ -220,7 +220,7 @@ const diagramsChildren = [
     cases: [{
       title: "Partitioned layout comparison",
       description: "Elements tagged with a top-level partition may be moved anywhere inside that partition's rectangle by ELK's experimental partitioned comparison mode, instead of staying exactly where authored - see docs/SPEC.md §12 and docs/AUTHORING.md.",
-      doc: readExample("examples", "elk-partitions-demo.kaavandinho.json"),
+      doc: readExample("examples", "elk-partitions-demo.kaavando.json"),
       compareEngines: ["libavoid", "elk-partitioned"]
     }]
   },
@@ -229,21 +229,21 @@ const diagramsChildren = [
     cases: [{
       title: "AWS reference architecture",
       description: "The largest, most complex example in the repo (see AGENTS.md's own lesson: real rendering bugs only surfaced once this was rendered and visually inspected). All four layout engines side by side.",
-      doc: readExample("examples", "aws-reference.kaavandinho.json"),
+      doc: readExample("examples", "aws-reference.kaavando.json"),
       compareEngines: ["libavoid", "elk-flat", "elk-hierarchy", "elk-partitioned"]
     }]
   }
 ];
 
 // --- Other dialects: dialect-catalog's own narrow, purpose-built DSLs ----
-// (not Kaavandinho at all - see dialect-catalog/AGENTS.md's "narrow
+// (not kaavando-dsl-architecture at all - see dialect-catalog/AGENTS.md's "narrow
 // dialects, not one general DSL" charter). Pre-rendered to static SVG at
 // build time - see readEraDataflowExample()'s own comment for why.
 
 const otherDialectsChildren = [
   {
     id: "era-dataflow", title: "era-dataflow",
-    intro: "A dialect-catalog dialect (../../dialect-catalog/dialects/era-dataflow/), not Kaavandinho: a left-to-right sequence of time-period 'eras', each an alternating-background column showing a System/HumanRole graph connected by labeled MessageType flow arrows. A node is never separately declared - it's implied by appearing as some flow's from/to (CONTRACT.md invariant 3). v0.2 adds opt-in cross-era row alignment (track), a second text line (sublabel), and a status treatment. v0.3 (from real external usage feedback) adds left-aligned 1:1 flow arrows, a flow.trigger line, and numbered reference badges. v0.4 makes color a genuine status channel (grey=unchanged, green=new, red=changed, dashed=retired) driving fill directly, extended to flows too - kind (system/humanRole) lost its own color as a result. v0.5 adds nodes[id].stereotype, a UML-style '<<...>>' text line, as a text-based way to say what kind a node is now that color means status instead. v0.6 splits flow.status's \"new\" out of \"changed\", matching a node's own vocabulary. v0.7 adds an opt-in legend band explaining the status palette.",
+    intro: "A dialect-catalog dialect (../../dialect-catalog/dialects/era-dataflow/), not kaavando-dsl-architecture: a left-to-right sequence of time-period 'eras', each an alternating-background column showing a System/HumanRole graph connected by labeled MessageType flow arrows. A node is never separately declared - it's implied by appearing as some flow's from/to (CONTRACT.md invariant 3). v0.2 adds opt-in cross-era row alignment (track), a second text line (sublabel), and a status treatment. v0.3 (from real external usage feedback) adds left-aligned 1:1 flow arrows, a flow.trigger line, and numbered reference badges. v0.4 makes color a genuine status channel (grey=unchanged, green=new, red=changed, dashed=retired) driving fill directly, extended to flows too - kind (system/humanRole) lost its own color as a result. v0.5 adds nodes[id].stereotype, a UML-style '<<...>>' text line, as a text-based way to say what kind a node is now that color means status instead. v0.6 splits flow.status's \"new\" out of \"changed\", matching a node's own vocabulary. v0.7 adds an opt-in legend band explaining the status palette.",
     cases: [
       {
         title: "Vallu migration path",

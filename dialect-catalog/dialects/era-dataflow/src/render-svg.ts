@@ -38,8 +38,8 @@ function n(value: number): number {
 // Vertically centers a multi-line block of tspans around `centerY`, one
 // <tspan> per already-wrapped line (kaavando-components/text-area.ts did the wrapping;
 // this only positions the result) - same "first line offset up by half the
-// remaining lines, then dy per subsequent line" approach as jsviz's own
-// renderer.ts buildLabel().
+// remaining lines, then dy per subsequent line" approach as
+// `jsviz/src/renderer.ts`'s own buildLabel().
 function tspans(lines: string[], x: number, centerY: number, fontSize: number): string {
   const lineHeight = fontSize * LINE_HEIGHT_EM;
   const firstY = centerY - ((lines.length - 1) * lineHeight) / 2;

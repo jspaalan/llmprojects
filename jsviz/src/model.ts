@@ -1,4 +1,4 @@
-// The Kaavandinho document shape (docs/SPEC.md) - this file both validates
+// The kaavando-dsl-architecture document shape (docs/SPEC.md) - this file both validates
 // an untrusted, JSON.parse()'d document AND is the source of truth for its
 // types. `Raw*` types describe the AUTHORED (untrusted) input, permissive
 // with index signatures since a document may carry extra fields (label,

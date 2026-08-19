@@ -1,9 +1,11 @@
-# Kaavando / Kaavandinho — agent notes
+# Kaavando — agent notes
 
-Diagrams-as-code with nested areas. Project vision, spec, and roadmap live
-in `jsviz/docs/` — read `ROADMAP.md` and `SPEC.md` before making design
-decisions; keep `AUTHORING.md` (the RAG-injectable language guide for LLM
-agents) in lockstep with `SPEC.md` whenever the language changes.
+These notes currently cover Kaavando's own `kaavando-dsl-architecture` package
+(diagrams-as-code with nested areas), on disk at `jsviz/` — a working directory
+name, not the project's own name (see `jsviz/docs/ROADMAP.md`). Project vision,
+spec, and roadmap live in `jsviz/docs/` — read `ROADMAP.md` and `SPEC.md` before
+making design decisions; keep `AUTHORING.md` (the RAG-injectable language guide
+for LLM agents) in lockstep with `SPEC.md` whenever the language changes.
 
 `jsviz/src/**`, `bin/kaavando.ts` and `demo/app.js`'s import graph are all
 TypeScript now (`npm run typecheck`, i.e. `tsc --noEmit` — Node 25 runs
@@ -30,7 +32,7 @@ own tip, sinking the visible arrowhead into the target box by
 1×stroke-width) were **invisible** in the small, simple demo diagrams used
 during initial development, and only became obvious once a genuinely
 complex, multi-level, multi-connection example (`examples/aws-reference.
-kaavandinho.json`) was rendered and visually inspected.
+kaavando.json`) was rendered and visually inspected.
 
 Why simple cases hid them: a straight 2-point connection line encloses zero
 area, so a missing `fill="none"` is invisible; a thin default 2.5px stroke

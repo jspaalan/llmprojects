@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Kaavando — diagrams-as-code with nested areas (Kaavandinho language)",
+  "description": "Kaavando — diagrams-as-code with nested areas (the kaavando-dsl-architecture dialect)",
   "bin": {
     "kaavando": "./bin/kaavando.ts"
   },

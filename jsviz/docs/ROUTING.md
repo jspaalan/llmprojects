@@ -5,7 +5,7 @@
 The browser demo (`index.html`, `standalone.html`) has two tabs so the
 tradeoff below can be seen directly, not just read about:
 
-- **"Kaavandinho + libavoid"** — the real thing: Kaavandinho's own
+- **"kaavando-dsl-architecture + libavoid"** — the real thing: kaavando-dsl-architecture's own
   area-based layout, libavoid routing around fixed obstacles.
 - **"ELK (comparison, flat auto-layout)"** — `src/elkLayout.js` runs
   elkjs's `layered` algorithm over the *same* elements and connections,
@@ -55,14 +55,14 @@ call (`src/avoidRouting.js`), covering the whole canvas at once:
   it isn't always the side's exact midpoint.** `autoAnchor` clamps the
   other box's center coordinate into the side's own span (minus a small
   corner margin) instead of always returning the midpoint - found via a
-  real diagram (`examples/aws-reference.kaavandinho.json`'s EFS/S3-to-ELB
+  real diagram (`examples/aws-reference.kaavando.json`'s EFS/S3-to-ELB
   connections) where a fixed midpoint pin forced a pointless dogleg to the
   middle of a tall box when the incoming route was already aligned near one
   edge. Mirrors the shortcut a person sketching this by hand would take by
   eye - aim roughly at the target, not always dead-center.
 - **Destination pins get `ConnDirAll` (no direction constraint), not the
   matching side.** Found via examples/routing-canonical-chain.
-  kaavandinho.json (a vertical chain of closely-stacked elements, one hop
+  kaavando.json (a vertical chain of closely-stacked elements, one hop
   apart, modeling a real ER-style import): constraining *both* ends of a
   connection produced legal but wildly non-minimal routes - libavoid's
   orthogonal A* search would loop a connector out past neighbouring shapes
@@ -90,7 +90,7 @@ call (`src/avoidRouting.js`), covering the whole canvas at once:
   its connector's route comes back anchored at the shape's bounding-box
   centre instead of the intended side, cutting straight through whatever
   real obstacles happen to be in the way. Found via examples/aws-reference.
-  kaavandinho.json (a real-complexity fixture, not a toy case - the toy
+  kaavando.json (a real-complexity fixture, not a toy case - the toy
   cases this session's spikes used all along happened to have at most one
   connection per slot, so they never exercised this path) and isolated to a
   6-line reproduction against the raw libavoid-js API before fixing.
@@ -103,7 +103,7 @@ call (`src/avoidRouting.js`), covering the whole canvas at once:
   with zero buffer - found via a real diagram where several connections ran
   flush along shape edges instead of visibly clearing them. Not a rounder,
   larger number: swept in 0.1px steps against examples/aws-reference.
-  kaavandinho.json (with corridor widening below already reserving room for
+  kaavando.json (with corridor widening below already reserving room for
   whatever this value is) and found libavoid's routing becomes infeasible
   somewhere between 3.9 and 4 in a few spots unrelated to any corridor -
   past that point it fails *silently*, falling back to a straight
@@ -176,7 +176,7 @@ valid, but the set of them bunching up messily since nothing planned them
 as a group (see docs/ROADMAP.md's "Routing quality, round 2" for the fuller
 write-up and the design discussion behind it). The fix leans entirely on an
 already-true structural fact instead of inventing new machinery: because
-Kaavandinho's areas are always non-overlapping, the gap between two sibling
+kaavando-dsl-architecture's areas are always non-overlapping, the gap between two sibling
 areas is *already* a guaranteed node-free corridor - `src/corridors.js`
 just widens it, on demand, when several connections need to share it.
 
@@ -303,7 +303,7 @@ means it decides node positions too, and even in its "interactive" modes
 that's a soft hint, not a hard constraint - confirmed by direct experiment
 (`elk.interactiveLayout` + `elk.position` hints on a 3-node test graph;
 ELK Layered still relocated every node and dropped the intended obstacle
-entirely). That's a non-starter: Kaavandinho's stability contract requires
+entirely). That's a non-starter: kaavando-dsl-architecture's stability contract requires
 element/area positions to never move as a side effect of anything else,
 including adding a connection. libavoid's whole purpose, by contrast, is
 routing connectors between *fixed* shapes - confirmed by the same kind of

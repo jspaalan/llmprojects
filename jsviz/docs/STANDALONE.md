@@ -54,7 +54,7 @@ double-click, `standalone.html` + `dist/app.bundle.js` avoid that:
   `<script src="dist/app.bundle.js">` (a classic script, not a module)
   instead of `app.js` directly.
 - `app.js` itself detects `location.protocol === "file:"` and skips its
-  normal `fetch()` of `diagram.kaavandinho.json` (which would also be
+  normal `fetch()` of `diagram.kaavando.json` (which would also be
   blocked under `file://`, with a confusing network error) in favor of a
   plain "use Import" prompt — the standalone build's primary use case is
   importing a draw.io/LeanIX export (`docs/IMPORT.md`), not the demo

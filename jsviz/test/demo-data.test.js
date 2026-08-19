@@ -1,7 +1,7 @@
 // demo/demo-data.json is generated (tools/build-demo-data.js) rather than
 // hand-edited, so it has to be kept honest the same way test/bundle.test.js
 // keeps dist/app.bundle.js honest - this fails loudly if a source change
-// (or an examples/**/*.kaavandinho.json edit) wasn't followed by
+// (or an examples/**/*.kaavando.json edit) wasn't followed by
 // `npm run build:demo-data`.
 //
 // It also walks every case and actually renders it through the real
@@ -32,13 +32,13 @@ const ENGINE_RENDERERS = {
   "elk-partitioned": renderElkPartitionedComparisonDiagram
 };
 
-function isKaavandinho(doc) {
-  return doc.language === "kaavandinho" || doc.area != null;
+function isArchitectureDsl(doc) {
+  return doc.dialect === "kaavando-dsl-architecture" || doc.area != null;
 }
 
 async function renderWithEngine(doc, engine) {
   if (engine === "libavoid") {
-    return isKaavandinho(doc) ? renderResolvedDiagram(resolveDocument(doc)) : renderDiagram(validateModel(doc));
+    return isArchitectureDsl(doc) ? renderResolvedDiagram(resolveDocument(doc)) : renderDiagram(validateModel(doc));
   }
   const renderer = ENGINE_RENDERERS[engine];
   assert.ok(renderer, `unknown engine "${engine}"`);
@@ -64,7 +64,7 @@ test("every demo case renders through the real pipeline without throwing", async
   for (const { trail, demoCase } of walkCases(data.tree)) {
     const label = `${trail.join(" / ")} — ${demoCase.title}`;
 
-    // era-dataflow (and any other non-Kaavandinho dialect-catalog dialect)
+    // era-dataflow (and any other non-kaavando-dsl-architecture dialect-catalog dialect)
     // cases were already rendered at build time - see tools/build-demo-
     // data.js's readEraDataflowExample() - this page's own render*Diagram
     // pipeline has no idea how to run their `doc`, so just check the

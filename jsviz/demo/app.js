@@ -6,12 +6,12 @@ import { toDom } from "../src/vdom.ts";
 // engine id -> (v0 model | v1 resolved doc) -> Promise<VNode>. "libavoid" is
 // the only engine that understands both a v0 Model and a v1 ResolvedDocument
 // (renderDiagram/renderResolvedDiagram respectively - see app.js's own
-// isKaavandinho() split); the ELK comparison engines only ever make sense
+// isArchitectureDsl() split); the ELK comparison engines only ever make sense
 // for a v1 document (they ignore areas, which v0 doesn't have anyway - see
 // ../src/elkLayout.ts and ../docs/ROUTING.md), so a case declaring an ELK
 // engine is assumed to carry a v1 doc.
 const ENGINE_LABELS = {
-  libavoid: "Kaavandinho + libavoid",
+  libavoid: "kaavando-dsl-architecture + libavoid",
   "elk-flat": "ELK (flat auto-layout)",
   "elk-hierarchy": "ELK (hierarchical)",
   "elk-partitioned": "ELK (partitioned)"
@@ -29,13 +29,13 @@ function parseSvg(svgText) {
   return doc.documentElement;
 }
 
-function isKaavandinho(doc) {
-  return doc.language === "kaavandinho" || doc.area != null;
+function isArchitectureDsl(doc) {
+  return doc.dialect === "kaavando-dsl-architecture" || doc.area != null;
 }
 
 async function renderWithEngine(doc, engine) {
   if (engine === "libavoid") {
-    return isKaavandinho(doc) ? renderResolvedDiagram(resolveDocument(doc)) : renderDiagram(validateModel(doc));
+    return isArchitectureDsl(doc) ? renderResolvedDiagram(resolveDocument(doc)) : renderDiagram(validateModel(doc));
   }
   const resolved = resolveDocument(doc);
   if (engine === "elk-flat") return renderElkComparisonDiagram(resolved);
@@ -144,7 +144,7 @@ async function selectNode(node, button) {
 
     content.appendChild(section);
 
-    // era-dataflow (and any future non-Kaavandinho dialect-catalog
+    // era-dataflow (and any future non-kaavando-dsl-architecture dialect-catalog
     // dialect) cases carry an already-rendered `staticSvg` string instead
     // of a `doc` this page's own renderWithEngine() knows how to run -
     // see tools/build-demo-data.js's readEraDataflowExample(). This page
@@ -250,7 +250,7 @@ async function start() {
   // Opened via file:// (this page's usual double-click mode - see
   // docs/STANDALONE.md): fetch() of a local sibling file is blocked by the
   // browser's CORS policy before it even reaches our code, same restriction
-  // app.js's own start() works around for diagram.kaavandinho.json. Skip
+  // app.js's own start() works around for diagram.kaavando.json. Skip
   // straight to "use Import demo-json" instead of a confusing network error.
   if (location.protocol === "file:") {
     tree.replaceChildren();

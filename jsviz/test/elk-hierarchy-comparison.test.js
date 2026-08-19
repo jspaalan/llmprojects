@@ -1,4 +1,4 @@
-// renderElkHierarchyComparisonDiagram feeds ELK the real Kaavandinho area
+// renderElkHierarchyComparisonDiagram feeds ELK the real kaavando-dsl-architecture area
 // containment tree as nested compound nodes (src/elkLayout.js's
 // layoutWithElkHierarchy), unlike renderElkComparisonDiagram's flat mode -
 // see docs/ROADMAP.md's "ELK fork evaluation" for why this native
@@ -15,7 +15,7 @@ import { serialize } from "../src/vdom.ts";
 const here = path.dirname(fileURLToPath(import.meta.url));
 
 test("renders every real element plus one container per area, with cross-area connections routed", async () => {
-  const doc = JSON.parse(readFileSync(path.join(here, "..", "diagram.kaavandinho.json"), "utf8"));
+  const doc = JSON.parse(readFileSync(path.join(here, "..", "diagram.kaavando.json"), "utf8"));
   const resolved = resolveDocument(doc);
   const svg = serialize(await renderElkHierarchyComparisonDiagram(resolved));
 
@@ -36,7 +36,7 @@ test("renders every real element plus one container per area, with cross-area co
   assert.ok(paths.length > 0);
 });
 
-// Regression: a coordinate-compression importer (toKaavandinho.js) produces
+// Regression: a coordinate-compression importer (toArchitectureDsl.js) produces
 // many purely structural, single-child "pass-through" split areas with no
 // frame of their own. Modeling every one of those as its own ELK compound
 // node produced a deep stack of near-empty padded boxes rather than a few
@@ -45,7 +45,7 @@ test("renders every real element plus one container per area, with cross-area co
 // every area has a frame.
 test("a frameless pass-through split area produces no compound node of its own - only its framed descendant does", async () => {
   const doc = {
-    language: "kaavandinho", version: 1, canvas: { width: 400, height: 300 },
+    dialect: "kaavando-dsl-architecture", dialectVersion: "1.0", canvas: { width: 400, height: 300 },
     area: {
       columns: ["1fr"], rows: ["1fr"], map: [["wrap"]],
       areas: {

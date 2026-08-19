@@ -1,9 +1,10 @@
-# Kaavando (jsviz) — Vision & Roadmap
+# Kaavando — Vision & Roadmap
 
-**Kaavando** is the tool/library suite as a whole (counterpart of Graphviz
-or Mermaid); **Kaavandinho** is the diagram-as-code language itself
-(counterpart of DOT, or HCL for Terraform). See `docs/SPEC.md`. `jsviz`
-remains the repo working name.
+**Kaavando** is the tool/publisher as a whole (counterpart of Graphviz
+or Mermaid); **`kaavando-dsl-architecture`** is this package's own diagram-as-code
+language, one dialect among the growing catalog Kaavando supports (counterpart of
+DOT, or HCL for Terraform). See `docs/SPEC.md`. This directory's own path on disk
+is still a working name, pending an eventual split into its own repo.
 
 ## Vision
 
@@ -105,7 +106,7 @@ half of this question). Findings from reading ELK's actual source
   run per compound node, exactly "per nested-area, use ELK to position
   nodes inside area"). No forking needed for that part.
 - Default hierarchy sizing runs the wrong direction for us though: content
-  determines container size, not (as Kaavandinho needs) the reverse. ELK
+  determines container size, not (as kaavando-dsl-architecture needs) the reverse. ELK
   does have a "Topdown Layout" mode built for exactly that reverse
   direction, but it's implemented for exactly one minor algorithm
   (`org.eclipse.elk.alg.topdownpacking`), **not** `layered` — the one we'd
@@ -136,8 +137,8 @@ signal for a compound node's children's relative *order* — no edge connects
 sibling areas, so ELK has nothing to place them by. Hypothesis tested: does
 expressing a layout as nothing but a chain of 2-child splits (so every
 sibling pair is a strict "first, second", not an unordered N-way set) let
-Kaavandinho's own `map`/`columns`/`rows` order come through unmodified?
-See `examples/comparison-suite/02-quadrant-deep-nesting.kaavandinho.json`
+kaavando-dsl-architecture's own `map`/`columns`/`rows` order come through unmodified?
+See `examples/comparison-suite/02-quadrant-deep-nesting.kaavando.json`
 and its tests in `test/comparison-suite.test.js`. Result, confirmed by
 automated SVG-position parsing, not eyeballing:
 - Left/right order **is** preserved at every level purely from the 2-child
@@ -169,7 +170,7 @@ docs/SPEC.md §12 for the language addition this needed (`partitions` +
 per-element `partition`) and `layoutWithElkPartitions`
 (src/elkLayout.js) / `renderElkPartitionedComparisonDiagram`
 (src/renderer.js) for the implementation, and
-`examples/elk-partitions-demo.kaavandinho.json` / `test/elk-
+`examples/elk-partitions-demo.kaavando.json` / `test/elk-
 partitions.test.js` for the fixture and automated verification (SVG-
 parsed, not eyeballed, per this project's standing rule).
 
@@ -202,13 +203,13 @@ fixed this session) - reusing it isolates the variable under test instead
 of re-litigating a settled one. A pure-ELK-routing variant would be cheap
 to add later if the comparison itself becomes interesting.
 
-**Result on `examples/elk-partitions-demo.kaavandinho.json`** (a two-
+**Result on `examples/elk-partitions-demo.kaavando.json`** (a two-
 partition split of the same canonical-chain topology used for the routing
 bug-fixes above, plus one deliberately untagged element): every tagged
 element stayed inside its own partition and never entered the other's,
 libavoid produced zero obstacle-crossing connections including the one
 edge crossing between partitions, and the untagged element kept its
-normal Kaavandinho position unchanged, all confirmed by automated SVG
+normal kaavando-dsl-architecture position unchanged, all confirmed by automated SVG
 parsing. Not yet tested against real complex import data (this session's
 own lesson about trivial fixtures hiding bugs applies here too) or
 against a case with many more elements per partition, where ELK's within-
@@ -238,7 +239,7 @@ fixtures.
 
 ### Routing quality, round 2 (2026-08-11)
 
-Prompted by visually inspecting `examples/aws-reference.kaavandinho.json`
+Prompted by visually inspecting `examples/aws-reference.kaavando.json`
 again after the port-removal work above, once real (non-toy) data made the
 remaining rough edges obvious:
 
@@ -263,7 +264,7 @@ remaining rough edges obvious:
   valid route, but the *set* of routes through a shared gap wasn't jointly
   planned, so they could still bunch up messily. Fixed by leaning entirely
   on an already-true structural fact instead of inventing new machinery:
-  because Kaavandinho's areas are always non-overlapping, the gap between
+  because kaavando-dsl-architecture's areas are always non-overlapping, the gap between
   sibling areas is *already* a guaranteed node-free corridor -
   `src/corridors.js` just widens it, on demand, when several connections
   need to share it, as a post-processing pass over already-resolved
@@ -306,8 +307,8 @@ remaining rough edges obvious:
 
 ### Phase 2 — Isomorphic core + CLI
 - Split pure core from the browser shell; SVG as string generation.
-- CLI: `kaavando render aws.kaavandinho.json`, `kaavando validate …`,
-  `kaavando export …` (file convention `.kaavandinho.json`, see SPEC).
+- CLI: `kaavando render aws.kaavando.json`, `kaavando validate …`,
+  `kaavando export …` (file convention `.kaavando.json`, see SPEC).
 
 ### Phase 3 — Ports & relative routing
 - **Superseded (2026-08-10)**: originally shipped per-side, explicitly-
@@ -327,7 +328,7 @@ remaining rough edges obvious:
   tool: parses uncompressed mxGraph/draw.io XML (LeanIX exports are the same
   format plus `<object factSheetType=...>` wrappers) into nodes (absolute
   bounds, containment) + edges (direction, labels, cardinality).
-- `src/importers/toKaavandinho.js` — recursive coordinate-compression
+- `src/importers/toArchitectureDsl.js` — recursive coordinate-compression
   converter: each containment level's children are snapped onto a grid via
   their own edges, becoming nested split areas; a child whose bounds don't
   align to a clean, non-overlapping cell (overlap, off-grid placement) is
@@ -337,7 +338,7 @@ remaining rough edges obvious:
 - Language extension: `overlays[].elements` now accepts any element KIND with
   an absolute `box` (canvas px), not just badges — the general mechanism this
   importer relies on for demoted content, also usable directly by authors.
-- `kaavando import file.xml [-o out.kaavandinho.json]` CLI subcommand; browser
+- `kaavando import file.xml [-o out.kaavando.json]` CLI subcommand; browser
   upload UI in `index.html`/`app.js`.
 - Validated against both a hand-built fixture (`fixtures/sample.drawio.xml`,
   exercising real containment, an overlap-conflict pair, dashed/undirected/
@@ -359,7 +360,7 @@ remaining rough edges obvious:
     aligned by default. Previously this could only be faked via `shape` +
     `fill:none`/`stroke:none`; draw.io's borderless annotation cells now map
     to it directly.
-  - **Row-height auto-growth**: `toKaavandinho.js` measures each leaf's
+  - **Row-height auto-growth**: `toArchitectureDsl.js` measures each leaf's
     required height bottom-up (sharing the renderer's own wrap estimate via
     `src/textMetrics.js`, so the two never disagree) and grows the *row* a
     tall child sits in — never just one cell, which would overlap the row

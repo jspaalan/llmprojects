@@ -1,7 +1,7 @@
 // The embeddable browser bundle (dialects/era-dataflow/browser/embed.ts ->
 // dist/embed.bundle.js) works from a generated, committed file rather than
 // being built on the fly, so it has to be kept honest - same pattern as
-// jsviz's own test/bundle.test.js. Also actually EXECUTES the bundle (a
+// jsviz/test/bundle.test.js's own. Also actually EXECUTES the bundle (a
 // plain classic script, no ES module machinery) and calls the global it
 // defines, so a real regression in the bundling process (a stray import/
 // export line, a JSON import mishandled) fails the suite instead of only

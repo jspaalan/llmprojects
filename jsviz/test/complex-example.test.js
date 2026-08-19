@@ -13,7 +13,7 @@ import { renderResolvedDiagram } from "../src/renderer.ts";
 import { serialize } from "../src/vdom.ts";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const EXAMPLE = path.join(here, "..", "examples", "aws-reference.kaavandinho.json");
+const EXAMPLE = path.join(here, "..", "examples", "aws-reference.kaavando.json");
 
 function load() {
   return JSON.parse(readFileSync(EXAMPLE, "utf8"));

@@ -1,18 +1,18 @@
 // Exercises the full import pipeline (draw.io XML -> parseDrawio ->
-// convertToKaavandinho -> resolveDocument -> renderResolvedDiagram) against
+// convertToArchitectureDsl -> resolveDocument -> renderResolvedDiagram) against
 // fixtures/sample.drawio.xml, which deliberately includes a genuine
 // containment case (nested subnets), a labelled dashed edge, an undirected
 // edge, and a pair of siblings whose bounding boxes partially overlap so
 // neither fully contains the other - the case that must be demoted to the
 // free-floating overlay layer rather than dropped or forced into a broken
-// grid cell (see toKaavandinho.js's header comment for the rationale).
+// grid cell (see toArchitectureDsl.js's header comment for the rationale).
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 import { parseDrawio } from "../src/importers/drawio.ts";
-import { convertToKaavandinho } from "../src/importers/toKaavandinho.ts";
+import { convertToArchitectureDsl } from "../src/importers/toArchitectureDsl.ts";
 import { resolveDocument } from "../src/areas.ts";
 import { renderResolvedDiagram } from "../src/renderer.ts";
 import { serialize } from "../src/vdom.ts";
@@ -22,7 +22,7 @@ const FIXTURE = path.join(here, "..", "fixtures", "sample.drawio.xml");
 
 function convert() {
   const parsed = parseDrawio(readFileSync(FIXTURE, "utf8"), FIXTURE);
-  return { parsed, ...convertToKaavandinho(parsed, { title: "Sample" }) };
+  return { parsed, ...convertToArchitectureDsl(parsed, { title: "Sample" }) };
 }
 
 test("produces a document that resolves without resolver warnings", () => {
@@ -57,7 +57,7 @@ test("a label too long to fit on one line grows its row's height rather than ove
   assert.equal(box.width, longlabel.bounds.width, "column width growth is out of scope - width stays as-is");
 });
 
-test("draw.io borderless text annotations become Kaavandinho's native text kind, not a filled node card", () => {
+test("draw.io borderless text annotations become kaavando-dsl-architecture's native text kind, not a filled node card", () => {
   const { document } = convert();
   // Walk the tree generically instead of assuming depth, since compression can place "note" at any level.
   function findElement(area, id) {

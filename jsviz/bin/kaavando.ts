@@ -5,16 +5,16 @@ import { resolveDocument } from "../src/areas.ts";
 import { renderDiagram, renderResolvedDiagram } from "../src/renderer.ts";
 import { serialize } from "../src/vdom.ts";
 import { parseDrawio } from "../src/importers/drawio.ts";
-import { convertToKaavandinho } from "../src/importers/toKaavandinho.ts";
+import { convertToArchitectureDsl } from "../src/importers/toArchitectureDsl.ts";
 import type { RawModel } from "../src/model.ts";
-import type { KaavandinhoDoc } from "../src/areas.ts";
+import type { ArchitectureDslDoc } from "../src/areas.ts";
 import type { VNode } from "../src/vdom.ts";
 
 const [command, file, ...rest] = process.argv.slice(2);
 
 function usage(): void {
-  console.error("Usage: kaavando <render|validate> <file.kaavandinho.json> [-o out.svg]");
-  console.error("       kaavando import <file.xml> [-o out.kaavandinho.json] [--title \"...\"]");
+  console.error("Usage: kaavando <render|validate> <file.kaavando.json> [-o out.svg]");
+  console.error("       kaavando import <file.xml> [-o out.kaavando.json] [--title \"...\"]");
 }
 
 type UnknownDocument = Record<string, unknown>;
@@ -28,15 +28,15 @@ async function loadDocument(path: string): Promise<UnknownDocument> {
   }
 }
 
-function isKaavandinho(data: UnknownDocument): boolean {
-  return data.language === "kaavandinho" || data.area != null;
+function isArchitectureDsl(data: UnknownDocument): boolean {
+  return data.dialect === "kaavando-dsl-architecture" || data.area != null;
 }
 
 async function runValidate(data: UnknownDocument, path: string): Promise<void> {
-  if (isKaavandinho(data)) {
-    const resolved = resolveDocument(data as unknown as KaavandinhoDoc);
+  if (isArchitectureDsl(data)) {
+    const resolved = resolveDocument(data as unknown as ArchitectureDslDoc);
     resolved.warnings.forEach(warning => console.warn(`warning: ${warning}`));
-    console.log(`OK: ${path} is a valid Kaavandinho document (${resolved.elements.length} elements, ${resolved.areaBoxes.size} areas)`);
+    console.log(`OK: ${path} is a valid kaavando-dsl-architecture document (${resolved.elements.length} elements, ${resolved.areaBoxes.size} areas)`);
   } else {
     const model = validateModel(data as unknown as RawModel);
     console.log(`OK: ${path} is a valid v0 diagram (${model.elements.length} elements)`);
@@ -44,8 +44,8 @@ async function runValidate(data: UnknownDocument, path: string): Promise<void> {
 }
 
 async function renderToVNode(data: UnknownDocument): Promise<VNode> {
-  if (isKaavandinho(data)) {
-    const resolved = resolveDocument(data as unknown as KaavandinhoDoc);
+  if (isArchitectureDsl(data)) {
+    const resolved = resolveDocument(data as unknown as ArchitectureDslDoc);
     resolved.warnings.forEach(warning => console.warn(`warning: ${warning}`));
     return renderResolvedDiagram(resolved);
   }
@@ -69,7 +69,7 @@ async function runImport(path: string, args: string[]): Promise<void> {
   const parsed = parseDrawio(xml, path);
   const titleFlag = args.indexOf("--title");
   const title = titleFlag !== -1 && args[titleFlag + 1] ? args[titleFlag + 1] : undefined;
-  const { document, warnings } = convertToKaavandinho(parsed, { title });
+  const { document, warnings } = convertToArchitectureDsl(parsed, { title });
   warnings.forEach(warning => console.warn(`warning: ${warning}`));
   const json = JSON.stringify(document, null, 2) + "\n";
   const outFlag = args.indexOf("-o");

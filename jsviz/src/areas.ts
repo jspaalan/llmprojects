@@ -31,7 +31,7 @@ export interface ConnectionEnd { element: string; [key: string]: unknown }
 export interface Waypoint { x: number; y: number }
 export interface DocConnection { id?: string | number; from?: ConnectionEnd; to?: ConnectionEnd; waypoints?: Waypoint[]; [key: string]: unknown }
 export interface PartitionSpec { id?: string; box?: Rect; label?: string }
-export interface KaavandinhoDoc {
+export interface ArchitectureDslDoc {
   canvas: Canvas; area: AreaSpec; title?: string; overflow?: "warn" | "error";
   overlays?: Overlay[]; connections?: DocConnection[]; partitions?: PartitionSpec[];
 }
@@ -52,7 +52,7 @@ interface WalkCtx { frames: Frame[]; elements: ResolvedElement[]; boxes: Map<str
 
 const DEFAULT_TITLE_BAR = 28;
 
-export function resolveDocument(doc: KaavandinhoDoc): ResolvedDocument {
+export function resolveDocument(doc: ArchitectureDslDoc): ResolvedDocument {
   if (!doc || typeof doc !== "object") throw new Error("Document must be an object");
   const canvas = doc.canvas as unknown as Record<string, unknown>;
   for (const key of ["width", "height"]) if (!((canvas?.[key] as number) > 0)) throw new Error(`canvas.${key} must be a positive number`);
@@ -243,7 +243,7 @@ function validateLeafElement(element: RawLeafElement, ctx: WalkCtx, label: strin
 // inside that partition's box, nowhere else - deliberately weaker than the
 // area tree's stability contract (§3), on purpose, as a separate
 // experiment in what ELK can be trusted to decide on its own.
-function resolvePartitions(doc: KaavandinhoDoc, elements: ResolvedElement[]): Map<string, Partition> {
+function resolvePartitions(doc: ArchitectureDslDoc, elements: ResolvedElement[]): Map<string, Partition> {
   const list = doc.partitions || [];
   const partitions = new Map<string, Partition>();
   for (const p of list) {

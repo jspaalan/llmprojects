@@ -15,7 +15,7 @@ import { renderElkPartitionedComparisonDiagram } from "../src/renderer.ts";
 import { serialize } from "../src/vdom.ts";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const FIXTURE = path.join(here, "..", "examples", "elk-partitions-demo.kaavandinho.json");
+const FIXTURE = path.join(here, "..", "examples", "elk-partitions-demo.kaavando.json");
 
 function boxOf(svg, id) {
   const escaped = id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -58,7 +58,7 @@ test("every partition-tagged element ends up inside its own partition's box, nev
   }
 });
 
-test("an element with no partition keeps its normal Kaavandinho-resolved position", async () => {
+test("an element with no partition keeps its normal kaavando-dsl-architecture-resolved position", async () => {
   const doc = JSON.parse(readFileSync(FIXTURE, "utf8"));
   const resolved = resolveDocument(doc);
   const svg = serialize(await renderElkPartitionedComparisonDiagram(resolved));
@@ -94,7 +94,7 @@ test("every connection, including the one crossing partitions, avoids unrelated 
 
 test("resolveDocument rejects overlapping partitions", () => {
   const doc = {
-    language: "kaavandinho", version: 1, canvas: { width: 400, height: 400 },
+    dialect: "kaavando-dsl-architecture", dialectVersion: "1.0", canvas: { width: 400, height: 400 },
     area: { columns: ["1fr"], rows: ["1fr"], map: [["root"]], areas: { root: { content: { layout: "grid", grid: { columns: 1, rows: 1 }, elements: [] } } } },
     partitions: [
       { id: "a", box: { x: 0, y: 0, width: 200, height: 400 } },
@@ -106,7 +106,7 @@ test("resolveDocument rejects overlapping partitions", () => {
 
 test("resolveDocument rejects an element tagged with an undeclared partition", () => {
   const doc = {
-    language: "kaavandinho", version: 1, canvas: { width: 400, height: 400 },
+    dialect: "kaavando-dsl-architecture", dialectVersion: "1.0", canvas: { width: 400, height: 400 },
     area: {
       columns: ["1fr"], rows: ["1fr"], map: [["root"]],
       areas: { root: { content: { layout: "grid", grid: { columns: 1, rows: 1 }, elements: [

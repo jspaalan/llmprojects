@@ -1,5 +1,5 @@
 // Flat, no-hierarchy alternative layout+routing via elkjs, purely for
-// side-by-side visual comparison against Kaavandinho's own area-based
+// side-by-side visual comparison against kaavando-dsl-architecture's own area-based
 // layout + libavoid routing (see docs/ROUTING.md). Unlike avoidRouting.js,
 // this does NOT keep element positions fixed - ELK's layered algorithm
 // decides them freely, exactly the behavior that ruled ELK out for our
@@ -22,16 +22,16 @@
 // file:// module-loading CORS restriction, so this works in the standalone
 // build too, unlike libavoid.
 // ELK's own defaults (node-node spacing ~20, disconnected-component spacing
-// larger still) produce a canvas far bigger than Kaavandinho's own for the
+// larger still) produce a canvas far bigger than kaavando-dsl-architecture's own for the
 // same content - found by measuring, not guessing: a real 133-node import
-// came out ~4004x2059 from libavoid/Kaavandinho vs ~7036x4707 from ELK's
+// came out ~4004x2059 from libavoid/kaavando-dsl-architecture vs ~7036x4707 from ELK's
 // hierarchical mode (roughly 4x the area). Combined with the demo page's
 // `.diagram svg { width: 100% }` (so a diagram fills the viewport rather
 // than showing at 1 unit = 1px), a 4x-larger canvas renders at roughly half
 // the linear scale - text and small boxes become illegible without zooming
 // in, even though the underlying grouping is correct. Tightening spacing
 // doesn't reach parity (ELK still auto-arranges more generously than
-// Kaavandinho's manually-authored geometry does), but narrows the gap
+// kaavando-dsl-architecture's manually-authored geometry does), but narrows the gap
 // enough to make the comparison usable at a glance.
 import type { ELK, ElkNode, ElkExtendedEdge, ElkPoint, LayoutOptions } from "elkjs";
 
@@ -118,7 +118,7 @@ export async function layoutWithElk({ elements, connections }: LayoutWithElkArgs
 // so cross-area edges get routed in the same pass rather than silently
 // losing their sections - confirmed necessary by direct experiment, not
 // assumed). Unlike layoutWithElk, area *sizes* are still ELK's to decide
-// (grown to fit their content), not fixed to Kaavandinho's own geometry -
+// (grown to fit their content), not fixed to kaavando-dsl-architecture's own geometry -
 // this answers "if ELK modeled our areas as compound nodes, would its own
 // hierarchy support arrange them sensibly", not "can ELK fit our exact
 // boxes".
@@ -218,7 +218,7 @@ export async function layoutWithElkHierarchy({ areaTree, elementsByArea, connect
 // A third comparison mode, testing a deliberately different relaxation of
 // the stability contract (see docs/SPEC.md §12 "Partitions" and docs/
 // ROADMAP.md's "Partitioned ELK experiment"): instead of asking ELK to
-// respect Kaavandinho's exact node positions (which it can't - see
+// respect kaavando-dsl-architecture's exact node positions (which it can't - see
 // layoutWithElk/layoutWithElkHierarchy), or asking it to respect area
 // *nesting* and sibling *order* (which its hierarchy support doesn't carry
 // a signal for either - see the "sibling order" finding in docs/
@@ -241,7 +241,7 @@ export async function layoutWithElkHierarchy({ areaTree, elementsByArea, connect
 // ELK itself has to solve - sidesteps the "hard 2D placement constraint"
 // problem entirely (a real ELK fork, per docs/ROADMAP.md's fork
 // evaluation, would be needed to make ELK enforce this itself).
-// Untagged elements are left at their Kaavandinho-resolved position
+// Untagged elements are left at their kaavando-dsl-architecture-resolved position
 // unchanged, since there is no partition to give ELK freedom within.
 // Connections are NOT routed by ELK at all here - every connection, intra-
 // or cross-partition, goes through the same avoidRouting.js/libavoid pass
@@ -286,7 +286,7 @@ export async function layoutWithElkPartitions({ partitions, elementsByPartition,
     const naturalHeight = Math.max(result.height || 0, ...children.map(c => (c.y ?? 0) + (c.height ?? 0)));
     // Fit, don't crop: ELK's natural layout for a handful of small nodes is
     // usually far smaller than the partition's authored box (built for
-    // Kaavandinho's own, more spacious grid arithmetic), so scaling UP
+    // kaavando-dsl-architecture's own, more spacious grid arithmetic), so scaling UP
     // uniformly (never down, never distorting aspect ratio - stretching
     // would make node rectangles look wrong) centres the result inside the
     // available space instead of leaving it stranded in a corner. Genuine

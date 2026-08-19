@@ -67,11 +67,11 @@ changes, both already landed in `src/`, not specific to the bundler itself:
 `tools/build-bundle.js` is a deliberate copy of `jsviz/tools/build-bundle.js`'s core
 algorithm (walk the static `import`/`export` graph, wrap each module in its own closure,
 rewrite relative-import specifiers to `__require()` calls against that closure map) —
-not a shared package between the two repos (hard constraint #15: no premature
+not a shared package between the two packages (hard constraint #15: no premature
 cross-package tooling abstraction for a ~100-line, dependency-free script). Trimmed of
-that file's jsviz-specific `libavoid-js`/`elkjs` import-map machinery, since
+that file's `jsviz/`-specific `libavoid-js`/`elkjs` import-map machinery, since
 era-dataflow's browser entry has no bare npm imports to work around — and extended with
-one thing jsviz's version doesn't need: inlining `kaavando-components/text-layout.ts`'s
+one thing `jsviz/tools/build-bundle.js` doesn't need: inlining `kaavando-components/text-layout.ts`'s
 `import metricsData from "./fonts/inter/metrics.json" with { type: "json" }` as a
 literal at build time (a default JSON import, a different shape than the named
 `import { a, b } from "./x.ts"` the rest of the bundler handles).

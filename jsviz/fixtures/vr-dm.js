@@ -10,8 +10,8 @@ const outline = (id, c, r, w, h, label) => ({ id, kind: "outline", label, positi
 
 function baseDoc() {
   return {
-    language: "kaavandinho",
-    version: 1,
+    dialect: "kaavando-dsl-architecture",
+    dialectVersion: "1.0",
     title: "DM architecture",
     canvas: { width: 1500, height: 850 },
     area: {

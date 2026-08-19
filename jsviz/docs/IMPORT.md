@@ -1,7 +1,7 @@
-# Importing draw.io / LeanIX diagrams into Kaavandinho
+# Importing draw.io / LeanIX diagrams into kaavando-dsl-architecture
 
 `kaavando import file.xml` (CLI) and the upload control in the browser demo
-convert an existing free-draw diagram into a Kaavandinho v1 document, which
+convert an existing free-draw diagram into a kaavando-dsl-architecture v1 document, which
 is then rendered exactly like a hand-authored one.
 
 ## Input format
@@ -16,9 +16,9 @@ compressed (base64 + deflate) blob — export/save as uncompressed XML first
 
 ## The core problem this solves
 
-A draw.io box has a free pixel position. A Kaavandinho area requires an
+A draw.io box has a free pixel position. A kaavando-dsl-architecture area requires an
 explicit, non-overlapping grid (`SPEC.md`'s stability contract: geometry is
-author-exact, never algorithmically inferred). `src/importers/toKaavandinho.js`
+author-exact, never algorithmically inferred). `src/importers/toArchitectureDsl.js`
 bridges this with **coordinate compression**, recursively:
 
 1. At each containment level (starting at the canvas root), collect the
@@ -39,7 +39,7 @@ bridges this with **coordinate compression**, recursively:
    area.
 5. Every level also **measures**, bottom-up: a draw.io box is sized around
    *its own* word-wrapped rendering, which the source XML never records as
-   explicit line breaks, so a label needing 3 lines at Kaavandinho's font can
+   explicit line breaks, so a label needing 3 lines at kaavando-dsl-architecture's font can
    easily need more height than the original box had. Each level's row(s)
    grow to fit the tallest thing placed in them — using the same wrap
    estimate the renderer itself uses (`src/textMetrics.js`), so the two never
@@ -51,7 +51,7 @@ bridges this with **coordinate compression**, recursively:
 
 This guarantees every drawio node ends up somewhere in the output — the
 nested area tree or the overlay layer — never silently dropped. It does
-**not** guarantee pixel-identical output: Kaavandinho's grid-based
+**not** guarantee pixel-identical output: kaavando-dsl-architecture's grid-based
 expressiveness trades a little visual fidelity for structural stability, by
 explicit design decision (small differences are acceptable; losing content
 is not).
@@ -97,13 +97,13 @@ limitation, not a bug to chase.
 
 ## Known fidelity limitations
 
-- **Kind mapping is coarse**: every leaf box becomes a Kaavandinho `node`,
+- **Kind mapping is coarse**: every leaf box becomes a kaavando-dsl-architecture `node`,
   except draw.io's borderless "text" annotation cells, which become
-  Kaavandinho's native `text` kind (SPEC.md §4 — no box, ever; left-aligned
+  kaavando-dsl-architecture's native `text` kind (SPEC.md §4 — no box, ever; left-aligned
   by default) so they read as plain captions rather than cards. Every
   container becomes `container` (or `outline` if dashed). Other draw.io
   shape types (hexagon, cylinder, cloud, ER entities, callouts, ...) are not
-  mapped to distinct Kaavandinho visuals yet — they still render as a plain
+  mapped to distinct kaavando-dsl-architecture visuals yet — they still render as a plain
   `node`/`container` card.
 - **Row height grows to fit wrapped text, column width does not.** Each
   area's row(s) grow (see step 5 above) so a multi-line wrapped label has
@@ -119,16 +119,16 @@ limitation, not a bug to chase.
   of the same diagram is a good source for spotting *content* gaps (a kind
   mis-mapped, a node dropped) by comparing structurally, but comparing it
   pixel-for-pixel against Kaavando's SVG output isn't meaningful: the two
-  use fundamentally different layout models (free canvas vs. Kaavandinho's
+  use fundamentally different layout models (free canvas vs. kaavando-dsl-architecture's
   grid-based areas), so large geometric differences are expected and are
   not, by themselves, evidence of a bug.
 
 ## Usage
 
 ```bash
-kaavando import diagram.xml -o diagram.kaavandinho.json
-kaavando validate diagram.kaavandinho.json
-kaavando render diagram.kaavandinho.json -o diagram.svg
+kaavando import diagram.xml -o diagram.kaavando.json
+kaavando validate diagram.kaavando.json
+kaavando render diagram.kaavando.json -o diagram.svg
 ```
 
 Or via the browser demo (`index.html`): use the "Import a draw.io / LeanIX

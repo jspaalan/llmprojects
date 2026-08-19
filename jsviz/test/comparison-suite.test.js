@@ -14,8 +14,8 @@ import { renderResolvedDiagram, renderElkHierarchyComparisonDiagram } from "../s
 import { serialize } from "../src/vdom.ts";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const FIXTURE_01 = path.join(here, "..", "examples", "comparison-suite", "01-quadrant-no-connections.kaavandinho.json");
-const FIXTURE_02 = path.join(here, "..", "examples", "comparison-suite", "02-quadrant-deep-nesting.kaavandinho.json");
+const FIXTURE_01 = path.join(here, "..", "examples", "comparison-suite", "01-quadrant-no-connections.kaavando.json");
+const FIXTURE_02 = path.join(here, "..", "examples", "comparison-suite", "02-quadrant-deep-nesting.kaavando.json");
 
 function load(file) {
   return JSON.parse(readFileSync(file, "utf8"));
@@ -53,7 +53,7 @@ function assertQuadrantArrangement(boxes) {
   assert.ok(below(boxes.d, boxes.b), "Area 4 (bottom-right) must be below Area 2 (top-right)");
 }
 
-test("comparison suite 01: Kaavandinho + libavoid reproduces the intended quadrant arrangement", async () => {
+test("comparison suite 01: kaavando-dsl-architecture + libavoid reproduces the intended quadrant arrangement", async () => {
   const resolved = resolveDocument(load(FIXTURE_01));
   const svg = serialize(await renderResolvedDiagram(resolved));
   assertQuadrantArrangement({
@@ -86,7 +86,7 @@ test("comparison suite 01: ELK hierarchical comparison does NOT (yet) preserve t
   });
 });
 
-test("comparison suite 02: Kaavandinho + libavoid reproduces the intended quadrant arrangement even when expressed as deep binary nesting", async () => {
+test("comparison suite 02: kaavando-dsl-architecture + libavoid reproduces the intended quadrant arrangement even when expressed as deep binary nesting", async () => {
   const resolved = resolveDocument(load(FIXTURE_02));
   const svg = serialize(await renderResolvedDiagram(resolved));
   assertQuadrantArrangement({
@@ -100,7 +100,7 @@ test("comparison suite 02: Kaavandinho + libavoid reproduces the intended quadra
 
 // Fixture 02 tests a specific hypothesis: since ELK's hierarchical mode has
 // no signal for sibling *order* (see the suite-01 test above), can the same
-// arrangement be recovered purely within Kaavandinho's own language, by
+// arrangement be recovered purely within kaavando-dsl-architecture's own language, by
 // expressing the quadrant as nothing but a series of 2-child splits (every
 // area/sub-area has exactly one map row or one map column) instead of one
 // flat 2x2 map? A 2-child split only has "first" and "second" - no room for

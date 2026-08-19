@@ -1,6 +1,6 @@
 {
-  "language": "kaavandinho",
-  "version": 1,
+  "dialect": "kaavando-dsl-architecture",
+  "dialectVersion": "1.0",
   "title": "Comparison suite 02: same quadrant, expressed as pure binary nesting",
   "canvas": { "width": 900, "height": 600 },
   "area": {

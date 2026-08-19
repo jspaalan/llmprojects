@@ -6,8 +6,8 @@ const leaf = (elements = []) => ({ content: { layout: "grid", grid: { columns: 2
 const node = (id, c = 0, r = 0) => ({ id, kind: "node", label: id, position: { c, r, w: 1, h: 1 } });
 
 const doc = () => ({
-  language: "kaavandinho",
-  version: 1,
+  dialect: "kaavando-dsl-architecture",
+  dialectVersion: "1.0",
   canvas: { width: 1000, height: 600 },
   area: {
     columns: ["200", "5fr", "3fr"],

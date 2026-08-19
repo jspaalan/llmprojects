@@ -1,6 +1,6 @@
 // Automatic connection anchoring (v1, replacing the earlier author-declared
 // port model - see docs/SPEC.md's note on anchors and docs/ROADMAP.md's
-// "Partitioned ELK experiment"). Kaavandinho no longer lets a document
+// "Partitioned ELK experiment"). kaavando-dsl-architecture no longer lets a document
 // declare which side of a box, or which of several slots on a side, a
 // connection attaches to - a connection just names two element/frame ids,
 // and the renderer/router always picks a sensible attachment point on its

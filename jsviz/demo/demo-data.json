@@ -13,8 +13,8 @@
               "title": "Fits on one line",
               "description": "A short label narrower than its box's wrap width: src/textMetrics.ts's wrapLines() returns it as a single line, unchanged.",
               "doc": {
-                "language": "kaavandinho",
-                "version": 1,
+                "dialect": "kaavando-dsl-architecture",
+                "dialectVersion": "1.0",
                 "title": "Text: fits on one line",
                 "canvas": {
                   "width": 380,
@@ -50,8 +50,8 @@
               "title": "Wraps to multiple lines",
               "description": "A longer label in a narrower box: wrapLines() greedily packs words per line up to the box's estimated character budget, wrapping onto as many lines as needed.",
               "doc": {
-                "language": "kaavandinho",
-                "version": 1,
+                "dialect": "kaavando-dsl-architecture",
+                "dialectVersion": "1.0",
                 "title": "Text: wraps to multiple lines",
                 "canvas": {
                   "width": 380,
@@ -87,8 +87,8 @@
               "title": "Explicit multi-paragraph text",
               "description": "A label containing its own newlines is treated as separate paragraphs, each wrapped independently (wrapLines() splits on \\n before wrapping each paragraph).",
               "doc": {
-                "language": "kaavandinho",
-                "version": 1,
+                "dialect": "kaavando-dsl-architecture",
+                "dialectVersion": "1.0",
                 "title": "Text: explicit paragraphs",
                 "canvas": {
                   "width": 380,
@@ -124,8 +124,8 @@
               "title": "Custom font size and centered alignment",
               "description": "style.fontSize and style.labelAlign override the kind's defaults (text defaults to left-aligned, unlike node/container/outline/shape).",
               "doc": {
-                "language": "kaavandinho",
-                "version": 1,
+                "dialect": "kaavando-dsl-architecture",
+                "dialectVersion": "1.0",
                 "title": "Text: custom style",
                 "canvas": {
                   "width": 380,
@@ -172,8 +172,8 @@
               "title": "Basic node",
               "description": "A plain node: rounded rect, centered label, default fill/stroke.",
               "doc": {
-                "language": "kaavandinho",
-                "version": 1,
+                "dialect": "kaavando-dsl-architecture",
+                "dialectVersion": "1.0",
                 "title": "Node: basic",
                 "canvas": {
                   "width": 260,
@@ -208,8 +208,8 @@
               "title": "Node with icon",
               "description": "element.icon draws a small accent-colored square with an up-to-6-character abbreviation, above the label.",
               "doc": {
-                "language": "kaavandinho",
-                "version": 1,
+                "dialect": "kaavando-dsl-architecture",
+                "dialectVersion": "1.0",
                 "title": "Node: icon",
                 "canvas": {
                   "width": 260,
@@ -245,8 +245,8 @@
               "title": "Node with custom style",
               "description": "style.fill / style.stroke / style.strokeWidth / style.radius override the kind's own defaults.",
               "doc": {
-                "language": "kaavandinho",
-                "version": 1,
+                "dialect": "kaavando-dsl-architecture",
+                "dialectVersion": "1.0",
                 "title": "Node: custom style",
                 "canvas": {
                   "width": 260,
@@ -287,8 +287,8 @@
               "title": "Node with watermark",
               "description": "style.watermark stamps large, low-opacity background text across the box - useful for status like DRAFT or DEPRECATED.",
               "doc": {
-                "language": "kaavandinho",
-                "version": 1,
+                "dialect": "kaavando-dsl-architecture",
+                "dialectVersion": "1.0",
                 "title": "Node: watermark",
                 "canvas": {
                   "width": 260,
@@ -333,8 +333,8 @@
               "title": "Shape",
               "description": "kind:\"shape\" is visually close to a node (a filled, stroked rounded rect) but is meant for non-node concepts like a cache or a queue, and defaults to a slightly darker fill.",
               "doc": {
-                "language": "kaavandinho",
-                "version": 1,
+                "dialect": "kaavando-dsl-architecture",
+                "dialectVersion": "1.0",
                 "title": "Shape",
                 "canvas": {
                   "width": 260,
@@ -369,8 +369,8 @@
               "title": "Outline (dashed frame)",
               "description": "kind:\"outline\" draws a dashed border by default - a boundary marker around a region rather than a solid box.",
               "doc": {
-                "language": "kaavandinho",
-                "version": 1,
+                "dialect": "kaavando-dsl-architecture",
+                "dialectVersion": "1.0",
                 "title": "Outline",
                 "canvas": {
                   "width": 260,
@@ -405,8 +405,8 @@
               "title": "Container with a title bar and nested content",
               "description": "An area's own frame (not a leaf element) can be kind:\"container\": it draws a title bar, and its content grid sits below that bar automatically.",
               "doc": {
-                "language": "kaavandinho",
-                "version": 1,
+                "dialect": "kaavando-dsl-architecture",
+                "dialectVersion": "1.0",
                 "title": "Container with nested content",
                 "canvas": {
                   "width": 340,
@@ -464,8 +464,8 @@
               "title": "Corner badge on a node",
               "description": "An overlay badge names a target element and a corner (top-left/top-right/bottom-left/bottom-right) plus a canvas-px offset; it's drawn after the area tree, on top of everything.",
               "doc": {
-                "language": "kaavandinho",
-                "version": 1,
+                "dialect": "kaavando-dsl-architecture",
+                "dialectVersion": "1.0",
                 "title": "Badge",
                 "canvas": {
                   "width": 300,
@@ -530,8 +530,8 @@
               "title": "Straight connection",
               "description": "A connection just names two element ids; the renderer picks the attachment side/point on each box itself.",
               "doc": {
-                "language": "kaavandinho",
-                "version": 1,
+                "dialect": "kaavando-dsl-architecture",
+                "dialectVersion": "1.0",
                 "title": "Connections: straight",
                 "canvas": {
                   "width": 320,
@@ -589,8 +589,8 @@
               "title": "Branching (one source, several targets)",
               "description": "Multiple connections can share an endpoint; each is routed independently.",
               "doc": {
-                "language": "kaavandinho",
-                "version": 1,
+                "dialect": "kaavando-dsl-architecture",
+                "dialectVersion": "1.0",
                 "title": "Connections: branching",
                 "canvas": {
                   "width": 340,
@@ -688,8 +688,8 @@
               "title": "Crossing connections",
               "description": "Two connections whose natural straight lines would cross: src/avoidRouting.ts routes around the obstacle instead of drawing through it.",
               "doc": {
-                "language": "kaavandinho",
-                "version": 1,
+                "dialect": "kaavando-dsl-architecture",
+                "dialectVersion": "1.0",
                 "title": "Connections: crossing",
                 "canvas": {
                   "width": 320,
@@ -788,10 +788,10 @@
           "cases": [
             {
               "title": "Comparison suite 01",
-              "description": "Kaavandinho + libavoid reproduces the intended left-side-strip + 2x2-quadrant arrangement exactly as authored. ELK's hierarchical comparison mode does NOT (yet) preserve it: ELK is only told about containment, never about sibling area order - see test/comparison-suite.test.js and docs/ROADMAP.md.",
+              "description": "kaavando-dsl-architecture + libavoid reproduces the intended left-side-strip + 2x2-quadrant arrangement exactly as authored. ELK's hierarchical comparison mode does NOT (yet) preserve it: ELK is only told about containment, never about sibling area order - see test/comparison-suite.test.js and docs/ROADMAP.md.",
               "doc": {
-                "language": "kaavandinho",
-                "version": 1,
+                "dialect": "kaavando-dsl-architecture",
+                "dialectVersion": "1.0",
                 "title": "Comparison suite 01: quadrant nested areas, no connections",
                 "canvas": {
                   "width": 900,
@@ -1099,10 +1099,10 @@
           "cases": [
             {
               "title": "Comparison suite 02",
-              "description": "The same quadrant arrangement, expressed as deep binary nesting instead of a single 2x2 map. Kaavandinho + libavoid still reproduces it exactly. ELK's hierarchical mode preserves left/right order via the nesting, but still not top/bottom order - see test/comparison-suite.test.js.",
+              "description": "The same quadrant arrangement, expressed as deep binary nesting instead of a single 2x2 map. kaavando-dsl-architecture + libavoid still reproduces it exactly. ELK's hierarchical mode preserves left/right order via the nesting, but still not top/bottom order - see test/comparison-suite.test.js.",
               "doc": {
-                "language": "kaavandinho",
-                "version": 1,
+                "dialect": "kaavando-dsl-architecture",
+                "dialectVersion": "1.0",
                 "title": "Comparison suite 02: same quadrant, expressed as pure binary nesting",
                 "canvas": {
                   "width": 900,
@@ -1471,8 +1471,8 @@
               "title": "Canonical entity chain",
               "description": "A routing-quality regression fixture (see the doc's own _debug note): a chain of connections libavoid must route cleanly around each other's boxes.",
               "doc": {
-                "language": "kaavandinho",
-                "version": 1,
+                "dialect": "kaavando-dsl-architecture",
+                "dialectVersion": "1.0",
                 "_debug": {
                   "revision": "2026-08-11",
                   "note": "canonical-chain routing regression fixture"
@@ -1731,8 +1731,8 @@
               "title": "Partitioned layout comparison",
               "description": "Elements tagged with a top-level partition may be moved anywhere inside that partition's rectangle by ELK's experimental partitioned comparison mode, instead of staying exactly where authored - see docs/SPEC.md §12 and docs/AUTHORING.md.",
               "doc": {
-                "language": "kaavandinho",
-                "version": 1,
+                "dialect": "kaavando-dsl-architecture",
+                "dialectVersion": "1.0",
                 "_debug": {
                   "revision": "2026-08-11",
                   "note": "ELK-partitioned comparison mode fixture"
@@ -2040,13 +2040,13 @@
               "title": "AWS reference architecture",
               "description": "The largest, most complex example in the repo (see AGENTS.md's own lesson: real rendering bugs only surfaced once this was rendered and visually inspected). All four layout engines side by side.",
               "doc": {
-                "language": "kaavandinho",
-                "version": 1,
+                "dialect": "kaavando-dsl-architecture",
+                "dialectVersion": "1.0",
                 "_debug": {
                   "revision": "2026-08-11",
                   "note": "primary manual-testing fixture for routing quality (sliding anchors, buffer clearance, corridor widening, track assignment, corner margin) - if this note is stale, hard-refresh/reopen the file, don't trust the cached page"
                 },
-                "title": "AWS reference architecture (Kaavandinho complex-data test)",
+                "title": "AWS reference architecture (kaavando-dsl-architecture complex-data test)",
                 "canvas": {
                   "width": 1600,
                   "height": 1000
@@ -2910,7 +2910,7 @@
         {
           "id": "era-dataflow",
           "title": "era-dataflow",
-          "intro": "A dialect-catalog dialect (../../dialect-catalog/dialects/era-dataflow/), not Kaavandinho: a left-to-right sequence of time-period 'eras', each an alternating-background column showing a System/HumanRole graph connected by labeled MessageType flow arrows. A node is never separately declared - it's implied by appearing as some flow's from/to (CONTRACT.md invariant 3). v0.2 adds opt-in cross-era row alignment (track), a second text line (sublabel), and a status treatment. v0.3 (from real external usage feedback) adds left-aligned 1:1 flow arrows, a flow.trigger line, and numbered reference badges. v0.4 makes color a genuine status channel (grey=unchanged, green=new, red=changed, dashed=retired) driving fill directly, extended to flows too - kind (system/humanRole) lost its own color as a result. v0.5 adds nodes[id].stereotype, a UML-style '<<...>>' text line, as a text-based way to say what kind a node is now that color means status instead. v0.6 splits flow.status's \"new\" out of \"changed\", matching a node's own vocabulary. v0.7 adds an opt-in legend band explaining the status palette.",
+          "intro": "A dialect-catalog dialect (../../dialect-catalog/dialects/era-dataflow/), not kaavando-dsl-architecture: a left-to-right sequence of time-period 'eras', each an alternating-background column showing a System/HumanRole graph connected by labeled MessageType flow arrows. A node is never separately declared - it's implied by appearing as some flow's from/to (CONTRACT.md invariant 3). v0.2 adds opt-in cross-era row alignment (track), a second text line (sublabel), and a status treatment. v0.3 (from real external usage feedback) adds left-aligned 1:1 flow arrows, a flow.trigger line, and numbered reference badges. v0.4 makes color a genuine status channel (grey=unchanged, green=new, red=changed, dashed=retired) driving fill directly, extended to flows too - kind (system/humanRole) lost its own color as a result. v0.5 adds nodes[id].stereotype, a UML-style '<<...>>' text line, as a text-based way to say what kind a node is now that color means status instead. v0.6 splits flow.status's \"new\" out of \"changed\", matching a node's own vocabulary. v0.7 adds an opt-in legend band explaining the status palette.",
           "cases": [
             {
               "title": "Vallu migration path",

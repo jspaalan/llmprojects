@@ -1,19 +1,22 @@
-# Kaavandinho v1 — Nested Areas (DRAFT)
+# kaavando-dsl-architecture v1 — Nested Areas (DRAFT)
 
-Naming (decided 2026-08-06): **Kaavando** is the tool/library suite as a
-whole (the counterpart of Graphviz or Mermaid). **Kaavandinho** ("little
-Kaavando") is the diagram-as-code language itself (the counterpart of DOT,
-or HCL for Terraform). The root is Finnish *kaava* — both "diagram" and
-"zoning plan", the latter being exactly our mechanism: partitioning land
-into named areas and building inside them.
+Naming (decided 2026-08-06, revised 2026-08-19): **Kaavando** is the umbrella brand for the
+whole tool/publisher (the counterpart of Graphviz or Mermaid, not just one language they
+happen to ship). **`kaavando-dsl-architecture`** is this particular language's own dialect
+id — the nested-areas diagram-as-code language, one peer dialect among the growing catalog
+Kaavando supports (the counterpart of DOT, or HCL for Terraform), no longer carrying its own
+separate proper noun ("Kaavandinho") the way it originally did. The root of "Kaavando" itself
+is Finnish *kaava* — both "diagram" and "zoning plan", the latter being exactly this
+language's own mechanism: partitioning land into named areas and building inside them. When
+context alone doesn't make which dialect is meant clear, the long form `kaavando-dsl-
+architecture` disambiguates it from any other Kaavando dialect (e.g. `kaavando-dsl-era-
+dataflow`, in `dialect-catalog/`).
 
-The file naming convention is **`.kaavandinho.json`** (a Kaavandinho JSON
-document): `architecture.kaavandinho.json`, `aws-reference.kaavandinho.json`,
-`landing-zone.kaavandinho.json`. Keeping `.json` as the real extension means
-GitHub, editors, bundlers and servers treat the files correctly with zero
-configuration, while the full word `kaavandinho` in the name stays unique,
-searchable and unambiguous. (A bare `.kava` extension was considered and
-dropped: it clashes on GitHub.)
+The file naming convention is **`.kaavando.json`** (a Kaavando-branded content document,
+`"dialect"`/`"dialectVersion"` inside identifying which one): `architecture.kaavando.json`,
+`aws-reference.kaavando.json`, `landing-zone.kaavando.json`. Keeping `.json` as the real
+extension means GitHub, editors, bundlers and servers treat the files correctly with zero
+configuration. (A bare `.kava` extension was considered and dropped: it clashes on GitHub.)
 
 Status: draft for discussion. Terminology decided 2026-08-06: the mechanism is
 called **nested areas**; the JSON key is `areas`.
@@ -231,7 +234,7 @@ Frame ids share the same global uniqueness space as element ids.
 
 ```jsonc
 {
-  "language": "kaavandinho",
+  "dialect": "kaavando-dsl-architecture",
   "version": 1,
   "title": "…",
   "canvas": { "width": 1600, "height": 900 },

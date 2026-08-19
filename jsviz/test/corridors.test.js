@@ -197,7 +197,7 @@ test("assignCorridorTracks keeps tracks near where the connections actually are,
 });
 
 // Two corridors sharing one axis with a THIRD area sitting directly between
-// them (mirrors examples/aws-reference.kaavandinho.json's az1|elb and
+// them (mirrors examples/aws-reference.kaavando.json's az1|elb and
 // az2|elb corridors flanking the elb column) - found as a real bug: applying
 // insertions sequentially against already-shifted coordinates let the first
 // insertion push the middle area's far edge past the second cut, wrongly

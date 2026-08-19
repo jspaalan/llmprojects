@@ -88,7 +88,7 @@ test("a destination with no obstacles blocking a direct approach still arrives p
 test("the destination approach stub stays clear of a tightly-packed neighbour (regression: 16px once exactly matched a real grid gap)", async () => {
   // Regression for a real bug: the destination stub distance originally
   // matched src/router.js's STUB (16px), which happened to exactly equal
-  // examples/aws-reference.kaavandinho.json's own leaf-grid element gap -
+  // examples/aws-reference.kaavando.json's own leaf-grid element gap -
   // the stub landed exactly on a neighbouring element's edge and forced a
   // real crossing. Three same-row boxes with a 16px gap, exactly
   // reproducing that geometry.
@@ -109,7 +109,7 @@ test("the destination approach stub stays clear of a tightly-packed neighbour (r
 
 test("two connections sharing one undeclared port slot don't corrupt each other's route", async () => {
   // Regression for a real bug found via examples/aws-reference.
-  // kaavandinho.json: when a side has no declared port count (the default,
+  // kaavando.json: when a side has no declared port count (the default,
   // one shared midpoint slot), every connection through that side used to
   // get its OWN ShapeConnectionPin at the identical coincident position -
   // avoidRouting.ts's earlier fix for a *different* bug (pins are
@@ -179,7 +179,7 @@ test("frames (excluded from obstacleIds) don't block routing through their own b
 
 test("a strict entry direction on the destination can force a wildly non-minimal loop even with nothing in the way", async () => {
   // Regression for a real bug found via examples/routing-canonical-chain.
-  // kaavandinho.json: two closely-stacked, unrelated-in-between shapes,
+  // kaavando.json: two closely-stacked, unrelated-in-between shapes,
   // both ends direction-constrained (source "bottom", destination "top").
   // Before the fix, this came back as an 8-point loop swinging out past
   // both shapes' own left/right edges and back up past the SOURCE shape's
@@ -206,12 +206,12 @@ test("a strict entry direction on the destination can force a wildly non-minimal
   assert.ok(points.length <= 4, `expected a near-direct route, got a ${points.length}-point detour: ${JSON.stringify(points)}`);
 });
 
-test("real complex diagram: no connection cuts through an unrelated element (examples/aws-reference.kaavandinho.json)", async () => {
-  await assertNoCrossings(path.join(here, "..", "examples", "aws-reference.kaavandinho.json"));
+test("real complex diagram: no connection cuts through an unrelated element (examples/aws-reference.kaavando.json)", async () => {
+  await assertNoCrossings(path.join(here, "..", "examples", "aws-reference.kaavando.json"));
 });
 
-test("real complex diagram: no connection cuts through an unrelated element (examples/routing-canonical-chain.kaavandinho.json)", async () => {
-  await assertNoCrossings(path.join(here, "..", "examples", "routing-canonical-chain.kaavandinho.json"));
+test("real complex diagram: no connection cuts through an unrelated element (examples/routing-canonical-chain.kaavando.json)", async () => {
+  await assertNoCrossings(path.join(here, "..", "examples", "routing-canonical-chain.kaavando.json"));
 });
 
 // Regression: a box's corner is rounded (12px radius - the largest any kind
@@ -219,16 +219,16 @@ test("real complex diagram: no connection cuts through an unrelated element (exa
 // radius of a corner visibly clips the curve instead of meeting the flat
 // edge perpendicular to it - even though every route is orthogonal, a point
 // too close to a corner no longer reads as hitting a flat surface. Found on
-// examples/aws-reference.kaavandinho.json's full pipeline (widened
+// examples/aws-reference.kaavando.json's full pipeline (widened
 // corridors + track checkpoints + nudging, exactly what renderResolvedDiagram
 // actually does - the simpler assertNoCrossings pipeline above doesn't
 // exercise any of those): nudging (enabled so unrelated overlapping
 // connections stay visually distinguishable, see docs/ROUTING.md) shifted a
 // connector's final attachment point a couple of px closer to its corner
 // than src/ports.ts's autoAnchor had placed it, inside the 12px radius.
-test("real complex diagram: no connection lands within a corner's rounding radius (examples/aws-reference.kaavandinho.json)", async () => {
+test("real complex diagram: no connection lands within a corner's rounding radius (examples/aws-reference.kaavando.json)", async () => {
   const CORNER_RADIUS = 12;
-  const resolved = widenCorridors(resolveDocument(JSON.parse(readFileSync(path.join(here, "..", "examples", "aws-reference.kaavandinho.json"), "utf8"))));
+  const resolved = widenCorridors(resolveDocument(JSON.parse(readFileSync(path.join(here, "..", "examples", "aws-reference.kaavando.json"), "utf8"))));
   const boxes = new Map(resolved.boxes);
   const frameIds = new Set(resolved.frames.map(f => f.id));
   const badgeIds = new Set(resolved.overlays.flatMap(o => o.elements || []).filter(el => el.kind === "badge").map(el => el.id));

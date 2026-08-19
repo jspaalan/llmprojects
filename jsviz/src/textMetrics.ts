@@ -1,5 +1,5 @@
 // Shared between renderer.js (which wraps a label to a box's width when
-// drawing) and importers/toKaavandinho.js (which needs to know, ahead of
+// drawing) and importers/toArchitectureDsl.js (which needs to know, ahead of
 // rendering, how many lines a label will wrap to in order to size a box
 // tall enough for them). The two must agree, or the importer would size
 // boxes for a wrap the renderer doesn't actually produce.

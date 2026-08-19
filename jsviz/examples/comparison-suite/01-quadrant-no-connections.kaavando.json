@@ -1,6 +1,6 @@
 {
-  "language": "kaavandinho",
-  "version": 1,
+  "dialect": "kaavando-dsl-architecture",
+  "dialectVersion": "1.0",
   "title": "Comparison suite 01: quadrant nested areas, no connections",
   "canvas": { "width": 900, "height": 600 },
   "area": {

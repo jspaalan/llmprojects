@@ -1,17 +1,17 @@
-# Authoring diagrams in Kaavandinho
+# Authoring diagrams in kaavando-dsl-architecture
 
 > **Purpose of this document**: this is the RAG-injectable guide that teaches
-> an LLM agent to write Kaavandinho diagram specifications. (Kaavandinho is
+> an LLM agent to write kaavando-dsl-architecture diagram specifications. (kaavando-dsl-architecture is
 > the diagram-as-code language of the Kaavando tool suite — as DOT is to
 > Graphviz.) It is written for
 > in-context consumption: self-contained, imperative, example-driven. Keep it
 > in lockstep with `SPEC.md` — every language change lands in both. (STUB:
 > content grows with the v1 implementation.)
 
-## What Kaavandinho is
+## What kaavando-dsl-architecture is
 
-Kaavandinho is a JSON diagram-as-code language for architecture diagrams,
-stored in `.kaavandinho.json` files (e.g. `architecture.kaavandinho.json`). You
+kaavando-dsl-architecture is a JSON diagram-as-code language for architecture diagrams,
+stored in `.kaavando.json` files (e.g. `architecture.kaavando.json`). You
 (the agent) define:
 
 1. **Nested areas** — the stable architecture of the picture: a recursive
@@ -38,7 +38,7 @@ stored in `.kaavandinho.json` files (e.g. `architecture.kaavandinho.json`). You
 
 ```json
 {
-  "language": "kaavandinho",
+  "dialect": "kaavando-dsl-architecture",
   "version": 1,
   "title": "Example",
   "canvas": { "width": 800, "height": 400 },

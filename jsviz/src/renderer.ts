@@ -116,7 +116,7 @@ export async function renderDiagram(model: Model): Promise<VNode> {
   ]);
 }
 
-// Renders a Kaavandinho v1 document resolved by areas.js. Overlay badge
+// Renders a kaavando-dsl-architecture v1 document resolved by areas.js. Overlay badge
 // offsets and connection waypoints are canvas px in v1 (see SPEC §6).
 export async function renderResolvedDiagram(rawResolved: ResolvedDocument): Promise<VNode> {
   // Widens the gap between two sibling areas when several connections need
@@ -171,7 +171,7 @@ export async function renderResolvedDiagram(rawResolved: ResolvedDocument): Prom
   ]);
 }
 
-// A full alternative rendering of a resolved Kaavandinho document using
+// A full alternative rendering of a resolved kaavando-dsl-architecture document using
 // elkjs for BOTH node placement and edge routing (see src/elkLayout.js),
 // ignoring the areas/frames entirely - a flat auto-layout comparison, not a
 // "same layout, different router" one. Exists purely so the tradeoff
@@ -205,7 +205,7 @@ export async function renderElkComparisonDiagram(resolved: ResolvedDocument): Pr
 
 interface AreaFrameInfo { label?: string; dashed?: boolean }
 
-// Reconstructs Kaavandinho's own area containment tree from a resolved
+// Reconstructs kaavando-dsl-architecture's own area containment tree from a resolved
 // document's flat maps, for feeding to ELK as nested compound nodes
 // (layoutWithElkHierarchy). areaBoxes keys are "/"-joined paths ("/" itself
 // for the root, "dm", "dm/modulith", ...) - exactly a parent/child tree
@@ -224,7 +224,7 @@ function buildAreaHierarchy(resolved: ResolvedDocument): { areaTree: AreaTree; e
     }
   }
 
-  // A coordinate-compression importer (toKaavandinho.js) produces many
+  // A coordinate-compression importer (toArchitectureDsl.js) produces many
   // purely structural, single-child "pass-through" areas with no frame of
   // their own - real drawio containers rarely nest to exactly one grid cell
   // per level, but our compression does. Modeling every one of those as its
@@ -301,16 +301,16 @@ export async function renderElkHierarchyComparisonDiagram(resolved: ResolvedDocu
 // ("Partitions") and docs/ROADMAP.md's "Partitioned ELK experiment": ELK
 // freely arranges the elements tagged with each flat, non-overlapping
 // `doc.partitions` rectangle (see layoutWithElkPartitions for the
-// mechanism), untagged elements keep their normal Kaavandinho position,
+// mechanism), untagged elements keep their normal kaavando-dsl-architecture position,
 // and libavoid - not ELK - routes every connection over the result. Falls
 // back to plain layoutWithElk-style behavior when the document declares no
 // partitions at all (every element is "unassigned", so this just re-draws
-// Kaavandinho's own resolved positions with libavoid routing - the
+// kaavando-dsl-architecture's own resolved positions with libavoid routing - the
 // degenerate case is intentionally identical to renderResolvedDiagram
 // minus the area frames, not an error).
 export async function renderElkPartitionedComparisonDiagram(rawResolved: ResolvedDocument): Promise<VNode> {
   // Same corridor-widening as renderResolvedDiagram (src/corridors.ts) -
-  // untagged elements keep their normal Kaavandinho position in this mode,
+  // untagged elements keep their normal kaavando-dsl-architecture position in this mode,
   // so the same cross-area-corridor crowding applies to them identically;
   // partition-tagged elements get overwritten by ELK below regardless, so
   // widening never fights with that separate, incompatible non-overlapping-
