@@ -163,6 +163,14 @@ function metaOf(era: Era, id: string): NodeMeta | undefined {
 // because validate-content.ts's acyclicity check guarantees no path
 // revisits a node, so recursion depth is bounded by the era's own node
 // count (<=20 flows worth of distinct ids).
+//
+// This function is otherwise fully dialect-agnostic (nodeIds/flows/floorFor
+// are already generic params - nothing here mentions eras or MessageTypes)
+// and is a named candidate for a future kaavando-components/algorithms/
+// tier, per ARCHITECTURE.md §3's "extract only on a proven second
+// consumer" rule - not moved there yet because era-dataflow is still its
+// only consumer. Move it once a second dialect genuinely needs DAG
+// layering, not before.
 function computeLayers(nodeIds: string[], flows: Flow[], floorFor: (id: string) => number): Map<string, number> {
   const predecessors = new Map<string, string[]>();
   for (const id of nodeIds) predecessors.set(id, []);

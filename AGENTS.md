@@ -1,5 +1,10 @@
 # Kaavando — agent notes
 
+Read `ARCHITECTURE.md` (repo root) first for system-wide architecture decisions - Kaavando/
+dialect/kaavando-components naming and boundaries, why component rendering isn't
+auto-delegated, the "extract only on a proven second consumer" rule. These notes below are
+narrower: implementation lessons specific to the `kaavando-dsl-architecture` package.
+
 These notes currently cover Kaavando's own `kaavando-dsl-architecture` package
 (diagrams-as-code with nested areas), on disk at `jsviz/` — a working directory
 name, not the project's own name (see `jsviz/docs/ROADMAP.md`). Project vision,
