@@ -33,6 +33,16 @@ main { max-width: none; margin: 0; padding: 0 2rem 3rem; }
 .diagram-pane .engine-label { font-size: .74rem; font-weight: 800; letter-spacing: .06em; color: #67e8f9; text-transform: uppercase; margin-bottom: .35rem; }
 .diagram-pane .diagram { min-height: 80px; }
 .diagram-pane .diagram svg { min-width: 0; }
+/* dialect-catalog dialects (era-dataflow, paired-partition-map, azure-
+   cloud-infrastructure, ...) render a self-contained SVG with no
+   assumption of a dark viewer background - some don't paint their own
+   full-canvas background at all, relying on "white" being the reader's
+   own default (the same assumption holds if the SVG is opened standalone
+   outside this demo). Force white here instead, overriding styles.css's
+   own dark ".diagram" background - kaavando-dsl-architecture's own
+   diagrams (no "diagram-self-contained" class, see app.js) keep the dark
+   treatment their own text colors are actually designed for. */
+.diagram-self-contained { background: #ffffff; border-color: #d8dee6; box-shadow: none; }
 .code-panel { margin-top: 1rem; max-height: 360px; overflow: auto; border: 1px solid #263c58; border-radius: .7rem; background: #060d18; padding: .85rem 1rem; font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; color: #a9bdd5; white-space: pre; }
 
 @media (max-width: 900px) {

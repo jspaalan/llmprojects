@@ -154,7 +154,18 @@ async function selectNode(node, button) {
       const pane = document.createElement("div");
       pane.className = "diagram-pane";
       const diagram = document.createElement("div");
-      diagram.className = "diagram";
+      // dialect-catalog dialects don't paint their own full-canvas
+      // background the way kaavando-dsl-architecture's era bands do (some
+      // don't paint one at all) - "diagram-self-contained" forces a white
+      // canvas regardless of this page's own dark theme (demo.css), since
+      // "white background" is the universal assumption for this kind of
+      // architecture diagram, the same way it would be if exported/opened
+      // standalone. kaavando-dsl-architecture's OWN diagrams below keep
+      // the plain dark ".diagram" treatment - their own text/label colors
+      // (styles.css's element-label etc.) are chosen for a dark canvas,
+      // not a light one, so forcing white here too would make them
+      // illegible instead of fixing anything.
+      diagram.className = "diagram diagram-self-contained";
       try {
         diagram.appendChild(parseSvg(demoCase.staticSvg));
       } catch (cause) {
