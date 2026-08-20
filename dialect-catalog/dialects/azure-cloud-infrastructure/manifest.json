@@ -1,0 +1,34 @@
+{
+  "name": "azure-cloud-infrastructure",
+  "version": "0.1.0",
+  "status": "in-development",
+  "summary": "Azure cloud architecture diagrams: a recursive Container primitive (subscription/resourceGroup/virtualNetwork/subnet/identityProvider/group) nests to any depth, holding leaf Resources (real Azure service icons, from a licensed curated subset) at any level. External Actors (person/service) sit outside the container tree, each with labeled AccessPaths reaching into it (solid or dashed lines, no obstacle routing). Built for the specific shape of a single-environment Azure architecture diagram - a resource group's own VNet/subnet/resource structure, plus an Entra ID identity box, plus the people/services that touch it and how.",
+  "milestones": {
+    "1_visual_contract": "done",
+    "2_schema": "done",
+    "3_validator": "done (structural + semantic: global id uniqueness, AccessPath.target resolution, Resource.product registry lookup)",
+    "4_layout": "done (recursive bottom-up measure / top-down place - see CONTRACT.md §3)",
+    "5_presentation": "deferred - fixed, hard-coded depth-shade palette instead of an authorable profile; no evidenced need yet for a second palette (hard constraint #15)",
+    "6_svg_output_contract": "done",
+    "7_assertion_kernel": "deferred - no independent SVG observer/predicate suite yet",
+    "8_mutation_and_visual_tests": "deferred - no property/mutation/golden-pixel suite yet; schema-mutant + layout-geometry + rendered-SVG-structure tests only"
+  },
+  "references": [
+    "Reference A - a detailed single-environment architecture diagram (resource group > VNet > subnets > resources, plus resources directly in the resource group, plus an Azure-generated sibling resource group for a load balancer), hand-drawn by the designer in a previous year, not checked into doc/spec/.",
+    "Reference B - the same shape plus an Entra ID box (App Registration/Enterprise Application/Users/Groups/custom roles) and external actors with labeled access paths (GitHub Actions OIDC, an ops actor's Bastion/SSH-tunnel/Key-Vault/log access, browser users into a load balancer).",
+    "Reference C - a comparison of two PROD/TEST environment-separation strategies (subscription-per-environment vs. shared-subscription-with-RG-per-environment) - reproduced with the EXISTING paired-partition-map dialect instead of this one, per the designer's own direction (see that dialect's own examples/).",
+    "direct designer direction, 2026-08-20 - real Azure Public Service Icons (V24) are licensed for use in architecture diagrams; a curated subset lives in assets/icons/ (see that directory's own LICENSE-NOTICE.md)."
+  ],
+  "contract": "CONTRACT.md",
+  "svgContract": "SVG-CONTRACT.md",
+  "schema": "schemas/content.schema.json",
+  "contentModel": "src/content-model.ts",
+  "validate": "src/validate-content.ts",
+  "layout": "src/layout.ts",
+  "presentation": "src/presentation.ts",
+  "render": "src/render-svg.ts",
+  "cli": "render.mjs",
+  "icons": "assets/icons/",
+  "iconRegistry": "assets/known-azure-products.json",
+  "iconBuildScript": "scripts/build-icons.mjs"
+}

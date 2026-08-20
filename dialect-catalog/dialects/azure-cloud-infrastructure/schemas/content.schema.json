@@ -1,0 +1,117 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://kaavando.dev/schemas/azure-cloud-infrastructure/content-0.1.schema.json",
+  "title": "azure-cloud-infrastructure content v0.1",
+  "description": "Authored semantic content: 1-4 top-level Containers (laid out left to right) plus optional external Actors with labeled AccessPaths into the container tree. Container is the ONE recursive primitive for every level of Azure's nesting (subscription/resourceGroup/virtualNetwork/subnet/identityProvider/group) - a generic containment shape parameterized by a closed `kind` enum, per hard constraint #4 (no cloud terminology in the structural grammar itself). No coordinates, no colors - see CONTRACT.md.",
+  "type": "object",
+  "required": ["dialect", "dialectVersion", "containers"],
+  "additionalProperties": false,
+  "properties": {
+    "dialect": { "const": "azure-cloud-infrastructure" },
+    "dialectVersion": { "const": "0.1" },
+    "title": { "type": "string", "minLength": 1 },
+    "containers": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 4,
+      "items": { "$ref": "#/$defs/container" },
+      "description": "Top-level containers, laid out left to right (invariant 1). Most documents need exactly one (the cloud subscription/resource-group tree) - a second is for a sibling top-level box like an identityProvider (Entra ID) drawn beside it, per Reference 2."
+    },
+    "actors": {
+      "type": "array",
+      "minItems": 0,
+      "maxItems": 6,
+      "items": { "$ref": "#/$defs/actor" },
+      "description": "External parties (people or services) outside every container, each with one or more labeled AccessPaths into the container tree (invariant 9)."
+    }
+  },
+  "$defs": {
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 60,
+      "pattern": "^[a-zA-Z][a-zA-Z0-9_-]*$",
+      "description": "An id, unique across the ENTIRE document (containers, resources, and actors share one id space - invariant 2) - referenced by AccessPath.target and used as the stable SVG data-id."
+    },
+    "product": {
+      "type": "string",
+      "pattern": "^azure\\.[a-z][a-z0-9-]*$",
+      "description": "Namespaced Azure product identity, e.g. azure.key-vault - a content-layer fact, never a presentation choice (mirrors paired-partition-map's own `product` convention). MUST resolve against assets/known-azure-products.json - checked in validate-content.ts, not expressible in JSON Schema alone (see that dialect's own `checkProductMappings` precedent)."
+    },
+    "containerKind": {
+      "enum": ["subscription", "resourceGroup", "virtualNetwork", "subnet", "identityProvider", "group"],
+      "description": "Closed containment-role vocabulary (invariant 3) - the only place Azure-specific structural meaning lives; everything else about Container is generic nesting. `group` is a deliberately generic fallback for a labeled box that doesn't fit the other five (e.g. an Azure-generated sibling resource group for a load balancer)."
+    },
+    "childLayout": {
+      "enum": ["row", "column"],
+      "description": "How this container's own children are flowed (invariant 5): 'row' (default) places them left to right, 'column' stacks them top to bottom. A subnet's own resources are typically 'column'; a VNet's own subnets are typically 'row' (its own default)."
+    },
+    "resource": {
+      "type": "object",
+      "required": ["id", "label", "product"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "label": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "product": { "$ref": "#/$defs/product" }
+      },
+      "description": "A leaf: one Azure resource, drawn as its own product's icon plus this label (invariant 4). Never itself contains children - see Container for nesting."
+    },
+    "container": {
+      "type": "object",
+      "required": ["id", "kind", "label", "children"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "kind": { "$ref": "#/$defs/containerKind" },
+        "label": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "childLayout": { "$ref": "#/$defs/childLayout" },
+        "children": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 12,
+          "items": {
+            "oneOf": [
+              { "$ref": "#/$defs/container" },
+              { "$ref": "#/$defs/resource" }
+            ]
+          },
+          "description": "A mix of nested Containers and/or leaf Resources, in authored order (invariant 6) - a Resource may sit at ANY nesting depth, not only inside a subnet (e.g. Key Vault directly inside a resourceGroup, beside its virtualNetwork)."
+        }
+      }
+    },
+    "actor": {
+      "type": "object",
+      "required": ["id", "kind", "label", "accessPaths"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "kind": {
+          "enum": ["person", "service"],
+          "description": "Closed vocabulary (invariant 8) - 'person' for a human actor (an admin, a browser user), 'service' for an automated one (a CI/CD pipeline). Both render as a plain labeled box, deliberately no third-party brand icon (CONTRACT.md §6 non-goals)."
+        },
+        "label": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "accessPaths": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 4,
+          "items": { "$ref": "#/$defs/accessPath" }
+        }
+      }
+    },
+    "accessPath": {
+      "type": "object",
+      "required": ["target", "label"],
+      "additionalProperties": false,
+      "properties": {
+        "target": { "$ref": "#/$defs/id" },
+        "label": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "style": {
+          "enum": ["solid", "dashed"],
+          "description": "Defaults to solid when omitted (invariant 10) - dashed for a secondary/less-common path, mirroring era-dataflow's own retired-flow dashing convention."
+        }
+      },
+      "description": "target MUST resolve to a container or resource id anywhere in the document (invariant 9) - checked in validate-content.ts, with a closest() suggestion on a typo (era-dataflow's own nodes[id] reference-check precedent)."
+    }
+  }
+}

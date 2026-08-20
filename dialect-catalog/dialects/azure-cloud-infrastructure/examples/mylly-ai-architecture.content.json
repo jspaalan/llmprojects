@@ -1,0 +1,82 @@
+{
+  "dialect": "azure-cloud-infrastructure",
+  "dialectVersion": "0.1",
+  "title": "Mylly.AI Azure cloud infrastructure",
+  "containers": [
+    {
+      "id": "rg", "kind": "resourceGroup", "label": "Resource group",
+      "children": [
+        {
+          "id": "vnet", "kind": "virtualNetwork", "label": "VNet",
+          "children": [
+            {
+              "id": "subnet-app", "kind": "subnet", "label": "Subnet: Container App", "childLayout": "column",
+              "children": [
+                { "id": "app", "label": "Container App", "product": "azure.container-app" },
+                { "id": "app-env", "label": "Container App Env", "product": "azure.container-app-environment" }
+              ]
+            },
+            {
+              "id": "subnet-db", "kind": "subnet", "label": "Subnet: Database", "childLayout": "column",
+              "children": [
+                { "id": "db", "label": "PostgreSQL database", "product": "azure.postgresql-flexible-server" },
+                { "id": "dns", "label": "Private DNS zone", "product": "azure.dns-zone" }
+              ]
+            },
+            {
+              "id": "subnet-bastion", "kind": "subnet", "label": "Subnet: Bastion", "childLayout": "column",
+              "children": [
+                { "id": "vm", "label": "Virtual Machine", "product": "azure.virtual-machine" },
+                { "id": "bastion", "label": "Bastion", "product": "azure.bastion" }
+              ]
+            }
+          ]
+        },
+        { "id": "registry", "label": "Container Registry", "product": "azure.container-registry" },
+        { "id": "kv", "label": "Key Vault", "product": "azure.key-vault" },
+        { "id": "openai", "label": "OpenAI", "product": "azure.openai" },
+        { "id": "logs", "label": "Log Analytics Workspace", "product": "azure.log-analytics-workspace" },
+        { "id": "identity", "label": "Managed Identity", "product": "azure.managed-identity" }
+      ]
+    },
+    {
+      "id": "lb-rg", "kind": "group", "label": "Azure-generated resource group",
+      "children": [
+        { "id": "lb", "label": "Load Balancer", "product": "azure.load-balancer" }
+      ]
+    },
+    {
+      "id": "entra", "kind": "identityProvider", "label": "Entra ID",
+      "children": [
+        { "id": "appreg", "label": "App Registration", "product": "azure.app-registration" },
+        { "id": "enterpriseapp", "label": "Enterprise Application", "product": "azure.enterprise-application" },
+        { "id": "entra-users", "label": "Users", "product": "azure.entra-users" },
+        { "id": "entra-groups", "label": "Groups", "product": "azure.entra-groups" },
+        { "id": "entra-roles", "label": "Custom Roles", "product": "azure.entra-custom-roles" }
+      ]
+    }
+  ],
+  "actors": [
+    {
+      "id": "admin", "kind": "person", "label": "Infrastructure admin",
+      "accessPaths": [
+        { "target": "bastion", "label": "SSH tunnel to PostgreSQL" },
+        { "target": "kv", "label": "Key Vault access" },
+        { "target": "logs", "label": "log access" },
+        { "target": "entra", "label": "management access", "style": "dashed" }
+      ]
+    },
+    {
+      "id": "app-users", "kind": "person", "label": "App users (browser)",
+      "accessPaths": [
+        { "target": "lb", "label": "HTTPS" }
+      ]
+    },
+    {
+      "id": "ci", "kind": "service", "label": "CI/CD pipeline",
+      "accessPaths": [
+        { "target": "appreg", "label": "OIDC authz" }
+      ]
+    }
+  ]
+}

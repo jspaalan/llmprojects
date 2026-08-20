@@ -1,0 +1,33 @@
+{
+  "$comment": "product -> {icon, category, displayName} registry, mirroring paired-partition-map/assets/known-products.json's own 'deliberately not a general catalog' precedent - a curated subset (28 entries) covering every resource the reference diagrams for this dialect's v0.1 use, plus a handful of common extras, not an exhaustive Azure service list. `icon` names a file in assets/icons/ (without the .svg extension) - see scripts/build-icons.mjs and that directory's own LICENSE-NOTICE.md. `category` is presentation-only (an optional accent, see src/presentation.ts) and carries no structural meaning. Extend by adding an SVG to assets/icons/ plus an entry here, then rerun `npm run build:azure-icons`.",
+  "products": {
+    "azure.container-app": { "icon": "container-app", "category": "compute", "displayName": "Container App" },
+    "azure.container-app-environment": { "icon": "container-app-environment", "category": "compute", "displayName": "Container App Environment" },
+    "azure.container-registry": { "icon": "container-registry", "category": "compute", "displayName": "Container Registry" },
+    "azure.virtual-machine": { "icon": "virtual-machine", "category": "compute", "displayName": "Virtual Machine" },
+    "azure.disk": { "icon": "disk", "category": "compute", "displayName": "Disk" },
+    "azure.postgresql-flexible-server": { "icon": "postgresql-flexible-server", "category": "database", "displayName": "PostgreSQL Flexible Server" },
+    "azure.storage-account": { "icon": "storage-account", "category": "storage", "displayName": "Storage Account" },
+    "azure.virtual-network": { "icon": "virtual-network", "category": "network", "displayName": "Virtual Network" },
+    "azure.subnet": { "icon": "subnet", "category": "network", "displayName": "Subnet" },
+    "azure.bastion": { "icon": "bastion", "category": "network", "displayName": "Bastion" },
+    "azure.public-ip": { "icon": "public-ip", "category": "network", "displayName": "Public IP Address" },
+    "azure.network-security-group": { "icon": "network-security-group", "category": "network", "displayName": "Network Security Group" },
+    "azure.network-interface": { "icon": "network-interface", "category": "network", "displayName": "Network Interface" },
+    "azure.dns-zone": { "icon": "dns-zone", "category": "network", "displayName": "Private DNS Zone" },
+    "azure.load-balancer": { "icon": "load-balancer", "category": "network", "displayName": "Load Balancer" },
+    "azure.key-vault": { "icon": "key-vault", "category": "security", "displayName": "Key Vault" },
+    "azure.managed-identity": { "icon": "managed-identity", "category": "identity", "displayName": "Managed Identity" },
+    "azure.log-analytics-workspace": { "icon": "log-analytics-workspace", "category": "monitoring", "displayName": "Log Analytics Workspace" },
+    "azure.openai": { "icon": "openai", "category": "ai", "displayName": "Azure OpenAI" },
+    "azure.cognitive-search": { "icon": "cognitive-search", "category": "ai", "displayName": "AI Search" },
+    "azure.resource-group": { "icon": "resource-group", "category": "management", "displayName": "Resource Group" },
+    "azure.subscription": { "icon": "subscription", "category": "management", "displayName": "Subscription" },
+    "azure.app-registration": { "icon": "app-registration", "category": "identity", "displayName": "App Registration" },
+    "azure.enterprise-application": { "icon": "enterprise-application", "category": "identity", "displayName": "Enterprise Application" },
+    "azure.entra-users": { "icon": "entra-users", "category": "identity", "displayName": "Users" },
+    "azure.entra-groups": { "icon": "entra-groups", "category": "identity", "displayName": "Groups" },
+    "azure.entra-custom-roles": { "icon": "entra-custom-roles", "category": "identity", "displayName": "Custom Roles" },
+    "azure.browser": { "icon": "browser", "category": "other", "displayName": "Browser" }
+  }
+}

@@ -11,7 +11,8 @@
     "compare:references": "node dialects/paired-partition-map/scripts/compare-references.mjs",
     "golden:update:domain-slices": "node dialects/domain-slices/scripts/generate-golden.mjs",
     "build:font-style": "node tools/build-font-style.mjs",
-    "build:embed": "node tools/build-bundle.js"
+    "build:embed": "node tools/build-bundle.js",
+    "build:azure-icons": "node dialects/azure-cloud-infrastructure/scripts/build-icons.mjs"
   },
   "devDependencies": {
     "@types/node": "^26.2.0",
