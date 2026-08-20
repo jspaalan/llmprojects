@@ -1,0 +1,22 @@
+{
+  "dialect": "paired-partition-map",
+  "dialectVersion": "0.1",
+  "domain": {
+    "label": "Alternative: single shared subscription with resource group per environment",
+    "scope": { "label": "Azure subscription: myllyai" },
+    "partitions": {
+      "left": {},
+      "right": {},
+      "rows": [
+        {
+          "id": "resource-groups",
+          "cells": {
+            "mode": "independent",
+            "left": { "id": "prod-rgs", "label": "Production resource group(s)" },
+            "right": { "id": "test-rgs", "label": "Test resource group(s)" }
+          }
+        }
+      ]
+    }
+  }
+}

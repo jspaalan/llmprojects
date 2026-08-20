@@ -1,0 +1,27 @@
+{
+  "dialect": "paired-partition-map",
+  "dialectVersion": "0.1",
+  "domain": {
+    "label": "Recommended: subscription per environment",
+    "partitions": {
+      "left": {},
+      "right": {},
+      "rows": [
+        {
+          "id": "resource-groups",
+          "cells": {
+            "mode": "independent",
+            "left": {
+              "id": "prod-subscription", "label": "Azure subscription: myllyai-prod",
+              "resources": [{ "id": "prod-rgs", "product": "azure.resource-group", "label": "Production resource group(s)" }]
+            },
+            "right": {
+              "id": "test-subscription", "label": "Azure subscription: myllyai-test",
+              "resources": [{ "id": "test-rgs", "product": "azure.resource-group", "label": "Test resource group(s)" }]
+            }
+          }
+        }
+      ]
+    }
+  }
+}

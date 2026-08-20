@@ -1,0 +1,42 @@
+{
+  "name": "env-separation",
+  "dialect": "paired-partition-map",
+  "dialectVersion": "0.1",
+  "tokens": {
+    "color.text": "#1E293B",
+    "color.prod": "#FEF2F2",
+    "color.test": "#F0F9F4",
+    "stroke.thin": "1px"
+  },
+  "typography": {
+    "family": "Inter, sans-serif",
+    "size": "16px",
+    "color": { "token": "color.text" }
+  },
+  "rules": [
+    {
+      "selector": "scope",
+      "properties": {
+        "fill": "transparent",
+        "borderColor": "#334155",
+        "borderWidth": { "token": "stroke.thin" },
+        "borderStyle": "solid"
+      }
+    },
+    {
+      "selector": "partition",
+      "properties": {
+        "fill": "transparent",
+        "borderColor": "#94A3B8",
+        "borderWidth": { "token": "stroke.thin" },
+        "borderStyle": "dashed"
+      }
+    },
+    {
+      "selector": "resource",
+      "properties": {
+        "fill": "#64748B"
+      }
+    }
+  ]
+}
