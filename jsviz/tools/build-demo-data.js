@@ -27,6 +27,7 @@ import { fileURLToPath } from "node:url";
 // treatment, for the same reason.
 import { renderSvg as renderEraDataflowSvg } from "../../dialect-catalog/dialects/era-dataflow/src/render-svg.ts";
 import { renderSVG as renderPairedPartitionMapSvg } from "../../dialect-catalog/dialects/paired-partition-map/src/render-svg.ts";
+import { renderSvg as renderAzureCloudInfrastructureSvg } from "../../dialect-catalog/dialects/azure-cloud-infrastructure/src/render-svg.ts";
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url))); // jsviz/
 const OUT = "demo/demo-data.json";
@@ -55,6 +56,11 @@ function readPairedPartitionMapExample(contentFile, layoutProfileFile, presentat
   // embedded staticSvg follows the one convention test/demo-data.test.js
   // checks for, rather than special-casing the test per dialect.
   return { doc, staticSvg: renderPairedPartitionMapSvg(doc, layoutProfile, presentation).trimEnd() };
+}
+
+function readAzureCloudInfrastructureExample(filename) {
+  const doc = JSON.parse(readFileSync(path.join(DIALECT_CATALOG, "azure-cloud-infrastructure", "examples", filename), "utf8"));
+  return { doc, staticSvg: renderAzureCloudInfrastructureSvg(doc) };
 }
 
 // --- Component tier: one DSL kind at a time, growing complexity ----------
@@ -233,6 +239,7 @@ const connectionCases = [
 
 const eraDataflowManifest = readManifest("era-dataflow");
 const pairedPartitionMapManifest = readManifest("paired-partition-map");
+const azureCloudInfrastructureManifest = readManifest("azure-cloud-infrastructure");
 
 const diagramTypesChildren = [
   {
@@ -291,6 +298,27 @@ const diagramTypesChildren = [
         title: "Asymmetric row",
         description: "Not every row needs matching content on both sides: 'Primary database' exists only on the left (cells.mode: \"independent\"), while 'Web tier' below it mirrors both sides as usual - the row height still comes from whichever side is taller.",
         ...readPairedPartitionMapExample("asymmetric-row.content.json", "default.layout-profile.json", "aws-light.presentation.json")
+      },
+      {
+        title: "Environment separation - subscription per environment",
+        description: "Not an AWS diagram: this dialect's own generic domain/partition/area shape reused for a different comparison entirely - two Azure subscriptions side by side, each containing its own resource group(s). Built for a sibling azure-cloud-infrastructure dialect's own reference material (see that dialect's own CONTRACT.md References section) - a resource group placeholder (azure.resource-group) sits inside an area whose own label names the subscription, since a Partition's own label isn't rendered as text in this dialect (only a Scope's or an Area's is).",
+        ...readPairedPartitionMapExample("env-separation-subscription-per-env.content.json", "default.layout-profile.json", "env-separation.presentation.json")
+      },
+      {
+        title: "Environment separation - shared subscription, resource group per environment",
+        description: "The alternative environment-separation strategy: one shared subscription (domain.scope, whose own label DOES render) containing two resource-group areas side by side, instead of two separate subscriptions.",
+        ...readPairedPartitionMapExample("env-separation-shared-subscription.content.json", "default.layout-profile.json", "env-separation.presentation.json")
+      }
+    ]
+  },
+  {
+    id: "azure-cloud-infrastructure", title: `azure-cloud-infrastructure (v${azureCloudInfrastructureManifest.version})`,
+    intro: "A dialect-catalog dialect (../../dialect-catalog/dialects/azure-cloud-infrastructure/): Azure cloud architecture diagrams. One recursive Container primitive (subscription/resourceGroup/virtualNetwork/subnet/identityProvider/group) nests to any depth, holding leaf Resources - REAL Azure service icons this time, from a licensed curated subset (assets/icons/, see that directory's own LICENSE-NOTICE.md), not the placeholder rects every other dialect in this catalog still uses. External Actors (person/service) sit outside the container tree, each with labeled AccessPaths reaching into it - straight lines, no obstacle routing, with a small heuristic that spreads two crossing labels apart instead of stacking them exactly on top of each other.",
+    cases: [
+      {
+        title: "Mylly.AI Azure cloud infrastructure",
+        description: "A generic, environment-agnostic architecture: a resource group's own VNet/subnet/resource structure (Container App, PostgreSQL, Bastion), resources sitting directly in the resource group (Key Vault, Container Registry, OpenAI, Log Analytics, Managed Identity), an Entra ID identity box, and three access-path patterns - an infrastructure admin's SSH-tunnel-via-Bastion/Key-Vault/log/management access, browser users into a load balancer, and a CI/CD pipeline's OIDC authorization into App Registration.",
+        ...readAzureCloudInfrastructureExample("mylly-ai-architecture.content.json")
       }
     ]
   }
